@@ -70,6 +70,11 @@ Visible (texto del comprador, disuade), invisible (prueba) y metadatos (barata, 
 escriben en una sola pasada. Solo la invisible es investigación; el benchmark incluye una fila que
 quita la visible y borra los metadatos.
 
+**Ampliación 2026-12-23 (H1):** el código elegido es Reed-Muller RM(1,9), biortogonal [512,10,256],
+decodificado por máxima verosimilitud con la transformada de Walsh-Hadamard sobre las correlaciones
+suaves. Lleva los 10 bits del identificador de H1. Umbral de acusación medido en 5,5σ para copia única.
+Detalle en docs/notas/H1.md.
+
 ## DEC-011. Privacidad y llaves por cliente (del plan)
 
 El motor recibe un token opaco y lo devuelve al detectar; no guarda ni ve datos del comprador. Cada
@@ -77,6 +82,10 @@ cliente tiene su llave de 32 bytes, de la que se derivan las semillas de ensanch
 Tardos por contenido. Las llaves no se escriben en el repositorio ni pasan como argumento de la CLI;
 se leen de un archivo fuera del repositorio o de una variable de entorno. `LlaveCliente` no se imprime
 en logs.
+
+**Ampliación 2026-12-23 (H1):** la derivación de semillas usa SipHash-2-4 escrito a mano con cada
+mitad de la llave, un byte de dominio distinto por propósito y las dos salidas combinadas con XOR.
+Choca con la propuesta DEC-016 (HMAC-SHA256); queda así hasta que el dueño decida.
 
 ## DEC-012. El núcleo es la librería (del plan)
 

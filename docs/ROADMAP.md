@@ -159,27 +159,32 @@ hito.
 
 | Ataque | Parámetro | Informado: aciertos | Informado: falsas | Informado: margen | Ciego |
 |---|---|---|---|---|---|
-| Sin ataque | - | | | | - |
-| Recorte | 10 % | | | | - |
-| Recorte | 25 % | | | | - |
-| Recorte | 50 % | | | | - |
-| Escala | 0,5× | | | | - |
-| Escala | 0,75× | | | | - |
-| Escala | 1,5× | | | | - |
-| Escala | 2× | | | | - |
-| JPEG | calidad 95 | | | | - |
-| JPEG | calidad 85 | | | | - |
-| JPEG | calidad 75 | | | | - |
-| JPEG | calidad 50 | | | | - |
-| Recorte + JPEG | 25 % y calidad 75 | | | | - |
-| Escala + JPEG | 0,75× y calidad 75 | | | | - |
-| Escena plana | sin ataque | | | | - |
-| Escena plana | JPEG 75 | | | | - |
-| Archivo limpio | sin marca | - | | - | - |
-| Archivo limpio | JPEG 75 | - | | - | - |
+| Sin ataque | - | 100,00 % | 0,00 % (0) | 136,8 σ | - |
+| Recorte | 10 % | 100,00 % | 0,00 % (0) | 79,2 σ | - |
+| Recorte | 25 % | 100,00 % | 0,00 % (0) | 63,3 σ | - |
+| Recorte | 50 % | 100,00 % | 0,00 % (0) | 51,5 σ | - |
+| Escala | 0,5× | 100,00 % | 0,00 % (0) | 123,8 σ | - |
+| Escala | 0,75× | 100,00 % | 0,00 % (0) | 135,8 σ | - |
+| Escala | 1,5× | 100,00 % | 0,00 % (0) | 136,6 σ | - |
+| Escala | 2× | 100,00 % | 0,00 % (0) | 136,7 σ | - |
+| JPEG | calidad 95 | 100,00 % | 0,00 % (0) | 133,9 σ | - |
+| JPEG | calidad 85 | pendiente | pendiente | pendiente | - |
+| JPEG | calidad 75 | 100,00 % | 0,00 % (0) | 107,3 σ | - |
+| JPEG | calidad 50 | 100,00 % | 0,00 % (0) | 81,9 σ | - |
+| Recorte + JPEG | 25 % y calidad 75 | pendiente | pendiente | pendiente | - |
+| Escala + JPEG | 0,75× y calidad 75 | pendiente | pendiente | pendiente | - |
+| Escena plana | sin ataque | pendiente | pendiente | pendiente | - |
+| Escena plana | JPEG 75 | pendiente | pendiente | pendiente | - |
+| Archivo limpio | sin marca | - | 0,00 % (0) | - | - |
+| Archivo limpio | JPEG 75 | - | pendiente | - | - |
 
-Invisibilidad: PSNR medio ___ dB, SSIM medio ___, peor escena ___ (___ dB). Velocidad 12 MP: ___ ms.
-Detección 12 MP informada: ___ ms.
+Invisibilidad: PSNR medio 45,65 dB, SSIM medio 0,9865, peor escena textura (41,40 dB). Velocidad 12 MP: 18 ms.
+Detección 12 MP informada: pendiente.
+
+Estado 2026-12-23: corrida completa con 10.000 pruebas por fila y semilla 20261213 en verde para las
+filas del primer alcance (detalle en [la nota de H1](notas/H1.md)). Las filas marcadas "pendiente" las
+agregó el roadmap detallado después y faltan para cerrar H1. Las imágenes del benchmark miden 256x256;
+falta medir en tamaños reales.
 
 ---
 
