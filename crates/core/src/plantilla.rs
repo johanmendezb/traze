@@ -81,7 +81,7 @@ impl Plantilla {
             for (j, w) in PESOS.iter().enumerate() {
                 let f = mascara::frecuencia_v2(t, j);
                 let b = dct::base(dct::FRECUENCIAS_MEDIAS[f]);
-                let w = w.powf(crate::ciego::env("PW", 1.0) as f32) * self.signo(t, f);
+                let w = w * self.signo(t, f);
                 for (k, v) in b.iter().enumerate() {
                     p[(by * 8 + k / 8) * TESELA + bx * 8 + k % 8] += w * v;
                 }

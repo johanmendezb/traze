@@ -35,14 +35,27 @@ pub struct Parametros {
 impl Default for Parametros {
     fn default() -> Self {
         Self {
-            picos: env("PIC", 120.0) as usize,
+            picos: 250,
             angulos: 360,
             paso_ln: 0.01,
-            candidatas: env("K", 24.0) as usize,
+            candidatas: 40,
             ventana: 340,
         }
     }
 }
+
+/// Tope de la potencia relativa de una frecuencia: por encima es escena, no huella.
+const TOPE: f32 = 12.0;
+/// El mismo tope en el mapa donde se buscan los picos.
+const TOPE_MAGNITUD: f32 = 6.0;
+/// Fracción de cada lado de la ventana que se atenúa por cada borde.
+const BORDE_SUAVE: f64 = 0.1;
+/// Radios, en píxeles, de la tendencia que se resta y de la energía local.
+const RADIO_TENDENCIA: usize = 4;
+const RADIO_ENERGIA: usize = 5;
+/// Diferencia con el centro, en niveles, hasta la que un vecino cuenta en la tendencia de una zona
+/// sin detalle.
+const TOLERANCIA_BASE: f32 = 5.0;
 
 /// Rango de escalas que se buscan en cada octava.
 pub const ESCALA_MIN: f64 = 0.45;
@@ -122,8 +135,7 @@ fn caja_circular(d: &[f32], n: usize, r: usize) -> Vec<f32> {
 /// Ventana blanqueada y su espectro de potencia relativo al de su vecindad (media 1).
 pub struct Blanqueada {
     pub plano: PlanoY,
-    /// Energía local por la que se dividió cada píxel.
-    pub energia: PlanoY,
+    /// La ventana original, para estimar la máscara que usó el embebido.
     pub luma: PlanoY,
     pub potencia: Vec<f32>,
     pub n: usize,
@@ -151,10 +163,9 @@ fn media_sin_bordes(y: &PlanoY, r: usize) -> Vec<f32> {
             g[k] = gx.max(gy).min(8.0);
         }
     }
-    let (t0, t1) = (env("T0", 5.0) as f32, env("T1", 1.0) as f32);
     let mut t = caja(&g, w, h, 8);
     t.iter_mut()
-        .for_each(|v| *v = t0 + t1 * (*v * *v) * (*v * *v) / 15.0);
+        .for_each(|v| *v = TOLERANCIA_BASE + (*v * *v) * (*v * *v) / 15.0);
     let mut fila = vec![0f32; w * h];
     let (mut s, mut n) = (vec![0f32; w], vec![0f32; w]);
     for j in 0..h {
@@ -209,75 +220,60 @@ fn media_sin_bordes(y: &PlanoY, r: usize) -> Vec<f32> {
 
 /// Quita la tendencia local y divide por la desviación local, para que un borde fuerte no tape lo
 /// que hay alrededor.
-pub fn normalizar(y: &PlanoY) -> (PlanoY, PlanoY) {
+fn normalizar(y: &PlanoY) -> PlanoY {
     let (w, h) = (y.ancho, y.alto);
-    let lento = if env("SB", 1.0) > 0.0 {
-        media_sin_bordes(y, 4)
-    } else {
-        caja(&y.datos, w, h, 4)
-    };
+    let lento = media_sin_bordes(y, RADIO_TENDENCIA);
     let mut d: Vec<f32> = y.datos.iter().zip(&lento).map(|(a, b)| a - b).collect();
-    let (x, fl, cl) = (
-        env("EX", 0.0) as f32,
-        env("FL", 0.3) as f32,
-        env("CL", 2.5) as f32,
-    );
     let e: Vec<f32> = d.iter().map(|v| v * v).collect();
-    let e = caja(&e, w, h, env("RE", 6.0) as usize);
+    let e = caja(&e, w, h, RADIO_ENERGIA);
     for (v, e) in d.iter_mut().zip(&e) {
-        *v = (*v / (e + fl).sqrt()).clamp(-cl, cl) * (e + fl).powf(-x);
+        *v = (*v / (e + 0.3).sqrt()).clamp(-2.5, 2.5);
     }
-    let plano = |datos| PlanoY {
+    PlanoY {
         ancho: w,
         alto: h,
-        datos,
-    };
-    (plano(d), plano(e))
+        datos: d,
+    }
 }
 
+/// Blanquea una ventana. Trabaja con cualquier tamaño, pero está pensada para lados de hasta unos
+/// 340 píxeles: la DFT cabe en 512 con holgura para interpolar.
 pub fn blanquear(y: &PlanoY) -> Blanqueada {
     let (w, h) = (y.ancho, y.alto);
-    let (u, energia) = normalizar(y);
+    let u = normalizar(y);
     let lado = w.max(h);
     let n = (lado + lado / 2).next_power_of_two();
     let mut z = vec![Complejo::default(); n * n];
+    // Sin este borde suave, los picos de una textura se derraman por toda la DFT.
+    let borde = |l: usize| -> Vec<f32> {
+        (0..l)
+            .map(|i| {
+                let d = (i.min(l - 1 - i) as f64 + 0.5) / (BORDE_SUAVE * l as f64);
+                (0.5 - 0.5 * (std::f64::consts::PI * d.min(1.0)).cos()) as f32
+            })
+            .collect()
+    };
+    let (vx, vy) = (borde(w), borde(h));
     for (j, fila) in u.datos.chunks_exact(w).enumerate() {
-        for (c, v) in z[j * n..].iter_mut().zip(fila) {
-            c.re = *v;
-        }
-    }
-    let tp = env("TAPER", 0.15);
-    if tp > 0.0 {
-        let win = |i: usize, l: usize| {
-            let d = (i.min(l - 1 - i) as f64 + 0.5) / (tp * l as f64);
-            if d >= 1.0 {
-                1.0
-            } else {
-                (0.5 - 0.5 * (std::f64::consts::PI * d).cos()) as f32
-            }
-        };
-        for j in 0..h {
-            for i in 0..w {
-                z[j * n + i].re *= win(j, h) * win(i, w);
-            }
+        for ((c, v), p) in z[j * n..].iter_mut().zip(fila).zip(&vx) {
+            c.re = v * p * vy[j];
         }
     }
     let f = Fft2d::nueva(n, n);
     f.aplicar(&mut z, false);
     let mut p: Vec<f32> = z.iter().map(|c| c.re * c.re + c.im * c.im).collect();
     // Dos pasadas: la segunda no deja que un pico de la escena infle a sus vecinos.
-    let r = n / env("RB", 60.0) as usize;
+    let r = (n / 90).max(1);
     let m = caja_circular(&p, n, r);
     let q: Vec<f32> = p.iter().zip(&m).map(|(p, m)| p.min(4.0 * m)).collect();
     let m = caja_circular(&q, n, r);
     let piso = 1e-6 * m.iter().sum::<f32>() / m.len() as f32 + 1e-12;
-    const TOPE: f32 = 12.0;
     for ((p, m), c) in p.iter_mut().zip(&m).zip(z.iter_mut()) {
         let rel = *p / (m + piso);
         let g = ((TOPE / rel.max(TOPE)) / (m + piso)).sqrt();
         c.re *= g;
         c.im *= g;
-        *p = rel.min(tope_magnitud());
+        *p = rel.min(TOPE_MAGNITUD);
     }
     f.aplicar(&mut z, true);
     let mut plano = PlanoY::nuevo(w, h);
@@ -288,7 +284,6 @@ pub fn blanquear(y: &PlanoY) -> Blanqueada {
     }
     Blanqueada {
         plano,
-        energia,
         luma: y.clone(),
         potencia: p,
         n,
@@ -676,7 +671,7 @@ pub struct Suma {
 pub const FRECUENCIAS: usize = 6;
 
 /// Acumula los coeficientes DCT de la ventana enderezada. Cada bloque pesa según la amplitud que la
-/// máscara le habría dado y la energía de su vecindad.
+/// máscara le habría dado; la escena ya quedó normalizada al blanquear.
 pub fn acumular(b: &Blanqueada, a: &Afin) -> Option<Suma> {
     let c = cobertura(a, b.plano.ancho, b.plano.alto)?;
     let mut ranuras = vec![0f32; M * M * FRECUENCIAS];
@@ -686,7 +681,6 @@ pub fn acumular(b: &Blanqueada, a: &Afin) -> Option<Suma> {
         .collect();
     let (bx0, by0) = ((c[0] / 8.0).floor() as i64, (c[1] / 8.0).floor() as i64);
     let (bx1, by1) = ((c[2] / 8.0).ceil() as i64, (c[3] / 8.0).ceil() as i64);
-    let (pw, fl) = (env("WP", 1.0) as f32, env("WE", 0.5) as f32);
     for by in by0..by1 {
         for bx in bx0..bx1 {
             let (mut px, mut py) = ([0f32; 64], [0f32; 64]);
@@ -708,13 +702,10 @@ pub fn acumular(b: &Blanqueada, a: &Afin) -> Option<Suma> {
             let m = py.iter().sum::<f32>() / n;
             let v = py.iter().map(|v| v * v).sum::<f32>() / n - m * m;
             let r = mascara::reparto(v.max(0.0), m);
-            let (cx, cy) = a.aplicar(bx as f64 * 8.0 + 3.5, by as f64 * 8.0 + 3.5);
-            let e = bilineal(&b.energia, cx, cy).unwrap_or(1.0);
-            let w = r.amplitud.powf(pw) / (e + 0.3).powf(fl);
             let tb = by.rem_euclid(M as i64) as usize * M + bx.rem_euclid(M as i64) as usize;
             for j in 0..r.activos.min(FRECUENCIAS) {
                 let f = mascara::frecuencia_v2(indice_tesela(tb), j);
-                ranuras[tb * FRECUENCIAS + f] += w * punto(&px, &bases[f]);
+                ranuras[tb * FRECUENCIAS + f] += r.amplitud * punto(&px, &bases[f]);
             }
         }
     }
@@ -814,15 +805,4 @@ fn ajustar(obs: &[[f64; 5]]) -> Option<Afin> {
         m: [1.0 + d[0], d[1], d[2], 1.0 + d[3]],
         t: [mdx - d[0] * mx - d[1] * my, mdy - d[2] * mx - d[3] * my],
     })
-}
-
-pub fn env(n: &str, d: f64) -> f64 {
-    std::env::var(n)
-        .ok()
-        .and_then(|v| v.parse().ok())
-        .unwrap_or(d)
-}
-fn tope_magnitud() -> f32 {
-    static T: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
-    *T.get_or_init(|| env("TM", 6.0) as f32)
 }
