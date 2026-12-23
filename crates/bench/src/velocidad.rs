@@ -1,0 +1,115 @@
+//! Tiempos sobre 12 MP (4000x3000) en un solo hilo: el núcleo no crea hilos y aquí tampoco.
+
+use std::hint::black_box;
+use std::time::Instant;
+
+use traze_attacks::{aplicar_imagen, Ataque};
+use traze_core::{
+    capas, color, ecc, espectro, imagen, llaves::Proposito, rng::Rng, IdContenido, TokenComprador,
+    VersionAlgoritmo,
+};
+use traze_synth::Escena;
+
+use crate::{filas::llave_prueba, mediana};
+
+pub struct Tiempos {
+    pub embebido_ms: f64,
+    /// (etapa, milisegundos)
+    pub etapas: Vec<(&'static str, f64)>,
+    pub deteccion: Vec<(&'static str, f64)>,
+}
+
+fn medir<T>(n: usize, mut f: impl FnMut() -> T) -> f64 {
+    black_box(f()); // calentamiento
+    let mut v: Vec<f64> = (0..n)
+        .map(|_| {
+            let t = Instant::now();
+            black_box(f());
+            t.elapsed().as_secs_f64() * 1000.0
+        })
+        .collect();
+    mediana(&mut v)
+}
+
+pub fn medir_12mp(semilla: u64) -> Tiempos {
+    let mut rng = Rng::con_semilla(semilla);
+    let rgb = traze_synth::imagen(Escena::Mezcla, 4000, 3000, &mut rng);
+    let contenido = IdContenido::de_bytes(rgb.as_raw());
+    let llave = llave_prueba(&mut rng);
+    let pedido = capas::PedidoMarca {
+        token: TokenComprador("7".into()),
+        contenido,
+        texto_visible: None,
+        con_metadatos: false,
+    };
+    let din = image::DynamicImage::ImageRgb8(rgb.clone());
+    // De RGB8 a RGB8: copia de entrada, luminancia, máscara, huella y suma de vuelta a RGB.
+    let embebido_ms = medir(9, || capas::marcar_imagen(&din, &pedido, &llave));
+
+    let y = color::luminancia(&rgb);
+    let bits = ecc::codificar_valor(7);
+    let v1 = VersionAlgoritmo::V1;
+    let nuevo = || {
+        let r = llave.rng(v1, &contenido, Proposito::Espectro);
+        espectro::Ensanchado::nuevo(r, ecc::LONGITUD)
+    };
+    let ens = nuevo();
+    let d = espectro::senal(&y, &bits, &ens, 1.0);
+    let etapas = vec![
+        ("RGB a luminancia", medir(9, || color::luminancia(&rgb))),
+        ("derivación HMAC y tabla de ensanchado", medir(9, nuevo)),
+        (
+            "máscara por bloque",
+            medir(9, || espectro::pesos_bloque(&y, 1.0)),
+        ),
+        (
+            "máscara y huella en píxeles",
+            medir(9, || espectro::senal(&y, &bits, &ens, 1.0)),
+        ),
+        (
+            "suma y vuelta a RGB",
+            medir(9, || color::sumar_a_luminancia(&rgb, &d)),
+        ),
+        (
+            "SHA-256 de los 36 MB en crudo (fuera del embebido)",
+            medir(3, || IdContenido::de_bytes(rgb.as_raw())),
+        ),
+    ];
+
+    let marcada = capas::marcar_rgb(&rgb, 7, &llave, &contenido);
+    let recorte = Ataque::Recorte { fraccion: 0.25 };
+    let escala = Ataque::Escala { factor: 0.75 };
+    let jpeg = Ataque::Jpeg { calidad: 75 };
+    let deteccion = [
+        ("sin ataque", &marcada, Ataque::Ninguno),
+        ("JPEG 75", &marcada, jpeg.clone()),
+        ("recorte 25 %", &marcada, recorte.clone()),
+        ("escala 0,75×", &marcada, escala.clone()),
+        (
+            "recorte 25 % y escala 0,75×",
+            &marcada,
+            Ataque::Cadena(vec![recorte.clone(), escala]),
+        ),
+        ("limpio con JPEG 75 (busca todo)", &rgb, jpeg.clone()),
+        (
+            "limpio con recorte 25 % y JPEG 75 (busca todo)",
+            &rgb,
+            Ataque::Cadena(vec![recorte, jpeg]),
+        ),
+    ]
+    .into_iter()
+    .map(|(nombre, copia, ataque)| {
+        let s = aplicar_imagen(copia, &ataque, &mut rng);
+        let k = std::slice::from_ref(&llave);
+        let ms = medir(3, || {
+            imagen::detectar_informado_rgb(&s, &rgb, &contenido, k)
+        });
+        (nombre, ms)
+    })
+    .collect();
+    Tiempos {
+        embebido_ms,
+        etapas,
+        deteccion,
+    }
+}
