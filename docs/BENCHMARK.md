@@ -4,13 +4,20 @@ Fijado antes del primer embebedor (pendiente de PLAN.md).
 
 ## Qué cuenta y qué no
 
-- El detector recibe la copia, el original, el identificador de contenido y la llave. No recibe el
+- Cada prueba se detecta en dos modos. El informado recibe la copia, el original, el identificador de
+  contenido y la llave. El ciego recibe la copia, los contenidos candidatos y la llave. Ninguno recibe el
   comprador, el ataque, sus parámetros ni la semilla.
 - **Margen**: mediana de puntaje menos umbral. El puntaje no puede pasar de 22,6 σ.
 - El ataque de escala usa el remuestreo del crate `image` con filtro al azar (bilineal, bicúbico o
-  Lanczos-3), no el del detector.
-- Filas sin culpable: archivo limpio, llave de otro cliente y original equivocado. Toda acusación en
-  ellas es falsa.
+  Lanczos-3), no el del detector. La rotación usa uno propio de `traze-attacks`, también con filtro al
+  azar (bilineal, Mitchell o Lanczos-3).
+- La fila de geometría continua sortea escala (0,5 a 2×) y giro (±5°) sin redondear. Los valores redondos
+  de las otras filas podrían coincidir con la rejilla de búsqueda.
+- Filas sin culpable: archivo limpio, limpio con la plantilla de otra llave, llave de otro cliente,
+  contenido equivocado, 100 contenidos equivocados y registro forzado a fallar. Toda acusación en ellas
+  es falsa.
+- **Error de geometría**: p99 de escala y rotación en modo ciego sobre todas las pruebas sin JPEG,
+  contando también las que fallan.
 - La fila "Archivo limpio, sin marca" sortea un ataque que cambie los píxeles. Sin ataque o con solo
   recorte, un archivo limpio es idéntico al original y no acusar es trivial.
 
@@ -26,11 +33,13 @@ Fijado antes del primer embebedor (pendiente de PLAN.md).
 ## Tamaño
 
 - Corrida completa: 10.000 pruebas por fila, 1.000 compradores por archivo.
-- Corrida rápida (`--rapido`, para la CI de cada commit): 1.000 pruebas por fila con las mismas
-  semillas; la completa corre al cerrar cada hito.
+- Corrida rápida (`--rapido`, para la CI de cada commit): 200 pruebas por fila con las mismas
+  semillas; la completa corre al cerrar cada hito. Eran 1.000 en H1. Con dos modos y 36 filas,
+  200 toman 2 min 17 s con 4 hilos en la máquina de desarrollo.
 
 - Tamaños reales (`--tamanos`): 1080x1350 con 2.000 pruebas por fila y 4000x3000 con 120. Va aparte
   porque no alcanza para afirmar 0,1 % de falsas por fila.
+- `--pruebas N` cambia el número de pruebas por fila y `--hilos N` el de hilos.
 - `--calibracion` usa la semilla de calibración, para ajustar parámetros sin mirar la medición.
 
 ## Columnas por fila

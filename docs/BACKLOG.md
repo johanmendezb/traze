@@ -108,7 +108,7 @@ de Fourier, palabra de Tardos como carga, tres capas, formato de carga versionad
 - [ ] E1-T028 (S) Número de picos y radio de la corona fijados por E8-T008. Dep: E8-T008. Hecho: constantes con rustdoc.
 
 ### E1-H09. Palabra de Tardos como carga (H3)
-- [ ] E1-T029 (M) Carga v2: palabra de Tardos de ~600 bits generada por comprador desde la llave. Dep: E2-T020. Hecho: 1.000 palabras distintas reproducibles desde la semilla.
+- [ ] E1-T029 (M) Carga v3 (la v2 es la plantilla de H2): palabra de Tardos de ~600 bits generada por comprador desde la llave. Dep: E2-T020. Hecho: 1.000 palabras distintas reproducibles desde la semilla.
 - [ ] E1-T030 (S) Selección del formato por versión: v1 sigue disponible para pruebas de compatibilidad. Dep: E1-T029. Hecho: prueba dorada de un archivo v1 detectado con el código de H3.
 
 ### E1-H10. Tres capas en una pasada (H6)
@@ -369,7 +369,7 @@ HTTP, cobertura.
 - [x] E9-T007 (M) Directorio `crates/core/tests/doradas/` con hashes SHA-256 de salidas para semillas fijas, nunca medios (DEC-020). Hecho: prueba que regenera y compara.
 - [x] E9-T008 (S) Comando para actualizar los hashes a propósito con motivo en el commit. Dep: E9-T007. Hecho: `TRAZE_ACTUALIZAR_DORADAS=1` documentado.
 - [x] E9-T009 (S) Doradas de synth por tipo de escena. Dep: E4-T001. Hecho: prueba en verde.
-- [ ] E9-T010 (S) Doradas de embebido v1 y, desde H3, v2. Dep: E1-T024. Hecho: prueba en verde.
+- [ ] E9-T010 (S) Doradas de embebido v1, v2 y, desde H3, v3. Dep: E1-T024. Hecho: prueba en verde.
 - [x] E9-T011 (S) Doradas de detección: archivos marcados con versiones anteriores se regeneran por semilla y se detectan. Dep: E12-T004. Hecho: prueba de compatibilidad en verde.
 
 ### E9-H04. Fuzzing propio (H4, H7)

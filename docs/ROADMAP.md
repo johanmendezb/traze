@@ -36,7 +36,7 @@ Convenciones de las tablas (detalle en [BENCHMARK.md](BENCHMARK.md)):
 |---|---|---|---|
 | H0 | Base del repositorio | S | Hecho. |
 | H1 | Rebanada difícil en imagen | XL | Hecho. Casi todo el núcleo de señal nace aquí: color, DCT, máscara, espectro, código corrector, registro, métricas, ataques, synth y bench. |
-| H2 | Resincronización ciega | L | FFT, plantilla, log-polar y búsqueda; investigación con riesgo alto. |
+| H2 | Resincronización ciega | L | Hecho. FFT, plantilla, log-polar y búsqueda; investigación con riesgo alto. |
 | H3 | Colusión con Tardos | M | Matemática conocida; la dificultad es la calibración y la salida suave degradada. |
 | H4 | Video | L | Y4M, reparto temporal, sincronía de cuadros y velocidad 1080p. |
 | H5 | Pantalla y mensajería | L | Simulador de captura creíble y el ataque más duro del plan. |
@@ -271,7 +271,8 @@ acusaciones falsas.
 
 **Alcance:** código de Tardos simétrico de ~600 bits, puntaje sobre la salida suave, calibración del
 umbral con semillas separadas (DEC-009), ataques de mezcla de 2 y 3 copias por promedio y por
-regiones. La carga pasa de identificador a palabra de Tardos (formato de carga v2, DEC-015).
+regiones. La carga pasa de identificador a palabra de Tardos (formato de carga v3, DEC-015;
+la v2 es la plantilla de H2).
 
 **Fuera:** garantía de error para más de 3 coludidos.
 
@@ -496,7 +497,7 @@ uso y de integración; release con binarios y contenedor firmados por suma; CHAN
 **Criterios de salida medibles:**
 - `cargo doc` sin advertencias con `#![deny(missing_docs)]` en `traze-core`.
 - Todas las filas del benchmark en su meta con la corrida completa de la versión 1.0.0.
-- Detecciones de archivos marcados con 0.x (formato v1 y v2) siguen funcionando (prueba dorada).
+- Detecciones de archivos marcados con 0.x (formatos v1, v2 y v3) siguen funcionando (prueba dorada).
 - Binarios para Linux x86_64 y aarch64 y macOS aarch64, con sumas SHA-256 publicadas.
 - Documento técnico revisado de punta a punta y reproducible con un solo comando.
 

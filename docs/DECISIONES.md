@@ -45,6 +45,15 @@ periódico: da redundancia contra el recorte y permite recuperar la traslación 
 - Informada: correlación de fase contra el original que guarda la plataforma.
 - Video: cada cuadro sospechoso se empareja con uno del original por rasgos.
 
+**Ampliación 2026-12-23 (H2):** la plantilla no se suma como senoides aparte. Uno de cada cuatro bloques
+lleva signos fijos de la llave y el dibujo se repite cada 64 px, así que sus picos caen en múltiplos de
+1/64 de ciclo por píxel. La traslación no puede salir solo de la autocorrelación: esa medida da el
+período y no dónde empieza, y en 256x256 cabe un solo mosaico. Sale de plegar la copia cada 64 px contra
+la plantilla y de probar las 16 posiciones del mosaico de 256 px. La plantilla es la misma en todos los
+archivos de una llave: quien junte muchas copias del mismo cliente podría promediarla y estorbar el modo
+ciego. No le sirve para acusar a otro, porque la carga sí depende del contenido. Detalle en
+docs/investigacion/2026-12-23-plantilla-y-log-polar.md.
+
 ## DEC-007. Carga, código corrector y decodificación suave
 
 La detección no decide bits: produce una correlación con signo por posición. Esa salida suave
@@ -136,6 +145,11 @@ del código: van ligados a la derivación y el detector los prueba como hipótes
 corregido por Bonferroni. Los 10 bits del código quedan para el comprador. Doblar el número de llaves
 sube el umbral unas 0,1σ. Especificación en docs/tecnico/FORMATO-DE-CARGA.md.
 
+**Ampliación 2026-12-23 (H2):** la plantilla cambia lo que se escribe, así que H2 estrena la versión 2 y
+marca con ella. El detector informado prueba la 2 y la 1; las doradas de la 1 no cambiaron. Una copia
+marcada con la 1 no tiene plantilla y solo se detecta con el original. La palabra de Tardos de H3, que el
+roadmap llamaba v2, pasa a ser la versión 3.
+
 **Por qué:** los archivos marcados viven años; cambiar el algoritmo no puede dejar sin detección lo
 ya entregado.
 
@@ -209,3 +223,23 @@ herramientas, no entran a `Cargo.toml` y no cuentan para el límite de DEC-001.
 
 Después de H6 se agregan dos hitos: H7 para seguridad, fuzzing, rendimiento final y falsos positivos
 a gran escala; H8 para API estable, documento técnico y release pública. El orden de H1 a H6 no cambia.
+
+## DEC-028. El modo ciego recibe contenidos candidatos (adoptada por delegación del dueño el 2026-12-23, reversible)
+
+El contenido entra en la derivación (DEC-011), así que sin el original el detector no sabe qué huella
+buscar. Recibe una lista de identificadores de contenido candidatos. El caso normal es uno: la
+plataforma sospecha de un archivo concreto. La geometría se estima una sola vez, con la plantilla, y cada
+candidato se prueba sobre ella. El umbral descuenta por Bonferroni las 640 geometrías posibles, las
+llaves y los candidatos: 6,59σ con un candidato y 7,25σ con 100.
+
+**Por qué:** la alternativa era quitar el contenido de la derivación, y con eso volvía el defecto de H1,
+donde la huella de un archivo acusaba al mismo comprador en otro.
+
+**Límites:**
+- Si el archivo verdadero no está en la lista, no hay acusación. Cómo armar la lista (catálogo del
+  cliente, búsqueda por parecido) queda fuera del motor.
+- El tope es de 10.000 candidatos por llamada. Está medido con 1 y con 100.
+- Cada candidato cuesta margen. Donde la señal ya es débil, como en escala con JPEG, se nota antes.
+- Cubre escalas de 0,45 a 2,2. Reducir y además comprimir fuerte lo rompe, sin acusar a nadie.
+- El umbral vale mientras la geometría se elija solo con la plantilla. Si algún día se elige mirando la
+  carga, hay que contar esas pruebas también.

@@ -17,4 +17,5 @@ Decisión:
 
 ## Entradas
 
+- [Prototipo de la plantilla y del log-polar](2026-12-23-plantilla-y-log-polar.md)
 - [Revisión adversa del benchmark de H1](2026-12-23-revision-adversa-h1.md)
