@@ -1,9 +1,26 @@
 # Roadmap por hitos
 
-Un hito por sesión, en el orden de PLAN.md: imagen primero, video después. Cada hito cierra con
-`cargo test --workspace` en verde, su tabla de resultados llena con números reales, la diferencia
-contra el hito anterior y una nota de qué falló y por qué. Si una fila no llega a su meta, el hito
-cierra igual con la fila marcada y la causa escrita; la meta no se baja.
+Este documento ordena el trabajo de Traze en hitos. El orden de H1 a H6 es el de PLAN.md y no se
+cambia: imagen con recorte, escala y JPEG primero; resincronización ciega; colusión; video; pantalla y
+mensajería; integración y códec propio. Después vienen dos hitos que el plan original no detallaba y
+que un proyecto publicable necesita: H7 (endurecimiento) y H8 (v1.0 pública).
+
+Las tareas concretas de cada hito están en [BACKLOG.md](BACKLOG.md), los riesgos en
+[RIESGOS.md](RIESGOS.md) y lo que significa "terminado" en
+[DEFINICION-DE-TERMINADO.md](DEFINICION-DE-TERMINADO.md).
+
+## Reglas comunes a todos los hitos
+
+- Un hito cierra con `cargo test --workspace` en verde, clippy sin advertencias, su tabla de
+  resultados llena con números reales de la corrida completa, la diferencia contra el hito anterior y
+  una nota de qué falló y por qué.
+- Si una fila no llega a su meta, el hito cierra igual con la fila marcada y la causa escrita. La meta
+  no se baja nunca.
+- Ninguna fila de un hito anterior puede retroceder más de 1 punto de aciertos ni subir sus falsas
+  sobre la meta (regla de no retroceso, DEC-023).
+- Las metas generales son fijas: aciertos ≥95 %, falsas ≤0,1 %, mezclas de 2 y 3 copias ≥80 %, PSNR
+  ≥40 dB, SSIM ≥0,98, 12 MP en <300 ms en un núcleo, video 1080p más rápido que el tiempo real, con
+  1.000 compradores y al menos 10.000 pruebas por fila.
 
 Convenciones de las tablas (detalle en [BENCHMARK.md](BENCHMARK.md)):
 - **Aciertos**: pruebas donde el acusado de mayor puntaje es el comprador real (o uno de los
@@ -11,16 +28,90 @@ Convenciones de las tablas (detalle en [BENCHMARK.md](BENCHMARK.md)):
 - **Falsas**: pruebas con al menos un inocente sobre el umbral, incluidos archivos limpios.
 - **Margen**: mediana del puntaje del culpable menos el umbral, en σ.
 - "-" significa que esa columna no aplica todavía en ese hito.
+- Cada parámetro listado con "/" es una fila propia en la tabla real.
 
-Las metas generales: aciertos ≥95 %, falsas ≤0,1 %, mezclas ≥80 %, PSNR ≥40 dB, SSIM ≥0,98,
-12 MP en <300 ms en un núcleo.
+## Esfuerzo relativo
+
+| Hito | Nombre | Tamaño | Por qué |
+|---|---|---|---|
+| H0 | Base del repositorio | S | Hecho. |
+| H1 | Rebanada difícil en imagen | XL | Casi todo el núcleo de señal nace aquí: color, DCT, máscara, espectro, código corrector, registro, métricas, ataques, synth y bench. |
+| H2 | Resincronización ciega | L | FFT, plantilla, log-polar y búsqueda; investigación con riesgo alto. |
+| H3 | Colusión con Tardos | M | Matemática conocida; la dificultad es la calibración y la salida suave degradada. |
+| H4 | Video | L | Y4M, reparto temporal, sincronía de cuadros y velocidad 1080p. |
+| H5 | Pantalla y mensajería | L | Simulador de captura creíble y el ataque más duro del plan. |
+| H6 | Integración y códec propio | XL | Códec entre cuadros, tres capas, servicio HTTP, contenedor, CI completa. |
+| H7 | Endurecimiento | L | Seguridad, fuzzing, rendimiento final, auditoría de dependencias. |
+| H8 | v1.0 pública | M | API estable, documento técnico, releases, gobernanza. |
+
+S es cuestión de horas, M de una sesión, L de una a dos sesiones y XL de dos o más.
+
+## Dependencias entre épicas
+
+```mermaid
+graph TD
+  E0[E0 Base] --> E8[E8 Investigación]
+  E0 --> E9[E9 Calidad y pruebas]
+  E0 --> E4[E4 Benchmark]
+  E8 --> E1[E1 Embebedor]
+  E1 --> E2[E2 Detector y acusación]
+  E4 --> E3[E3 Ataques]
+  E1 --> E3
+  E2 --> E4
+  E1 --> E5[E5 CLI]
+  E2 --> E5
+  E1 --> E7[E7 Video]
+  E2 --> E7
+  E1 --> E10[E10 Rendimiento]
+  E7 --> E10
+  E11[E11 Seguridad] --> E6[E6 Servicio HTTP]
+  E5 --> E6
+  E12[E12 API y versionado] --> E5
+  E12 --> E6
+  E6 --> E13[E13 Observabilidad]
+  E6 --> E14[E14 Empaquetado]
+  E5 --> E14
+  E4 --> E15[E15 Documentación]
+  E14 --> E15
+  E16[E16 Legal y ética] --> E15
+  E17[E17 Gobernanza] --> E14
+```
+
+Lectura rápida: la investigación (E8) va un paso delante del embebedor; el benchmark (E4) existe antes
+de que haya algo que medir; seguridad (E11) y versionado (E12) se diseñan antes del servicio, no
+después.
+
+## Mapa de hitos a épicas
+
+| Hito | Épicas principales | Épicas transversales que avanzan |
+|---|---|---|
+| H1 | E1, E2, E3, E4, E5 mínima | E8, E9, E10, E12 (formato de carga v1) |
+| H2 | E1, E2, E3 | E8, E9, E10 |
+| H3 | E2, E3, E4 | E8, E9, E11 (análisis de falsos positivos) |
+| H4 | E7, E3 | E9 (fuzzing Y4M), E10 |
+| H5 | E3, E7 | E8, E16 |
+| H6 | E1 (tres capas), E3, E5, E6 | E11, E12, E13, E14, E15 |
+| H7 | E9, E10, E11 | E13, E14, E17 |
+| H8 | E12, E15, E16, E17 | E14 |
 
 ---
 
-## H0. Base del repositorio (E0)
+## H0. Base del repositorio (E0). Hecho
 
-**Meta medible:** `cargo build --workspace` y `cargo test --workspace` pasan en la CI; las pruebas
-de `core::rng` pasan; README, decisiones, roadmap, backlog y formato de benchmark escritos.
+**Objetivo:** dejar un repositorio que compila, con reglas, documentos y CI.
+
+**Alcance:** workspace de seis crates con esqueleto de tipos, licencia, README, decisiones, roadmap,
+backlog, formato del benchmark, `core::rng` con pruebas, CI de fmt, clippy y test, toolchain
+instalado, primer commit (1ed17e4).
+
+**Dependencias:** ninguna.
+
+**Criterios de salida (cumplidos):** `cargo build --workspace` y `cargo test --workspace` en verde en
+la CI; pruebas de `core::rng` en verde; documentos escritos.
+
+**Riesgos:** ninguno abierto.
+
+**Entregables:** el commit inicial.
 
 Sin tabla de ataques.
 
@@ -28,17 +119,43 @@ Sin tabla de ataques.
 
 ## H1. Rebanada difícil en imagen: recorte, escala y JPEG, modo informado
 
-**Entra:** generador sintético, YCbCr, DCT 8x8, máscara perceptual, espectro ensanchado con mosaico,
-código corrector con decodificación suave, registro por correlación de fase, PSNR y SSIM, ataques de
-recorte, escala y JPEG, primera tabla. La carga en este hito es un identificador de comprador de
-10 bits con corrección (1.000 compradores); Tardos llega en H3.
+**Objetivo:** demostrar de punta a punta que una huella invisible sobrevive a recorte, escala y JPEG
+cuando el detector tiene el original, con la invisibilidad y la velocidad del plan.
 
-**Meta medible:**
-- Cada fila de la tabla con aciertos ≥95 % y falsas ≤0,1 % en modo informado.
-- PSNR ≥40 dB y SSIM ≥0,98 promediados sobre todas las escenas sintéticas, y ninguna escena con
-  PSNR <38 dB.
-- Embebido de 12 MP en <300 ms en un núcleo (`--release`).
-- Pruebas de propiedades: DCT ida y vuelta con error <1e-4; YCbCr ida y vuelta con error ≤1 nivel.
+**Alcance:**
+- `traze-synth`: escenas con semilla (degradados, ruido 1/f, figuras con bordes, texturas finas,
+  zonas planas, mezcla).
+- `core`: YCbCr, DCT 8x8, máscara perceptual, espectro ensanchado con mosaico, código corrector con
+  decodificación suave (DEC-007, se elige con medición), derivación de semillas (DEC-016), registro por
+  correlación de fase, PSNR y SSIM.
+- Carga: identificador de comprador de 10 bits con corrección dentro del formato de carga versionado
+  v1 (DEC-015). Tardos llega en H3.
+- `traze-attacks`: recorte, escala con remuestreo propio, JPEG.
+- `traze-bench`: corrida rápida y completa, CSV y tabla, `--exigir-metas`.
+- `traze-cli`: `embed` y `detect` mínimos en modo informado.
+- Calidad: arnés de propiedades propio (DEC-017) y primeras pruebas doradas (DEC-020).
+
+**Fuera:** modo ciego, rotación, Tardos, video, servicio.
+
+**Dependencias:** H0. Dentro del hito: E8 (prototipos numéricos de máscara y código corrector) antes
+de fijar E1.
+
+**Criterios de salida medibles:**
+- Cada fila de la tabla con aciertos ≥95 % (límite inferior de Wilson) y falsas ≤0,1 % en modo
+  informado, 10.000 pruebas por fila.
+- PSNR ≥40 dB y SSIM ≥0,98 promediados sobre todas las escenas, y ninguna escena con PSNR <38 dB.
+- Embebido de 12 MP en <300 ms en un núcleo (`--release`), medido con el microbenchmark de E10.
+- DCT ida y vuelta con error <1e-4; YCbCr ida y vuelta con error ≤1 nivel; 10.000 casos por propiedad.
+- Archivos limpios: 0 acusaciones en 10.000 pruebas como objetivo, ≤10 como límite.
+- Código corrector elegido y escrito como ampliación de DEC-007 con la medición que lo justifica.
+
+**Riesgos y mitigación:** R-01 (JPEG 50 destruye frecuencias medias), R-02 (zonas planas), R-05
+(velocidad 12 MP), R-06 (falsos positivos en limpios), R-11 (remuestreo propio con sesgo). Ver
+[RIESGOS.md](RIESGOS.md).
+
+**Entregables:** módulos de `core` listados con rustdoc; `traze-synth`, `traze-attacks` y
+`traze-bench` funcionando; primera tabla; bitácora de los prototipos en `docs/investigacion/`; nota del
+hito.
 
 | Ataque | Parámetro | Informado: aciertos | Informado: falsas | Informado: margen | Ciego |
 |---|---|---|---|---|---|
@@ -51,125 +168,313 @@ recorte, escala y JPEG, primera tabla. La carga en este hito es un identificador
 | Escala | 1,5× | | | | - |
 | Escala | 2× | | | | - |
 | JPEG | calidad 95 | | | | - |
+| JPEG | calidad 85 | | | | - |
 | JPEG | calidad 75 | | | | - |
 | JPEG | calidad 50 | | | | - |
+| Recorte + JPEG | 25 % y calidad 75 | | | | - |
+| Escala + JPEG | 0,75× y calidad 75 | | | | - |
+| Escena plana | sin ataque | | | | - |
+| Escena plana | JPEG 75 | | | | - |
 | Archivo limpio | sin marca | - | | - | - |
+| Archivo limpio | JPEG 75 | - | | - | - |
 
-Invisibilidad: PSNR medio ___ dB, SSIM medio ___, peor escena ___. Velocidad 12 MP: ___ ms.
+Invisibilidad: PSNR medio ___ dB, SSIM medio ___, peor escena ___ (___ dB). Velocidad 12 MP: ___ ms.
+Detección 12 MP informada: ___ ms.
 
 ---
 
 ## H2. Resincronización ciega
 
-**Entra:** FFT 2D propia, plantilla en la magnitud de la DFT, log-polar, búsqueda de escala y
-rotación, traslación por autocorrelación del mosaico, rotación como ataque, recortes fuertes y
-columna del modo ciego.
+**Objetivo:** detectar sin el original, recuperando escala, rotación y traslación desde la propia
+copia.
 
-**Meta medible:**
+**Alcance:** FFT 2D propia, plantilla de picos en la magnitud de la DFT sembrada por la llave,
+log-polar, búsqueda de escala y rotación, traslación por autocorrelación del mosaico, rotación como
+ataque, recortes fuertes y asimétricos, columna del modo ciego.
+
+**Fuera:** perspectiva (llega con pantalla en H5), video.
+
+**Dependencias:** H1 (embebedor, mosaico, bench). E8: prototipo de detección de picos y de la
+resolución log-polar antes de integrar.
+
+**Criterios de salida medibles:**
 - Todas las filas de H1 más las nuevas con aciertos ≥95 % y falsas ≤0,1 % en ambos modos.
 - Escala estimada con error <1 % y rotación con error <0,2° en el 99 % de las pruebas sin JPEG.
-- La plantilla no baja el PSNR por debajo de 40 dB.
+- La plantilla no baja el PSNR por debajo de 40 dB ni el SSIM por debajo de 0,98.
+- Detección ciega de 12 MP en <2 s en un núcleo (meta interna, no del plan; se documenta si no llega).
+- FFT ida y vuelta con error relativo <1e-9 en f64 para tamaños potencia de 2 y mixtos.
+
+**Riesgos y mitigación:** R-03 (picos de la plantilla confundidos con estructura de la escena), R-04
+(plantilla visible en zonas planas), R-07 (búsqueda ciega lenta), R-13 (aliasing del log-polar).
+
+**Entregables:** módulos `fft`, `plantilla`, `logpolar`, ampliación de `registro`; tabla con dos
+modos; bitácora de la búsqueda.
 
 | Ataque | Parámetro | Ciego: aciertos | Ciego: falsas | Ciego: margen | Informado: aciertos | Informado: falsas |
 |---|---|---|---|---|---|---|
 | Sin ataque | - | | | | | |
 | Recorte | 10 / 25 / 50 % | | | | | |
 | Recorte asimétrico | 50 % desde una esquina | | | | | |
+| Recorte extremo | 75 % | | | | | |
 | Escala | 0,5 / 0,75 / 1,5 / 2× | | | | | |
+| Escala anisótropa | 1,0× horizontal y 0,9× vertical | | | | | |
 | Rotación | ±1° / ±3° / ±5° | | | | | |
 | Rotación + recorte | ±5° y 25 % | | | | | |
+| Rotación + escala | ±3° y 0,75× | | | | | |
 | Escala + JPEG | 0,75× y calidad 75 | | | | | |
+| Volteo horizontal | - | | | | | |
 | JPEG | 95 / 75 / 50 | | | | | |
 | Archivo limpio | sin marca | - | | - | - | |
+| Archivo limpio con plantilla de otra llave | sin ataque | - | | - | - | |
 
-(Cada parámetro listado con "/" es una fila propia en la tabla real.)
+Error de estimación: escala p99 ___ %, rotación p99 ___°. Detección ciega 12 MP: ___ ms.
 
 ---
 
 ## H3. Colusión con Tardos
 
-**Entra:** código de Tardos simétrico de ~600 bits, puntaje sobre la salida suave, calibración del
-umbral con semillas separadas, ataques de mezcla de 2 y 3 copias (promedio por píxel y por regiones).
-La carga pasa de identificador a palabra de Tardos.
+**Objetivo:** identificar al menos a un coludido real cuando se mezclan 2 o 3 copias, sin subir las
+acusaciones falsas.
 
-**Meta medible:**
+**Alcance:** código de Tardos simétrico de ~600 bits, puntaje sobre la salida suave, calibración del
+umbral con semillas separadas (DEC-009), ataques de mezcla de 2 y 3 copias por promedio y por
+regiones. La carga pasa de identificador a palabra de Tardos (formato de carga v2, DEC-015).
+
+**Fuera:** garantía de error para más de 3 coludidos.
+
+**Dependencias:** H2. E8: simulación numérica de Tardos sobre salida suave sin imagen antes de
+integrar.
+
+**Criterios de salida medibles:**
 - Mezclas de 2 y 3 copias: ≥80 % de pruebas con un coludido real identificado.
 - Falsas ≤0,1 % en todas las filas, medido con semillas distintas a las de calibración.
 - Filas de copia única de H2 sin retroceso de más de 1 punto.
-- Umbral calibrado escrito en la nota del hito junto al teórico de 4,75σ.
+- Umbral calibrado escrito en la nota del hito junto al teórico de 4,75σ, con el histograma de
+  inocentes.
+- Detecciones con formato v1 (H1) siguen funcionando con el detector nuevo (prueba dorada).
+
+**Riesgos y mitigación:** R-08 (salida suave degradada rompe la normalidad del puntaje), R-09 (umbral
+sobreajustado), R-10 (mezcla por regiones concentra evidencia de un solo coludido).
+
+**Entregables:** módulo `acusar` completo con `calibracion`; histograma de inocentes en la nota;
+tabla.
 
 | Ataque | Parámetro | Ciego: aciertos | Ciego: falsas | Ciego: margen | Informado: aciertos | Informado: falsas |
 |---|---|---|---|---|---|---|
 | Copia única | sin ataque | | | | | |
 | Copia única | JPEG 75 | | | | | |
+| Copia única | recorte 50 % + JPEG 75 | | | | | |
 | Mezcla promedio | 2 copias | | | | | |
 | Mezcla promedio | 3 copias | | | | | |
 | Mezcla por regiones | 2 copias | | | | | |
 | Mezcla por regiones | 3 copias | | | | | |
+| Mezcla ponderada | 3 copias, pesos 0,6 / 0,3 / 0,1 | | | | | |
 | Mezcla + JPEG | 3 copias y calidad 75 | | | | | |
+| Mezcla + escala | 2 copias y 0,75× | | | | | |
 | Archivo limpio | sin marca | - | | - | - | |
+| Archivo limpio | 3 limpios mezclados | - | | - | - | |
+
+Umbral calibrado: ___ σ (teórico 4,75σ). Peor cola de inocentes observada: ___ σ.
 
 ---
 
 ## H4. Video
 
-**Entra:** lector y escritor Y4M y PNG propios, generador de video sintético, reparto temporal de la
-palabra, resincronización de cuadros por rasgos, cuadros perdidos, cambio de ritmo y JPEG por cuadro.
+**Objetivo:** marcar y detectar clips sintéticos con la palabra repartida en el tiempo, resistiendo
+cuadros perdidos, cambio de ritmo y recompresión por cuadro, más rápido que el tiempo real.
 
-**Meta medible:**
+**Alcance:** lector y escritor Y4M y PNG propios, generador de video sintético (paneo, objetos en
+movimiento, cortes), reparto temporal de la palabra, resincronización de cuadros por rasgos, cuadros
+perdidos, cambio de ritmo y JPEG por cuadro, paralelismo por cuadro.
+
+**Fuera:** audio, contenedores MP4 y MOV, Y4M de 10 bits.
+
+**Dependencias:** H3 (palabra de Tardos). E9: fuzzing del lector Y4M antes de cerrar.
+
+**Criterios de salida medibles:**
 - Filas con aciertos ≥95 % y falsas ≤0,1 % sobre clips sintéticos de 10 s.
-- Marcar 1080p más rápido que el tiempo real (≥30 cuadros por segundo en un núcleo).
-- Y4M ida y vuelta idéntico byte a byte.
+- Marcar 1080p a ≥30 cuadros por segundo en un núcleo.
+- Y4M ida y vuelta idéntico byte a byte; 1 millón de entradas mutadas al lector sin pánico ni
+  asignación mayor al límite (DEC-024).
+- Clip de 3 s identifica al comprador en ≥95 %.
+
+**Riesgos y mitigación:** R-12 (cortes de escena rompen la sincronía), R-14 (1080p lento), R-15 (lector
+Y4M vulnerable).
+
+**Entregables:** `video::y4m`, `video` con reparto temporal, generador de video en `traze-synth`,
+tabla.
 
 | Ataque | Parámetro | Ciego: aciertos | Ciego: falsas | Ciego: margen | Informado: aciertos | Informado: falsas |
 |---|---|---|---|---|---|---|
 | Sin ataque | - | | | | | |
 | Cuadros perdidos | 10 % / 30 % | | | | | |
+| Cuadros perdidos en ráfaga | 1 s seguido | | | | | |
 | Cambio de ritmo | 0,8× / 1,25× | | | | | |
+| Cambio de cuadros por segundo | 30 a 24 | | | | | |
 | JPEG por cuadro | 75 / 50 | | | | | |
 | Recorte de duración | solo 3 s del clip | | | | | |
-| Mezcla de copias | 3 | | | | | |
+| Recorte espacial + escala | 25 % y 0,75× | | | | | |
+| Reordenamiento por escenas | 3 cortes permutados | | | | | |
+| Mezcla de copias | 2 / 3 | | | | | |
 | Clip limpio | sin marca | - | | - | - | |
+
+Velocidad 1080p: ___ cuadros por segundo en un núcleo; ___ con todos los núcleos.
 
 ---
 
 ## H5. Pantalla y mensajería
 
-**Entra:** simulador de captura de pantalla (perspectiva, moiré, gamma), perfil de app de mensajería,
-quitar la marca visible y borrar metadatos, AV1 con rav1e (feature `av1`).
+**Objetivo:** sobrevivir a los dos caminos reales más comunes de filtración: reenvío por apps de
+mensajería y foto o captura de una pantalla.
 
-**Meta medible:** cada fila nueva con aciertos ≥95 % y falsas ≤0,1 % en modo ciego; las filas de H1
-a H4 sin retroceso de más de 1 punto.
+**Alcance:** simulador de captura de pantalla (perspectiva, moiré, gamma, desenfoque, ruido de
+sensor), perfil genérico de app de mensajería (escala al lado largo, JPEG, submuestreo de color),
+quitar la marca visible y borrar metadatos, AV1 con rav1e (feature `av1`, solo ataque).
+
+**Fuera:** perfiles con el nombre de apps concretas, cámaras reales.
+
+**Dependencias:** H4. E8: validar que el simulador de pantalla no es trivial ni imposible antes de
+medir (bitácora con ejemplos sintéticos).
+
+**Criterios de salida medibles:**
+- Cada fila nueva con aciertos ≥95 % y falsas ≤0,1 % en modo ciego.
+- Filas de H1 a H4 sin retroceso de más de 1 punto.
+- La perspectiva se corrige con error de esquina <1 % del lado en el 99 % de las pruebas.
+
+**Riesgos y mitigación:** R-16 (captura de pantalla imposible con la meta), R-17 (simulador poco
+realista da números optimistas), R-18 (rav1e alarga la CI).
+
+**Entregables:** ataques en `traze-attacks`, estimación de perspectiva en `registro`, tabla.
 
 | Ataque | Parámetro | Ciego: aciertos | Ciego: falsas | Ciego: margen | Informado: aciertos | Informado: falsas |
 |---|---|---|---|---|---|---|
 | Mensajería | perfil por defecto | | | | | |
 | Mensajería doble | reenviada dos veces | | | | | |
+| Mensajería + recorte | perfil y 25 % | | | | | |
 | Captura de pantalla | perspectiva leve, gamma | | | | | |
+| Captura de pantalla | perspectiva fuerte (15°) | | | | | |
 | Captura de pantalla | con moiré | | | | | |
+| Captura de pantalla | con desenfoque y ruido | | | | | |
+| Captura de pantalla + mensajería | - | | | | | |
 | Quitar visible y metadatos | recorte de la banda | | | | | |
 | Quitar visible y metadatos | difuminado de la banda | | | | | |
 | AV1 (rav1e) | calidad media | | | | | |
+| AV1 (rav1e) | calidad baja | | | | | |
+| Clip limpio tras AV1 | sin marca | - | | - | - | |
 
 ---
 
 ## H6. Superficie de integración y códec propio
 
-**Entra:** códec pequeño entre cuadros (compensación de movimiento por bloques más residuo DCT
-cuantizado) como ataque, embebido de tres capas en una pasada, servicio HTTP con axum (embed y
-detect, llaves por cliente), contenedor pequeño, corrida completa del benchmark en la CI con
-`--exigir-metas` y documentación.
+**Objetivo:** dejar Traze usable por un cliente externo: tres capas en una pasada, CLI completa,
+servicio HTTP con llaves por cliente, contenedor y benchmark completo en la CI.
 
-**Meta medible:**
+**Alcance:** códec pequeño entre cuadros (compensación de movimiento por bloques más residuo DCT
+cuantizado) como ataque; embebido de tres capas; CLI completa; servicio HTTP con axum (`POST
+/v1/embed`, `POST /v1/detect`, `GET /salud`, `GET /metricas`), llaves por cliente con rotación
+(DEC-018), límites de entrada (DEC-024), logs estructurados (DEC-021); contenedor; corrida completa
+del benchmark en la CI con `--exigir-metas`; guía de uso e integración.
+
+**Fuera:** panel web, almacenamiento de originales o de tokens, integraciones con productos concretos.
+
+**Dependencias:** H5; E11 y E12 diseñados antes de escribir el servicio.
+
+**Criterios de salida medibles:**
 - Benchmark completo, todas las filas de H1 a H6 en su meta, la CI falla si una baja.
-- `POST /v1/embed` y `POST /v1/detect` devuelven el mismo resultado que la CLI sobre los mismos
-  archivos; un cliente no puede detectar con la llave de otro.
-- Imagen del contenedor bajo 50 MB.
+- `POST /v1/embed` y `POST /v1/detect` devuelven byte a byte lo mismo que la CLI sobre los mismos
+  archivos.
+- Un cliente no puede detectar con la llave de otro (prueba de integración y fila del benchmark).
+- Imagen del contenedor bajo 50 MB y construcción reproducible (dos construcciones, mismo hash).
+- Una petición de 1 GB o una imagen de 50.000 × 50.000 se rechaza en <100 ms sin reservar memoria.
+- Ningún log contiene la llave ni el token en claro (prueba que captura logs y busca).
+
+**Riesgos y mitigación:** R-19 (códec propio débil o demasiado fuerte), R-20 (tres capas se estorban),
+R-21 (fuga entre clientes), R-22 (DoS por archivos).
+
+**Entregables:** `capas`, `traze-service`, `Dockerfile`, guía de integración, CHANGELOG con 0.6.0.
 
 | Ataque | Parámetro | Ciego: aciertos | Ciego: falsas | Ciego: margen | Informado: aciertos | Informado: falsas |
 |---|---|---|---|---|---|---|
 | Códec propio | calidad alta | | | | | |
 | Códec propio | calidad baja | | | | | |
+| Códec propio + cuadros perdidos | calidad media y 10 % | | | | | |
 | Tres capas, sin ataque | - | | | | | |
 | Tres capas, quitar visible y metadatos | - | | | | | |
+| Tres capas, mensajería | - | | | | | |
 | Llave de otro cliente | sin ataque | - | | - | - | |
+| Llave rotada | detección con llave anterior registrada | | | | | |
+| Detección vía HTTP | igual a CLI | | | | | |
+
+---
+
+## H7. Endurecimiento
+
+**Objetivo:** que Traze aguante entradas hostiles, adversarios que conocen el algoritmo y carga
+sostenida, sin regresión de resultados.
+
+**Alcance:** modelo de amenazas escrito y revisado; fuzzing de los decodificadores de entrada y del
+lector Y4M en la CI nocturna; auditoría de dependencias con cargo-deny y cargo-audit; SIMD portable y
+paralelismo afinados; presupuesto de memoria; pruebas de carga del servicio; ataques de estimación
+como experimento cerrado (solo medición, sin publicar removedor, DEC-002); análisis de falsos
+positivos con 1 millón de archivos limpios.
+
+**Dependencias:** H6.
+
+**Criterios de salida medibles:**
+- 0 hallazgos abiertos de severidad alta en el modelo de amenazas.
+- 24 h de fuzzing acumulado por objetivo sin fallos nuevos.
+- cargo-deny y cargo-audit en verde en cada PR.
+- 1 millón de archivos limpios con ≤1.000 acusaciones (0,1 %) y la cola reportada.
+- 12 MP en <300 ms sostenido; pico de memoria de 12 MP <4 veces el tamaño de la imagen decodificada.
+- Servicio con 50 peticiones concurrentes durante 10 min sin errores ni crecimiento de memoria >10 %.
+- Benchmark completo sin retroceso.
+
+**Riesgos y mitigación:** R-23 (adversario con varias copias estima la huella), R-24 (vulnerabilidad en
+una dependencia), R-22.
+
+**Entregables:** `docs/seguridad/MODELO-DE-AMENAZAS.md`, objetivos de fuzzing, informe de carga en la
+nota del hito, `deny.toml`.
+
+| Prueba | Parámetro | Resultado | Meta |
+|---|---|---|---|
+| Limpios masivos | 1.000.000 archivos | ___ falsas | ≤1.000 |
+| Estimación de huella (experimento cerrado) | 5 copias promediadas y restadas | ___ aciertos | documentar |
+| Llave equivocada | 10.000 llaves al azar | ___ falsas | ≤10 |
+| Fuzzing decodificadores | 24 h | ___ fallos | 0 |
+| Fuzzing Y4M | 24 h | ___ fallos | 0 |
+| Carga HTTP | 50 concurrentes, 10 min | ___ errores, p99 ___ ms | 0 errores |
+| Memoria 12 MP | pico | ___ MB | <4× la imagen |
+
+Las filas de H1 a H6 se repiten en la nota con la diferencia contra H6.
+
+---
+
+## H8. v1.0 pública
+
+**Objetivo:** publicar una versión estable que otros puedan usar, auditar y citar.
+
+**Alcance:** API de la librería congelada con semver; formato de carga y de llaves con compatibilidad
+hacia atrás garantizada; documento técnico del método con la evaluación; rustdoc completo; guía de
+uso y de integración; release con binarios y contenedor firmados por suma; CHANGELOG; gobernanza
+(CONTRIBUTING, plantillas, protección de rama); uso responsable y límites de la prueba.
+
+**Dependencias:** H7.
+
+**Criterios de salida medibles:**
+- `cargo doc` sin advertencias con `#![deny(missing_docs)]` en `traze-core`.
+- Todas las filas del benchmark en su meta con la corrida completa de la versión 1.0.0.
+- Detecciones de archivos marcados con 0.x (formato v1 y v2) siguen funcionando (prueba dorada).
+- Binarios para Linux x86_64 y aarch64 y macOS aarch64, con sumas SHA-256 publicadas.
+- Documento técnico revisado de punta a punta y reproducible con un solo comando.
+
+**Riesgos y mitigación:** R-25 (API congelada demasiado pronto), R-26 (la marca se presenta como prueba
+infalible).
+
+**Entregables:** etiqueta v1.0.0, `docs/tecnico/METODO.md`, `docs/guias/`, `docs/legal/`,
+`CONTRIBUTING.md`, `CHANGELOG.md`.
+
+| Ataque | Parámetro | Ciego: aciertos | Ciego: falsas | Ciego: margen | Informado: aciertos | Informado: falsas |
+|---|---|---|---|---|---|---|
+| Todas las filas de H1 a H6 | corrida completa 1.0.0 | | | | | |
+| Compatibilidad formato v1 | archivo marcado en 0.1 | | | | | |
+| Compatibilidad formato v2 | archivo marcado en 0.3 | | | | | |

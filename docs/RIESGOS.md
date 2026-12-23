@@ -1,0 +1,36 @@
+# Registro de riesgos técnicos
+
+Probabilidad e impacto en escala Baja, Media, Alta. Cada riesgo tiene una señal temprana que se mira
+en el benchmark o en la bitácora, y una mitigación. Se revisa al cerrar cada hito: los riesgos
+materializados se anotan con fecha y lo que se hizo. Los IDs son fijos.
+
+| ID | Riesgo | Hito | Prob. | Impacto | Señal temprana | Mitigación |
+|---|---|---|---|---|---|---|
+| R-01 | JPEG calidad 50 destruye las frecuencias medias y la fila no llega a 95 % | H1 | Alta | Alto | Mapa de supervivencia de E8-T004 con menos de 6 posiciones útiles a calidad 50 | Elegir la banda con la medición; más repetición del mosaico; decodificación suave; subir α solo en zonas texturadas sin bajar PSNR de 40 dB |
+| R-02 | Patrón visible en zonas planas o degradados | H1 | Media | Alto | PSNR de la escena plana <42 dB o SSIM local <0,98 en mapas | Atenuación en bloques planos (E1-T011), suavizado de máscara, revisión visual de recortes ampliados en la bitácora |
+| R-03 | Picos de la plantilla confundidos con estructura periódica de la escena | H2 | Media | Alto | Falsos picos en escenas de textura fina | Blanqueo espectral antes de buscar, posiciones sembradas por llave, verificación con la carga decodificada |
+| R-04 | La plantilla se ve en zonas planas | H2 | Media | Medio | PSNR baja más de 0,5 dB al agregar plantilla | Plantilla en la corona media, enmascarada, presupuesto compartido con la huella |
+| R-05 | 12 MP no baja de 300 ms en un núcleo | H1 | Media | Alto | Presupuesto por etapa (E10-T004) excedido en cualquier etapa | DCT rápida, fusión de pasadas, SIMD con camino escalar, máscara en resolución de bloque |
+| R-06 | Falsos positivos en archivos limpios por encima de 0,1 % | H1, H3 | Media | Alto | Media o varianza de la salida suave en limpios fuera de 0 ± 0,02 y 1 ± 0,05 | Normalización bajo hipótesis nula, Bonferroni por hipótesis de alineación, prueba con 1 millón de limpios en H7 |
+| R-07 | Búsqueda ciega demasiado lenta | H2 | Media | Medio | Detección ciega 12 MP >2 s | Bajar resolución para la búsqueda, refinar solo alrededor del máximo |
+| R-08 | Salida suave degradada rompe la normalidad del puntaje de Tardos y el umbral teórico deja pasar inocentes | H3 | Alta | Alto | Cola de inocentes más pesada que la gaussiana en E8-T011 | Umbral empírico calibrado con semillas separadas; recorte de valores extremos de la salida suave; documentar diferencia con 4,75σ |
+| R-09 | Umbral sobreajustado a las escenas de calibración | H3 | Media | Alto | Falsas en medición mayores que en calibración | Semillas disjuntas (DEC-009), validación cruzada por tipo de escena |
+| R-10 | Mezcla por regiones deja la evidencia de un solo coludido demasiado débil | H3 | Media | Medio | Margen mediano <1σ en la fila | El mosaico repite la palabra en cada región; acumular por región antes de puntuar |
+| R-11 | Remuestreo propio con sesgo que favorece al detector frente a remuestreadores reales | H1 | Media | Medio | Resultados muy distintos entre bicúbico y Lanczos | Medir con dos remuestreadores distintos del usado por el detector |
+| R-12 | Cortes de escena rompen la sincronía de cuadros | H4 | Media | Medio | Emparejamiento <98 % en clips con cortes | Programación dinámica con penalización de salto; segmentos alineados a cortes |
+| R-13 | Aliasing del log-polar degrada la rotación | H2 | Media | Medio | Error de rotación p99 >0,2° | Filtro antes de remuestrear, resolución elegida en E8-T009 |
+| R-14 | 1080p no llega a 30 cuadros por segundo en un núcleo | H4 | Media | Medio | Embebido de un cuadro 1080p >33 ms | Máscara temporal reutilizada entre cuadros, SIMD, paralelismo cuando hay núcleos |
+| R-15 | Lector Y4M o decodificadores de entrada con pánico o reserva sin límite | H4, H6 | Media | Alto | Cualquier fallo del fuzzing | Límites antes de reservar (DEC-024), fuzzing nocturno, regresión de cada fallo |
+| R-16 | Captura de pantalla imposible con la meta de 95 % | H5 | Alta | Alto | Fila bajo 80 % en la primera medición | Corrección de perspectiva por plantilla, más redundancia; si no llega, la fila queda marcada con la causa, la meta no se baja |
+| R-17 | Simulador de pantalla poco realista da números optimistas | H5 | Media | Alto | Espectro de moiré sin las bandas esperadas | Parámetros justificados con literatura en E8-T013, varios niveles de severidad |
+| R-18 | rav1e alarga la CI | H5 | Alta | Bajo | CI de PR >15 min | Feature `av1` solo en la corrida semanal y al etiquetar |
+| R-19 | Códec propio demasiado débil o demasiado fuerte para ser un ataque útil | H6 | Media | Medio | PSNR del códec fuera de 28 a 40 dB | Calidades calibradas por PSNR objetivo |
+| R-20 | Las tres capas se estorban (la visible cambia la máscara) | H6 | Media | Medio | Fila de tres capas peor que la de una capa | Máscara calculada después de la visible; banda visible excluida de la plantilla |
+| R-21 | Fuga entre clientes en el servicio | H6 | Baja | Alto | Cualquier estado compartido sin cliente en la clave | Revisión de estado global, prueba concurrente de dos clientes |
+| R-22 | DoS por archivos gigantes o bombas de descompresión | H6, H7 | Alta | Alto | Memoria del servicio crece con una sola petición | Límites antes de decodificar, límite de cuerpo, concurrencia acotada, tiempo máximo |
+| R-23 | Adversario con varias copias estima y resta la huella | H7 | Media | Alto | Experimento cerrado de H7 con aciertos <95 % | Tardos y llave secreta por contenido; se documenta el límite; no se publica el método de estimación |
+| R-24 | Vulnerabilidad en una dependencia | todos | Media | Medio | Aviso de cargo-audit | Dependencias mínimas (DEC-001), cargo-deny y cargo-audit en cada PR |
+| R-25 | API congelada en v1.0 demasiado pronto | H8 | Media | Medio | Más de 3 cambios de API pública entre H6 y H7 | Congelar solo lo usado por CLI y servicio; el resto `pub(crate)` |
+| R-26 | La marca se presenta como prueba infalible | H8 | Media | Alto | Documentación o respuesta sin la cota de error | Campo de probabilidad de falsa acusación en la respuesta; documento de límites de la prueba |
+| R-27 | Resultados no reproducibles entre máquinas por flotantes y SIMD | H1, H7 | Media | Alto | Doradas distintas entre x86_64 y aarch64 | Doradas sobre el camino escalar; tolerancia documentada para el SIMD |
+| R-28 | Benchmark completo demasiado lento para correr al cerrar cada hito | H3 en adelante | Media | Medio | Corrida completa >2 h | Paralelismo por prueba, corrida completa semanal en la CI |

@@ -95,3 +95,89 @@ semilla fije medios, ataques, código y benchmark.
 
 Y4M 4:2:0 de 8 bits y secuencias PNG numeradas, con lector y escritor propios. MP4, MOV y HEIC los
 convierte el cliente. Audio fuera de alcance.
+
+---
+
+Las decisiones siguientes las introduce la planeación ampliada del 2026-12-23. Todas están en estado
+**propuesta, pendiente de OK del dueño**: no cambian ninguna decisión "del plan" ni ninguna meta.
+
+## DEC-015. Formato de carga versionado (propuesta, pendiente de OK del dueño)
+
+Toda carga empieza con la versión del algoritmo y el identificador de la llave. Cada versión fija sus
+parámetros (banda, período, código corrector, plantilla, Tardos). El detector conserva las versiones
+anteriores y las prueba en orden, corrigiendo el umbral por el número de hipótesis. Un cambio que
+rompa la detección de archivos ya marcados es cambio mayor de semver.
+
+**Por qué:** los archivos marcados viven años; cambiar el algoritmo no puede dejar sin detección lo
+ya entregado.
+
+## DEC-016. Derivación con HMAC-SHA256 escrito a mano (propuesta, pendiente de OK del dueño)
+
+Las semillas se derivan con HMAC-SHA256 sobre (llave, versión, contenido, propósito) con etiquetas de
+dominio fijas. SHA-256 y HMAC se escriben a mano en `core::llaves` y se validan con los vectores
+oficiales (FIPS 180-4 y RFC 4231). xoshiro256** solo expande la semilla ya derivada.
+
+**Por qué:** DEC-001 prohíbe crates de criptografía; un generador no criptográfico sembrado
+directamente con la llave permitiría recuperarla desde salidas observadas. Un primitivo estándar con
+vectores oficiales es auditable aunque esté escrito a mano.
+
+## DEC-017. Arnés de propiedades y fuzzing propios (propuesta, pendiente de OK del dueño)
+
+Las pruebas de propiedades y el fuzzing usan un arnés escrito en el repositorio sobre `core::rng`, sin
+crates externos. El arnés reporta la semilla que falla y reduce el caso. El fuzzing vive en un crate
+interno no publicado.
+
+**Por qué:** PLAN.md pide pruebas de propiedades escritas a mano y DEC-001 limita las dependencias.
+
+## DEC-018. Rotación de llaves por identificador (propuesta, pendiente de OK del dueño)
+
+Cada llave de cliente tiene un identificador corto no secreto que viaja en la carga. Un cliente tiene
+una llave activa para embeber y cero o más llaves anteriores solo para detectar. Rotar no invalida
+archivos ya marcados.
+
+## DEC-019. Rendimiento sin crates externos (propuesta, pendiente de OK del dueño)
+
+SIMD con `std::arch` detrás de detección en tiempo de ejecución y siempre con un camino escalar de
+referencia, que es el que fijan las doradas. Paralelismo con `std::thread::scope`. El único `unsafe`
+permitido está en el módulo SIMD.
+
+## DEC-020. Regresión dorada por semilla y hash (propuesta, pendiente de OK del dueño)
+
+Las doradas guardan hashes SHA-256 de salidas deterministas generadas por semilla, nunca medios. Se
+actualizan solo a propósito con el motivo en el commit.
+
+## DEC-021. Observabilidad sin crates externos ni datos personales (propuesta, pendiente de OK del dueño)
+
+El servicio escribe líneas JSON a stderr con una lista blanca de campos y expone métricas en formato
+de texto escrito a mano. Nunca se registran tokens, llaves, nombres de archivo ni bytes de medios.
+
+## DEC-022. Semver, MSRV y superficie pública mínima (propuesta, pendiente de OK del dueño)
+
+`traze-core` sigue semver desde 0.1; la MSRV se declara en `rust-version` y se prueba en la CI. Lo que
+no usan la CLI ni el servicio es `pub(crate)`. La API HTTP se versiona por prefijo (`/v1/`).
+
+## DEC-023. Regla de no retroceso (propuesta, pendiente de OK del dueño)
+
+Ninguna fila del benchmark puede retroceder más de 1 punto de aciertos ni pasar su meta de falsas
+respecto al CSV de referencia del último hito cerrado. La CI lo verifica.
+
+## DEC-024. Límites de entrada (propuesta, pendiente de OK del dueño)
+
+Se valida antes de decodificar: máximo 100 MP por imagen, lado máximo 20.000 px, máximo 54.000
+cuadros por clip (30 min a 30 cps), cuerpo HTTP máximo configurable con 256 MB por defecto. Valores
+ajustables por configuración, nunca ilimitados.
+
+## DEC-025. Bitácora de investigación (propuesta, pendiente de OK del dueño)
+
+Cada experimento numérico deja una entrada en `docs/investigacion/` con pregunta, método, semilla,
+resultado y decisión. Las entradas no se borran. Los prototipos viven fuera del núcleo.
+
+## DEC-026. Herramientas de CI no son dependencias (propuesta, pendiente de OK del dueño)
+
+cargo-deny, cargo-audit y la instrumentación de cobertura del toolchain corren en la CI como
+herramientas, no entran a `Cargo.toml` y no cuentan para el límite de DEC-001.
+
+## DEC-027. Hitos H7 (endurecimiento) y H8 (v1.0 pública) (propuesta, pendiente de OK del dueño)
+
+Después de H6 se agregan dos hitos: H7 para seguridad, fuzzing, rendimiento final y falsos positivos
+a gran escala; H8 para API estable, documento técnico y release pública. El orden de H1 a H6 no cambia.

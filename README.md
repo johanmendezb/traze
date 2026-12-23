@@ -44,11 +44,13 @@ crates/
   cli/       binario `traze` (embed, detect)
   service/   servicio HTTP delgado con axum (embed y detect, llaves por cliente)
 docs/
-  ESTADO.md       dónde va el proyecto y cómo retomar
-  ROADMAP.md      hitos por sesión con meta medible y tabla por ataque
-  BACKLOG.md      épicas con lo que entra y lo que no
-  BENCHMARK.md    formato de la tabla, semillas y reglas de medición
-  DECISIONES.md   arquitectura y decisiones
+  ESTADO.md                    dónde va el proyecto y cómo retomar
+  ROADMAP.md                   hitos H0 a H8 con criterios de salida y tabla por ataque
+  BACKLOG.md                   épicas, historias y tareas con criterio de terminado
+  RIESGOS.md                   registro de riesgos técnicos con señal y mitigación
+  DEFINICION-DE-TERMINADO.md   qué significa terminado por tarea, historia e hito
+  BENCHMARK.md                 formato de la tabla, semillas y reglas de medición
+  DECISIONES.md                arquitectura y decisiones
 PLAN.md           plan original aprobado
 ```
 
