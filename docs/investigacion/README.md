@@ -1,0 +1,20 @@
+# Bitácora de investigación
+
+Una entrada por experimento (DEC-025). Archivo `AAAA-MM-DD-tema.md`. Las entradas no se borran: si un
+resultado se desmiente, se agrega otra entrada que lo dice y enlaza la anterior.
+
+Plantilla:
+
+```text
+# Título
+Pregunta:
+Hipótesis:
+Método: (comando y tamaño de la muestra)
+Semilla:
+Resultado: (números de la corrida)
+Decisión:
+```
+
+## Entradas
+
+- [Revisión adversa del benchmark de H1](2026-12-23-revision-adversa-h1.md)

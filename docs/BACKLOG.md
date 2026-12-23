@@ -64,42 +64,42 @@ de Fourier, palabra de Tardos como carga, tres capas, formato de carga versionad
 **No entra:** marcar Cb y Cr, ondículas, aprendizaje automático, HEIC.
 
 ### E1-H01. Espacio de color (H1)
-- [ ] E1-T001 (S) `core::color`: RGB a YCbCr BT.601 de rango completo y vuelta, en f32. Hecho: propiedad `ida_vuelta_rgb` con error ≤1 nivel en 10.000 píxeles al azar.
-- [ ] E1-T002 (S) Conversión de planos enteros a `Plano<f32>` y vuelta con redondeo y saturación. Dep: E1-T001. Hecho: prueba con valores 0 y 255 sin desborde.
+- [x] E1-T001 (S) `core::color`: RGB a YCbCr BT.601 de rango completo y vuelta, en f32. Hecho: propiedad `ida_vuelta_rgb` con error ≤1 nivel en 10.000 píxeles al azar.
+- [x] E1-T002 (S) Conversión de planos enteros a `Plano<f32>` y vuelta con redondeo y saturación. Dep: E1-T001. Hecho: prueba con valores 0 y 255 sin desborde.
 - [ ] E1-T003 (S) Manejo del canal alfa: se conserva intacto. Hecho: prueba PNG RGBA donde el alfa sale idéntico byte a byte.
 
 ### E1-H02. DCT 8x8 (H1)
-- [ ] E1-T004 (M) `core::dct`: DCT-II 8x8 ortonormal y su inversa, separable por filas y columnas. Hecho: propiedad ida y vuelta con error <1e-4 en 10.000 bloques.
-- [ ] E1-T005 (S) Prueba contra la definición directa O(n⁴) en 1.000 bloques. Dep: E1-T004. Hecho: diferencia <1e-5.
-- [ ] E1-T006 (S) Propiedad de Parseval: energía igual antes y después. Dep: E1-T004. Hecho: error relativo <1e-5.
+- [x] E1-T004 (M) `core::dct`: DCT-II 8x8 ortonormal y su inversa, separable por filas y columnas. Hecho: propiedad ida y vuelta con error <1e-4 en 10.000 bloques.
+- [x] E1-T005 (S) Prueba contra la definición directa O(n⁴) en 1.000 bloques. Dep: E1-T004. Hecho: diferencia <1e-5.
+- [x] E1-T006 (S) Propiedad de Parseval: energía igual antes y después. Dep: E1-T004. Hecho: error relativo <1e-5.
 - [ ] E1-T007 (M) Recorrido de bloques de una imagen con bordes no múltiplos de 8 (relleno por espejo). Dep: E1-T004. Hecho: imagen 1001×777 ida y vuelta con error <1e-4 y mismas dimensiones.
 - [ ] E1-T008 (S) Tabla de posiciones de frecuencia media elegidas, fijada por constante y documentada. Dep: E8-T004. Hecho: constante con rustdoc que cita la bitácora.
 
 ### E1-H03. Máscara perceptual (H1)
-- [ ] E1-T009 (M) `core::mascara`: amplitud por bloque según varianza AC (textura) y luminancia media. Dep: E8-T003. Hecho: amplitud en bloque plano < amplitud en bloque texturado, prueba con bloques sintéticos.
+- [x] E1-T009 (M) `core::mascara`: amplitud por bloque según varianza AC (textura) y luminancia media. Dep: E8-T003. Hecho: amplitud en bloque plano < amplitud en bloque texturado, prueba con bloques sintéticos.
 - [ ] E1-T010 (S) Piso y techo de amplitud configurables por constante. Dep: E1-T009. Hecho: prueba de que ningún coeficiente supera el techo.
-- [ ] E1-T011 (S) Atenuación en zonas casi planas para no dejar patrón visible (R-02). Dep: E1-T009. Hecho: escena plana con PSNR ≥42 dB.
+- [x] E1-T011 (S) Atenuación en zonas casi planas para no dejar patrón visible (R-02). Dep: E1-T009. Hecho: escena plana con PSNR ≥42 dB.
 - [ ] E1-T012 (S) Suavizado de la máscara entre bloques vecinos para evitar bordes de bloque. Dep: E1-T009. Hecho: diferencia media de amplitud entre vecinos <20 % en escena de degradado.
 
 ### E1-H04. Espectro ensanchado y mosaico (H1)
 - [ ] E1-T013 (M) `core::espectro`: secuencia ±1 por bit sembrada por la llave, repartida sobre los coeficientes de frecuencia media. Dep: E1-T008, E11-T004. Hecho: correlación de la secuencia consigo misma = N y con la de otro bit <3√N en 1.000 casos.
-- [ ] E1-T014 (M) Mosaico periódico de la carga con período configurable en bloques. Dep: E1-T013. Hecho: autocorrelación de la huella con pico en el período, prueba con imagen plana.
-- [ ] E1-T015 (S) Suma ponderada por la máscara: `Y' = Y + α·m·s`. Dep: E1-T009, E1-T013. Hecho: PSNR y SSIM en meta sobre las 6 escenas de synth.
-- [ ] E1-T016 (S) Aleatorización del orden de bits dentro del mosaico por la llave. Dep: E1-T014. Hecho: dos llaves dan órdenes distintos, prueba.
+- [x] E1-T014 (M) Mosaico periódico de la carga con período configurable en bloques. Dep: E1-T013. Hecho: autocorrelación de la huella con pico en el período, prueba con imagen plana.
+- [x] E1-T015 (S) Suma ponderada por la máscara: `Y' = Y + α·m·s`. Dep: E1-T009, E1-T013. Hecho: PSNR y SSIM en meta sobre las 6 escenas de synth.
+- [x] E1-T016 (S) Aleatorización del orden de bits dentro del mosaico por la llave. Dep: E1-T014. Hecho: dos llaves dan órdenes distintos, prueba.
 
 ### E1-H05. Código corrector (H1)
-- [ ] E1-T017 (M) `core::ecc`: implementar el código elegido en E8-T005 (candidatos: convolucional con Viterbi suave o repetición más BCH). Dep: E8-T005. Hecho: decodifica sin error la palabra con 10 % de símbolos borrados y SNR del prototipo.
-- [ ] E1-T018 (S) Interfaz suave: entrada `&[f32]` con signo, salida bits más confianza. Dep: E1-T017. Hecho: confianza baja en palabras al azar, prueba.
-- [ ] E1-T019 (S) Ampliación de DEC-007 con el código elegido y la medición. Dep: E1-T017. Hecho: texto en DECISIONES.md.
+- [x] E1-T017 (M) `core::ecc`: implementar el código elegido en E8-T005 (candidatos: convolucional con Viterbi suave o repetición más BCH). Dep: E8-T005. Hecho: decodifica sin error la palabra con 10 % de símbolos borrados y SNR del prototipo.
+- [x] E1-T018 (S) Interfaz suave: entrada `&[f32]` con signo, salida bits más confianza. Dep: E1-T017. Hecho: confianza baja en palabras al azar, prueba.
+- [x] E1-T019 (S) Ampliación de DEC-007 con el código elegido y la medición. Dep: E1-T017. Hecho: texto en DECISIONES.md.
 
 ### E1-H06. Carga versionada y derivación (H1)
-- [ ] E1-T020 (M) `core::carga`: formato de carga v1 con versión del algoritmo, identificador de llave y cuerpo (DEC-015). Dep: E12-T003. Hecho: codificar y decodificar 10.000 cargas al azar sin pérdida.
-- [ ] E1-T021 (S) Semillas por (llave, versión, contenido, propósito) con la derivación de E11-T004. Dep: E11-T004. Hecho: cambiar un byte de cualquiera de las entradas cambia la semilla, prueba.
+- [x] E1-T020 (M) `core::carga`: formato de carga v1 con versión del algoritmo, identificador de llave y cuerpo (DEC-015). Dep: E12-T003. Hecho: codificar y decodificar 10.000 cargas al azar sin pérdida.
+- [x] E1-T021 (S) Semillas por (llave, versión, contenido, propósito) con la derivación de E11-T004. Dep: E11-T004. Hecho: cambiar un byte de cualquiera de las entradas cambia la semilla, prueba.
 - [ ] E1-T022 (S) Identificador de contenido estable ante el ataque (hash de baja resolución del original). Hecho: mismo identificador para la imagen original y su JPEG 50 en modo informado.
 
 ### E1-H07. API de embebido de imagen (H1)
-- [ ] E1-T023 (M) `core::imagen::embeber(img, llave, token, opciones) -> Imagen`. Dep: E1-T015, E1-T017, E1-T020. Hecho: prueba de integración embeber y detectar en las 6 escenas.
-- [ ] E1-T024 (S) Determinismo: misma entrada, misma salida byte a byte. Dep: E1-T023. Hecho: prueba dorada (E9-T010).
+- [x] E1-T023 (M) `core::imagen::embeber(img, llave, token, opciones) -> Imagen`. Dep: E1-T015, E1-T017, E1-T020. Hecho: prueba de integración embeber y detectar en las 6 escenas.
+- [x] E1-T024 (S) Determinismo: misma entrada, misma salida byte a byte. Dep: E1-T023. Hecho: prueba dorada (E9-T010).
 - [ ] E1-T025 (S) Errores tipados para imagen demasiado pequeña (menos de un período del mosaico). Dep: E1-T023. Hecho: imagen 16×16 devuelve `Error::ImagenPequena`.
 
 ### E1-H08. Plantilla de Fourier (H2)
@@ -128,16 +128,16 @@ a un inocente, con o sin el original.
 clientes, guardar originales.
 
 ### E2-H01. Registro informado (H1)
-- [ ] E2-T001 (M) `core::registro`: correlación de fase entre original y sospechoso para traslación. Dep: E10-T010 o FFT mínima de H1. Hecho: traslación recuperada exacta en 1.000 pruebas sin ataque.
-- [ ] E2-T002 (M) Estimación de escala informada por búsqueda en pirámide. Dep: E2-T001. Hecho: escala 0,5 a 2× recuperada con error <1 % en 99 % de las pruebas.
-- [ ] E2-T003 (S) Realineación del sospechoso al marco del original con el remuestreo de E3-T004. Dep: E2-T002. Hecho: PSNR entre original y realineado >30 dB tras escala 0,75×.
+- [x] E2-T001 (M) `core::registro`: correlación de fase entre original y sospechoso para traslación. Dep: E10-T010 o FFT mínima de H1. Hecho: traslación recuperada exacta en 1.000 pruebas sin ataque.
+- [x] E2-T002 (M) Estimación de escala informada por búsqueda en pirámide. Dep: E2-T001. Hecho: escala 0,5 a 2× recuperada con error <1 % en 99 % de las pruebas.
+- [x] E2-T003 (S) Realineación del sospechoso al marco del original con el remuestreo de E3-T004. Dep: E2-T002. Hecho: PSNR entre original y realineado >30 dB tras escala 0,75×.
 - [ ] E2-T004 (S) Resta del original para aislar la huella en modo informado. Dep: E2-T003. Hecho: correlación con la huella verdadera >0,9 sin ataque.
 
 ### E2-H02. Correlación suave y decodificación (H1)
 - [ ] E2-T005 (M) Correlación con signo por posición de la carga, acumulando todas las repeticiones del mosaico visibles. Dep: E1-T014. Hecho: con recorte 50 % la salida suave tiene el mismo signo que la carga en >90 % de las posiciones.
-- [ ] E2-T006 (S) Normalización de la salida suave a varianza unitaria bajo hipótesis nula. Dep: E2-T005. Hecho: en 10.000 imágenes limpias la media es 0 ± 0,02 y la varianza 1 ± 0,05.
-- [ ] E2-T007 (S) Decodificación de copia única con `ecc` y comparación contra los 1.000 compradores. Dep: E1-T018. Hecho: fila "Sin ataque" con 100 % de aciertos.
-- [ ] E2-T008 (S) Puntaje del candidato en σ y margen sobre el umbral. Dep: E2-T007. Hecho: columna margen en la tabla de H1.
+- [x] E2-T006 (S) Normalización de la salida suave a varianza unitaria bajo hipótesis nula. Dep: E2-T005. Hecho: en 10.000 imágenes limpias la media es 0 ± 0,02 y la varianza 1 ± 0,05.
+- [x] E2-T007 (S) Decodificación de copia única con `ecc` y comparación contra los 1.000 compradores. Dep: E1-T018. Hecho: fila "Sin ataque" con 100 % de aciertos.
+- [x] E2-T008 (S) Puntaje del candidato en σ y margen sobre el umbral. Dep: E2-T007. Hecho: columna margen en la tabla de H1.
 
 ### E2-H03. Modo ciego (H2)
 - [ ] E2-T009 (M) Detección de la plantilla en la magnitud de la DFT con filtrado de la estructura de la escena (blanqueo). Dep: E1-T026. Hecho: picos encontrados en 99 % de las pruebas sin ataque.
@@ -158,8 +158,8 @@ clientes, guardar originales.
 
 ### E2-H05. Respuesta del detector (H1, H3)
 - [ ] E2-T022 (S) Tipo `Deteccion { acusados: Vec<Acusado>, modo, version_carga, alineacion }` con puntaje y margen. Hecho: serializa a JSON estable (E12-T005).
-- [ ] E2-T023 (S) Resultado explícito "sin marca" con el puntaje máximo observado. Hecho: prueba con archivo limpio.
-- [ ] E2-T024 (S) Probabilidad estimada de acusación falsa por acusado (cota de cola). Dep: E2-T018. Hecho: campo presente y ≤1e-3 para acusados sobre el umbral.
+- [x] E2-T023 (S) Resultado explícito "sin marca" con el puntaje máximo observado. Hecho: prueba con archivo limpio.
+- [x] E2-T024 (S) Probabilidad estimada de acusación falsa por acusado (cota de cola). Dep: E2-T018. Hecho: campo presente y ≤1e-3 para acusados sobre el umbral.
 
 ---
 
@@ -171,11 +171,11 @@ clientes, guardar originales.
 ataques sobre archivos arbitrarios, cualquier cosa pensada para quitar marcas.
 
 ### E3-H01. Geometría y JPEG (H1)
-- [ ] E3-T001 (S) `attacks::recorte` por porcentaje y posición con semilla. Hecho: dimensiones resultantes correctas en 1.000 casos.
-- [ ] E3-T002 (S) `attacks::escala` con factor arbitrario. Dep: E3-T004. Hecho: dimensiones redondeadas correctas.
-- [ ] E3-T003 (M) `attacks::jpeg` con el codificador del crate `image` a calidad dada. Hecho: tamaño del archivo baja con la calidad, prueba monotónica.
-- [ ] E3-T004 (M) Remuestreo propio bicúbico y Lanczos-3 compartido por ataques y detector (R-11). Hecho: escalar 2× y volver da PSNR >35 dB en degradados.
-- [ ] E3-T005 (S) Composición de ataques como lista declarativa para el bench. Hecho: "Recorte + JPEG" corre desde la tabla.
+- [x] E3-T001 (S) `attacks::recorte` por porcentaje y posición con semilla. Hecho: dimensiones resultantes correctas en 1.000 casos.
+- [x] E3-T002 (S) `attacks::escala` con factor arbitrario. Dep: E3-T004. Hecho: dimensiones redondeadas correctas.
+- [x] E3-T003 (M) `attacks::jpeg` con el codificador del crate `image` a calidad dada. Hecho: tamaño del archivo baja con la calidad, prueba monotónica.
+- [x] E3-T004 (M) Remuestreo propio bicúbico y Lanczos-3 compartido por ataques y detector (R-11). Hecho: escalar 2× y volver da PSNR >35 dB en degradados.
+- [x] E3-T005 (S) Composición de ataques como lista declarativa para el bench. Hecho: "Recorte + JPEG" corre desde la tabla.
 
 ### E3-H02. Geometría avanzada (H2)
 - [ ] E3-T006 (S) Rotación con remuestreo y relleno por espejo. Dep: E3-T004. Hecho: rotar +5° y −5° vuelve con PSNR >30 dB.
@@ -214,19 +214,19 @@ versiones, `--exigir-metas`.
 **No entra:** medios reales, comparación contra productos de terceros, gráficos interactivos.
 
 ### E4-H01. Medios sintéticos de imagen (H1)
-- [ ] E4-T001 (M) `synth::escena` con seis tipos: degradado, ruido 1/f, figuras con bordes, textura fina, plana, mezcla. Hecho: misma semilla, mismos bytes; prueba dorada por tipo.
+- [x] E4-T001 (M) `synth::escena` con seis tipos: degradado, ruido 1/f, figuras con bordes, textura fina, plana, mezcla. Hecho: misma semilla, mismos bytes; prueba dorada por tipo.
 - [ ] E4-T002 (S) Tamaños configurables, incluido 12 MP (4.000×3.000). Hecho: genera 12 MP en <1 s.
 - [ ] E4-T003 (S) Estadística de cada escena (varianza, energía por banda) en la bitácora. Hecho: tabla en `docs/investigacion/`.
 
 ### E4-H02. Binario de benchmark (H1)
-- [ ] E4-T004 (M) `traze-bench`: tabla declarativa de filas (ataque, parámetro, modo, meta). Hecho: corre las filas de H1.
-- [ ] E4-T005 (S) Derivación de semilla por (base, ataque, parámetro, índice) según BENCHMARK.md. Hecho: agregar una fila no cambia el CSV de las demás, prueba.
-- [ ] E4-T006 (S) Intervalo de Wilson y regla de cumplimiento. Hecho: prueba con valores conocidos.
-- [ ] E4-T007 (S) Salidas CSV y Markdown en `salidas/`. Hecho: columnas exactas de BENCHMARK.md.
+- [x] E4-T004 (M) `traze-bench`: tabla declarativa de filas (ataque, parámetro, modo, meta). Hecho: corre las filas de H1.
+- [x] E4-T005 (S) Derivación de semilla por (base, ataque, parámetro, índice) según BENCHMARK.md. Hecho: agregar una fila no cambia el CSV de las demás, prueba.
+- [x] E4-T006 (S) Intervalo de Wilson y regla de cumplimiento. Hecho: prueba con valores conocidos.
+- [x] E4-T007 (S) Salidas CSV y Markdown en `salidas/`. Hecho: columnas exactas de BENCHMARK.md.
 - [ ] E4-T008 (S) `--rapido`, `--solo`, `--exigir-metas` con código de salida distinto de 0 si falla. Hecho: prueba de integración del binario.
-- [ ] E4-T009 (M) Paralelismo por prueba con `std::thread` y resultados idénticos al secuencial. Dep: E10-T007. Hecho: CSV igual con 1 y 8 hilos.
+- [x] E4-T009 (M) Paralelismo por prueba con `std::thread` y resultados idénticos al secuencial. Dep: E10-T007. Hecho: CSV igual con 1 y 8 hilos.
 - [ ] E4-T010 (S) Diferencia contra la versión anterior en la tabla Markdown. Hecho: columna delta presente.
-- [ ] E4-T011 (S) Medición de PSNR, SSIM y tiempos en la misma corrida. Dep: E9-T005. Hecho: líneas de invisibilidad y velocidad llenas.
+- [x] E4-T011 (S) Medición de PSNR, SSIM y tiempos en la misma corrida. Dep: E9-T005. Hecho: líneas de invisibilidad y velocidad llenas.
 
 ### E4-H03. Medios de video y CI (H4, H6)
 - [ ] E4-T012 (M) `synth::video` con paneo, objetos en movimiento y cortes. Hecho: clip de 10 s a 1080p reproducible.
@@ -244,9 +244,9 @@ legible y JSON.
 **No entra:** llaves como argumento, conversión de MP4 o MOV, interfaz gráfica.
 
 ### E5-H01. CLI mínima (H1)
-- [ ] E5-T001 (S) `traze embed entrada salida --token T --llave RUTA`. Dep: E1-T023. Hecho: prueba de integración que ejecuta el binario.
+- [x] E5-T001 (S) `traze embed entrada salida --token T --llave RUTA`. Dep: E1-T023. Hecho: prueba de integración que ejecuta el binario.
 - [ ] E5-T002 (S) `traze detect sospechoso --original RUTA --llave RUTA --compradores LISTA`. Dep: E2-T008. Hecho: devuelve el token correcto en la prueba.
-- [ ] E5-T003 (S) Lectura de la llave desde `TRAZE_LLAVE_ARCHIVO` o archivo; rechazo si los permisos son más abiertos que 0600 en Unix. Dep: E11-T008. Hecho: prueba con permisos 0644 que falla con mensaje claro.
+- [x] E5-T003 (S) Lectura de la llave desde `TRAZE_LLAVE_ARCHIVO` o archivo; rechazo si los permisos son más abiertos que 0600 en Unix. Dep: E11-T008. Hecho: prueba con permisos 0644 que falla con mensaje claro.
 
 ### E5-H02. CLI completa (H6)
 - [ ] E5-T004 (S) `--formato json` con el esquema de E12-T005. Hecho: salida válida contra el esquema.
@@ -325,8 +325,8 @@ qué se probó y qué falló.
 **No entra:** cuadernos de otros lenguajes, medios reales, código de prototipo en el núcleo.
 
 ### E8-H01. Bitácora (H1)
-- [ ] E8-T001 (S) `docs/investigacion/README.md` con plantilla de entrada: pregunta, hipótesis, método, semilla, resultado, decisión. Hecho: archivo creado y enlazado desde el README.
-- [ ] E8-T002 (S) Convención de nombre `AAAA-MM-DD-tema.md` y regla de no borrar entradas. Dep: E8-T001. Hecho: escrita en la plantilla.
+- [x] E8-T001 (S) `docs/investigacion/README.md` con plantilla de entrada: pregunta, hipótesis, método, semilla, resultado, decisión. Hecho: archivo creado y enlazado desde el README.
+- [x] E8-T002 (S) Convención de nombre `AAAA-MM-DD-tema.md` y regla de no borrar entradas. Dep: E8-T001. Hecho: escrita en la plantilla.
 
 ### E8-H02. Prototipos de H1
 - [ ] E8-T003 (M) Máscara: comparar varianza AC, gradiente y modelo de Watson simplificado por PSNR, SSIM y supervivencia a JPEG 50. Hecho: entrada en la bitácora con tabla y elección.
@@ -356,21 +356,21 @@ HTTP, cobertura.
 **No entra:** crates de pruebas de propiedades o fuzzing externos (DEC-017), pruebas con medios reales.
 
 ### E9-H01. Arnés de propiedades (H1)
-- [ ] E9-T001 (M) Módulo `core::prueba` (solo en `cfg(test)` y feature `arnes`) con generadores sobre `rng` y macro `propiedad!` que reporta la semilla que falla. Hecho: una propiedad falsa a propósito imprime la semilla y se reproduce con ella.
-- [ ] E9-T002 (S) Reducción simple del caso que falla (achicar tamaño y valores). Dep: E9-T001. Hecho: prueba de que reduce un vector de 1.000 a menos de 10 elementos.
+- [x] E9-T001 (M) Módulo `core::prueba` (solo en `cfg(test)` y feature `arnes`) con generadores sobre `rng` y macro `propiedad!` que reporta la semilla que falla. Hecho: una propiedad falsa a propósito imprime la semilla y se reproduce con ella.
+- [x] E9-T002 (S) Reducción simple del caso que falla (achicar tamaño y valores). Dep: E9-T001. Hecho: prueba de que reduce un vector de 1.000 a menos de 10 elementos.
 - [ ] E9-T003 (S) Variable `TRAZE_CASOS` para subir el número de casos en la CI nocturna. Dep: E9-T001. Hecho: 100.000 casos en la nocturna.
 
 ### E9-H02. Unitarias de señal (H1)
-- [ ] E9-T004 (S) Pruebas de color, DCT y máscara listadas en E1 con el arnés. Dep: E9-T001. Hecho: `cargo test -p traze-core` en verde.
+- [x] E9-T004 (S) Pruebas de color, DCT y máscara listadas en E1 con el arnés. Dep: E9-T001. Hecho: `cargo test -p traze-core` en verde.
 - [ ] E9-T005 (M) `core::metricas`: PSNR y SSIM propios validados contra valores calculados a mano en imágenes 8×8 conocidas. Hecho: error <1e-6 en PSNR y <1e-4 en SSIM.
-- [ ] E9-T006 (S) SSIM con ventana gaussiana 11×11 y constantes estándar documentadas. Dep: E9-T005. Hecho: SSIM de una imagen consigo misma = 1.
+- [x] E9-T006 (S) SSIM con ventana gaussiana 11×11 y constantes estándar documentadas. Dep: E9-T005. Hecho: SSIM de una imagen consigo misma = 1.
 
 ### E9-H03. Regresión dorada (H1 en adelante)
-- [ ] E9-T007 (M) Directorio `crates/core/tests/doradas/` con hashes SHA-256 de salidas para semillas fijas, nunca medios (DEC-020). Hecho: prueba que regenera y compara.
-- [ ] E9-T008 (S) Comando para actualizar los hashes a propósito con motivo en el commit. Dep: E9-T007. Hecho: `TRAZE_ACTUALIZAR_DORADAS=1` documentado.
-- [ ] E9-T009 (S) Doradas de synth por tipo de escena. Dep: E4-T001. Hecho: prueba en verde.
+- [x] E9-T007 (M) Directorio `crates/core/tests/doradas/` con hashes SHA-256 de salidas para semillas fijas, nunca medios (DEC-020). Hecho: prueba que regenera y compara.
+- [x] E9-T008 (S) Comando para actualizar los hashes a propósito con motivo en el commit. Dep: E9-T007. Hecho: `TRAZE_ACTUALIZAR_DORADAS=1` documentado.
+- [x] E9-T009 (S) Doradas de synth por tipo de escena. Dep: E4-T001. Hecho: prueba en verde.
 - [ ] E9-T010 (S) Doradas de embebido v1 y, desde H3, v2. Dep: E1-T024. Hecho: prueba en verde.
-- [ ] E9-T011 (S) Doradas de detección: archivos marcados con versiones anteriores se regeneran por semilla y se detectan. Dep: E12-T004. Hecho: prueba de compatibilidad en verde.
+- [x] E9-T011 (S) Doradas de detección: archivos marcados con versiones anteriores se regeneran por semilla y se detectan. Dep: E12-T004. Hecho: prueba de compatibilidad en verde.
 
 ### E9-H04. Fuzzing propio (H4, H7)
 - [ ] E9-T012 (M) Arnés de fuzzing en `crates/fuzz-propio/` (binario fuera de la publicación) con mutador sobre `rng`: volteo de bits, bytes interesantes, truncado, repetición. Hecho: encuentra un pánico plantado a propósito en menos de 1 min.
@@ -399,11 +399,11 @@ biblioteca estándar, presupuesto de memoria.
 - [ ] E10-T001 (M) Arnés de microtiempo propio en `crates/bench/src/micro.rs`: calentamiento, mediana y p95 de N repeticiones con `std::time::Instant`. Hecho: reporta DCT de 1.000 bloques con variación <5 % entre corridas.
 - [ ] E10-T002 (S) Microbenchmarks de color, DCT, máscara, espectro, embebido 12 MP y detección. Dep: E10-T001. Hecho: tabla en la salida del bench.
 - [ ] E10-T003 (S) Guía de perfilado con `perf` o Instruments y `cargo build --profile perfilado` con símbolos. Hecho: perfil `perfilado` en Cargo.toml (cuando se pueda tocar) y guía en `docs/guias/`.
-- [ ] E10-T004 (S) Presupuesto de tiempo por etapa del embebido 12 MP. Hecho: tabla en la nota de H1 que suma <300 ms.
+- [x] E10-T004 (S) Presupuesto de tiempo por etapa del embebido 12 MP. Hecho: tabla en la nota de H1 que suma <300 ms.
 
 ### E10-H02. Optimización de H1
 - [ ] E10-T005 (M) DCT con factorización rápida (AAN o Loeffler) en f32. Dep: E1-T004. Hecho: ≥3× más rápida que la separable directa con el mismo error.
-- [ ] E10-T006 (M) Fusión de pasadas: color, DCT, suma y DCT inversa por bloque sin planos intermedios. Hecho: 12 MP en <300 ms.
+- [x] E10-T006 (M) Fusión de pasadas: color, DCT, suma y DCT inversa por bloque sin planos intermedios. Hecho: 12 MP en <300 ms.
 - [ ] E10-T007 (S) Utilidad de paralelismo por franjas con `std::thread::scope`. Hecho: salida idéntica con 1 y N hilos.
 
 ### E10-H03. FFT y SIMD (H2, H7)
@@ -432,8 +432,8 @@ entre clientes, auditoría de dependencias.
 - [ ] E11-T003 (S) Revisión del modelo en H7 con cada amenaza mapeada a una prueba o a un riesgo aceptado. Dep: E11-T001. Hecho: tabla amenaza, control, prueba.
 
 ### E11-H02. Derivación criptográfica (H1)
-- [ ] E11-T004 (M) `core::llaves::derivar`: HMAC-SHA256 escrito a mano (DEC-016) para derivar semillas por (llave, versión, contenido, propósito). Hecho: vectores de prueba oficiales de SHA-256 (FIPS 180-4) y HMAC (RFC 4231) en verde.
-- [ ] E11-T005 (S) Separación de dominio por propósito con etiquetas fijas (`traze/espectro/v1`, etc.). Dep: E11-T004. Hecho: semillas distintas por propósito, prueba.
+- [x] E11-T004 (M) `core::llaves::derivar`: HMAC-SHA256 escrito a mano (DEC-016) para derivar semillas por (llave, versión, contenido, propósito). Hecho: vectores de prueba oficiales de SHA-256 (FIPS 180-4) y HMAC (RFC 4231) en verde.
+- [x] E11-T005 (S) Separación de dominio por propósito con etiquetas fijas (`traze/espectro/v1`, etc.). Dep: E11-T004. Hecho: semillas distintas por propósito, prueba.
 - [ ] E11-T006 (S) Comparación en tiempo constante para tokens de acceso y llaves. Hecho: función propia con prueba de igualdad y desigualdad.
 
 ### E11-H03. Gestión de llaves (H6)
@@ -463,9 +463,9 @@ entre clientes, auditoría de dependencias.
 **No entra:** compatibilidad binaria entre versiones de Rust, API en otros lenguajes.
 
 ### E12-H01. Formato de carga (H1, H3)
-- [ ] E12-T001 (S) Escribir la especificación del formato de carga en `docs/tecnico/FORMATO-DE-CARGA.md`. Hecho: documento con campos, tamaños y versiones.
-- [ ] E12-T002 (S) Registro de versiones del algoritmo: cada versión fija parámetros (banda, período, código, plantilla). Hecho: tabla en el documento.
-- [ ] E12-T003 (S) Tipo `VersionAlgoritmo` con las versiones soportadas por el detector. Hecho: prueba de que una versión desconocida da error tipado.
+- [x] E12-T001 (S) Escribir la especificación del formato de carga en `docs/tecnico/FORMATO-DE-CARGA.md`. Hecho: documento con campos, tamaños y versiones.
+- [x] E12-T002 (S) Registro de versiones del algoritmo: cada versión fija parámetros (banda, período, código, plantilla). Hecho: tabla en el documento.
+- [x] E12-T003 (S) Tipo `VersionAlgoritmo` con las versiones soportadas por el detector. Hecho: prueba de que una versión desconocida da error tipado.
 - [ ] E12-T004 (S) Detector que prueba las versiones soportadas en orden y corrige el umbral por el número de hipótesis. Dep: E2-T014. Hecho: archivo v1 detectado con el código de H3.
 
 ### E12-H02. API de la librería (H6, H8)
@@ -506,7 +506,7 @@ entre clientes, auditoría de dependencias.
 - [ ] E14-T003 (S) Sistema de archivos de solo lectura y llaves por volumen. Hecho: el contenedor corre con `--read-only`.
 
 ### E14-H02. Releases (H6, H8)
-- [ ] E14-T004 (S) `CHANGELOG.md` con formato de secciones por versión (agregado, cambiado, corregido, seguridad). Hecho: entrada por hito desde H1.
+- [x] E14-T004 (S) `CHANGELOG.md` con formato de secciones por versión (agregado, cambiado, corregido, seguridad). Hecho: entrada por hito desde H1.
 - [ ] E14-T005 (M) Flujo de release al etiquetar: binarios Linux x86_64 y aarch64, macOS aarch64, sumas SHA-256 y tabla del benchmark adjunta. Hecho: release de prueba en una etiqueta de ensayo.
 - [ ] E14-T006 (S) Versión del binario con commit y fecha (`traze --version`). Hecho: prueba.
 - [ ] E14-T007 (S) Publicación de `traze-core` en crates.io en H8 (decisión del dueño). Hecho: `cargo publish --dry-run` en verde.

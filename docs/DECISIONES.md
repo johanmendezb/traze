@@ -52,6 +52,19 @@ alimenta tanto el código corrector (copia única) como el puntaje de Tardos (me
 corrector exacto se elige en la sesión 1 con medición, escrito a mano, y se registra aquí como
 ampliación.
 
+**Ampliación 2026-12-23 (H1):** el código elegido es Reed-Muller RM(1,9), biortogonal [512,10,256],
+decodificado por máxima verosimilitud con la transformada de Walsh-Hadamard sobre las correlaciones
+suaves. Lleva los 10 bits del identificador de H1. Umbral de acusación medido en 5,5σ para copia única.
+Detalle en docs/notas/H1.md.
+
+**Ampliación 2026-12-23 (cierre de H1):** el código pasa a ser [512, 10, 240]: las 512 palabras
+lineales de RM(1,9) más esas mismas sumadas a una forma cuadrática. RM(1,9) completo contiene el
+complemento de cada palabra, y un registro corrido 4 píxeles acusaba al comprador complementario (300
+de 300 en la sonda). Ahora una correlación negativa no acusa a nadie. El puntaje es
+`<r, palabra> / |r|`, con cota de Hoeffding: vale con cualquier ruido y número de posiciones, y nunca
+pasa de 22,6σ. El umbral es 6,86σ con una llave, corregido por 4.096 geometrías; reemplaza al de 5,5σ.
+Detalle en docs/investigacion/2026-12-23-revision-adversa-h1.md.
+
 ## DEC-008. Acusación con Tardos simétrico (del plan)
 
 Unos 600 bits para 1.000 compradores, hasta 3 coludidos y error de 1e-3. Probabilidades por posición
@@ -70,11 +83,6 @@ Visible (texto del comprador, disuade), invisible (prueba) y metadatos (barata, 
 escriben en una sola pasada. Solo la invisible es investigación; el benchmark incluye una fila que
 quita la visible y borra los metadatos.
 
-**Ampliación 2026-12-23 (H1):** el código elegido es Reed-Muller RM(1,9), biortogonal [512,10,256],
-decodificado por máxima verosimilitud con la transformada de Walsh-Hadamard sobre las correlaciones
-suaves. Lleva los 10 bits del identificador de H1. Umbral de acusación medido en 5,5σ para copia única.
-Detalle en docs/notas/H1.md.
-
 ## DEC-011. Privacidad y llaves por cliente (del plan)
 
 El motor recibe un token opaco y lo devuelve al detectar; no guarda ni ve datos del comprador. Cada
@@ -86,6 +94,12 @@ en logs.
 **Ampliación 2026-12-23 (H1):** la derivación de semillas usa SipHash-2-4 escrito a mano con cada
 mitad de la llave, un byte de dominio distinto por propósito y las dos salidas combinadas con XOR.
 Choca con la propuesta DEC-016 (HMAC-SHA256); queda así hasta que el dueño decida.
+
+**Ampliación 2026-12-23 (cierre de H1, corrige la anterior):** SipHash se borró del código. La
+derivación es HMAC-SHA256 según DEC-016. El contenido también entra en la derivación: es el SHA-256 de
+los bytes del archivo original. Con el contenido fijo de antes, la huella de un archivo acusaba al
+mismo comprador al compararla con otro original. Consecuencias: la plataforma guarda el original byte a
+byte, y el modo ciego de H2 necesita recibir el identificador de contenido o una lista de candidatos.
 
 ## DEC-012. El núcleo es la librería (del plan)
 
@@ -116,6 +130,11 @@ Toda carga empieza con la versión del algoritmo y el identificador de la llave.
 parámetros (banda, período, código corrector, plantilla, Tardos). El detector conserva las versiones
 anteriores y las prueba en orden, corrigiendo el umbral por el número de hipótesis. Un cambio que
 rompa la detección de archivos ya marcados es cambio mayor de semver.
+
+**Ampliación 2026-12-23 (H1):** la versión (16 bits) y el identificador de llave (8 bits) no gastan bits
+del código: van ligados a la derivación y el detector los prueba como hipótesis, con el umbral
+corregido por Bonferroni. Los 10 bits del código quedan para el comprador. Doblar el número de llaves
+sube el umbral unas 0,1σ. Especificación en docs/tecnico/FORMATO-DE-CARGA.md.
 
 **Por qué:** los archivos marcados viven años; cambiar el algoritmo no puede dejar sin detección lo
 ya entregado.

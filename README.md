@@ -59,7 +59,9 @@ PLAN.md           plan original aprobado
 ```
 cargo test --workspace
 cargo run --release -p traze-bench -- --semilla 20261213
-cargo run -p traze-cli -- embed entrada.png salida.png --token T --llave /ruta/fuera/del/repo
+cargo run -p traze-cli -- embed entrada.png salida.png --token 37 --llave /ruta/fuera/del/repo
+cargo run -p traze-cli -- detect copia.jpg --original entrada.png --llave /ruta/fuera/del/repo
 ```
 
-Hoy es un esqueleto: los tipos y las firmas están fijados y la lógica llega por épicas.
+Hoy funciona el modo informado sobre imágenes (hito H1): marcar, y detectar con el original tras
+recorte, escala y JPEG. El resto llega por hitos.
