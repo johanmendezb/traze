@@ -27,3 +27,7 @@ rav1e = { version = "0.7", default-features = false }
 [profile.release]
 lto = "thin"
 codegen-units = 1
+
+# Las pruebas procesan imágenes enteras: sin optimizar tardan minutos. Conserva las aserciones.
+[profile.test]
+opt-level = 2

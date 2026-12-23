@@ -11,7 +11,7 @@ jobs:
       - run: cargo fmt --all -- --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
-      # Falla si una fila, la invisibilidad o la velocidad queda bajo su meta. 1.000 pruebas por
+      # Falla si una fila, la invisibilidad o la velocidad queda bajo su meta. 200 pruebas por
       # fila; la corrida completa se hace al cerrar cada hito.
       - run: cargo run --release -p traze-bench -- --semilla 20261213 --rapido --exigir-metas
         timeout-minutes: 20

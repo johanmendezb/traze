@@ -51,6 +51,16 @@ fn main() {
         ("rot 5 recorte 25", par(rot(5.0), rec(0.25))),
         ("rot 3 escala 0,75", par(rot(3.0), esc(0.75))),
         ("volteo", Ataque::Volteo),
+        // Fuera de la tabla de H2: dónde se rompe.
+        ("limite rot 5 jpeg 75", par(rot(5.0), q(75))),
+        ("limite esc 0,5 jpeg 75", par(esc(0.5), q(75))),
+        ("limite esc 0,75 jpeg 50", par(esc(0.75), q(50))),
+        ("limite recorte 75 jpeg 75", par(rec(0.75), q(75))),
+        ("limite recorte 85", rec(0.85)),
+        ("limite rot 20", rot(20.0)),
+        ("limite escala 0,4", esc(0.4)),
+        ("limite escala 0,3", esc(0.3)),
+        ("limite escala 3", esc(3.0)),
     ];
     let hilos = std::thread::available_parallelism().map_or(1, |v| v.get());
     let solo = std::env::var("SOLO").unwrap_or_default();
