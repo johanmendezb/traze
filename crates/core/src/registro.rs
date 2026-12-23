@@ -406,7 +406,10 @@ fn parecido_espectral(o: &[f32], c: &[f32], s: f64) -> f64 {
 /// una baldosa a resolución completa y el tamaño exacto de afinar esa baldosa.
 pub fn buscar_escala_espectral(copia: &PlanoY, original: &PlanoY) -> Vec<(f64, Geometria)> {
     let lado = |p: &PlanoY| p.ancho.min(p.alto);
-    if lado(copia) < LADO_ESPECTRO || lado(original) < LADO_ESPECTRO {
+    // En imágenes pequeñas la primera vía ya ve todo el detalle y esta solo gastaría tiempo.
+    let largo = original.ancho.max(original.alto) as f64;
+    let chica = |p: &PlanoY| lado(p) < LADO_ESPECTRO;
+    if chica(copia) || chica(original) || largo < 4.0 * LADO_GRUESO {
         return Vec::new();
     }
     let (w, h) = (original.ancho as f64, original.alto as f64);
