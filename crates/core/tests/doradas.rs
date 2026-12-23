@@ -45,6 +45,7 @@ fn original(i: usize) -> image::RgbImage {
 
 fn marcada(
     i: usize,
+    v: VersionAlgoritmo,
 ) -> (
     image::RgbImage,
     image::RgbImage,
@@ -59,7 +60,7 @@ fn marcada(
     let llave = LlaveCliente::nueva(IdLlave(i as u8), b);
     let contenido = IdContenido::de_bytes(o.as_raw());
     let id = 100 + 150 * i as u16;
-    let m = capas::marcar_rgb(&o, id, &llave, &contenido);
+    let m = capas::marcar_con_version(&o, id, &llave, &contenido, v);
     (o, m, llave, contenido, id)
 }
 
@@ -71,23 +72,40 @@ fn escenas() {
     comparar("escenas.txt", &v);
 }
 
-#[test]
-fn embebido_v1() {
-    let v: Vec<String> = (0..6)
-        .map(|i| format!("{} {}", Escena::TODAS[i].nombre(), hash(&marcada(i).1)))
+fn embebido(v: VersionAlgoritmo, archivo: &str) {
+    let l: Vec<String> = (0..6)
+        .map(|i| format!("{} {}", Escena::TODAS[i].nombre(), hash(&marcada(i, v).1)))
         .collect();
-    comparar("embebido-v1.txt", &v);
+    comparar(archivo, &l);
 }
 
-/// Los archivos v1, regenerados por semilla, se detectan con el código de hoy.
 #[test]
-fn deteccion_v1() {
-    for i in 0..6 {
-        let (o, m, llave, contenido, id) = marcada(i);
-        let d = imagen::detectar_informado_rgb(&m, &o, &contenido, &[llave]);
-        assert_eq!(d.acusados.len(), 1);
-        assert_eq!(d.acusados[0].token.0, id.to_string());
-        assert_eq!(d.acusados[0].version, VersionAlgoritmo::V1);
-        assert_eq!(d.acusados[0].id_llave, IdLlave(i as u8));
+fn embebido_v1() {
+    embebido(VersionAlgoritmo::V1, "embebido-v1.txt");
+}
+
+#[test]
+fn embebido_v2() {
+    embebido(VersionAlgoritmo::V2, "embebido-v2.txt");
+}
+
+/// Los archivos de cada versión, regenerados por semilla, se detectan con el código de hoy.
+#[test]
+fn deteccion_de_todas_las_versiones() {
+    for v in [VersionAlgoritmo::V1, VersionAlgoritmo::V2] {
+        for i in 0..6 {
+            let (o, m, llave, contenido, id) = marcada(i, v);
+            let llaves = [llave];
+            let mut ds = vec![imagen::detectar_informado_rgb(&m, &o, &contenido, &llaves)];
+            if v == VersionAlgoritmo::V2 {
+                ds.push(imagen::detectar_ciego_rgb(&m, &[contenido], &llaves));
+            }
+            for d in ds {
+                assert_eq!(d.acusados.len(), 1);
+                assert_eq!(d.acusados[0].token.0, id.to_string());
+                assert_eq!(d.acusados[0].version, v);
+                assert_eq!(d.acusados[0].id_llave, IdLlave(i as u8));
+            }
+        }
     }
 }

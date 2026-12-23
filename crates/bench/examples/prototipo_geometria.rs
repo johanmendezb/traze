@@ -80,8 +80,8 @@ fn main() {
                     let est = Estimador::nuevo(&Plantilla::de_llave(&llave), Parametros::default());
                     let t = std::time::Instant::now();
                     let v = {
-                        let mut v = est.estimar_ventana(&traze_core::ciego::blanquear(&y), true);
-                        for mut c in est.estimar_ventana(&traze_core::ciego::blanquear(&traze_core::ciego::reducir(&y)), false) {
+                        let mut v = est.estimar(&traze_core::ciego::blanquear(&y), true);
+                        for mut c in est.estimar(&traze_core::ciego::blanquear(&traze_core::ciego::reducir(&y)), false) {
                             c.afin.m.iter_mut().for_each(|m| *m *= 2.0);
                             c.afin.t.iter_mut().for_each(|t| *t = 2.0 * *t + 0.5);
                             v.push(c);

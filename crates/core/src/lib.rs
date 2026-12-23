@@ -4,9 +4,8 @@
 //! devuelve el token opaco del comprador con su nivel de confianza. Ni la CLI ni el servicio HTTP
 //! contienen lógica de marca: solo llaman a este crate.
 //!
-//! Desde H1: color, DCT, máscara, espectro ensanchado, código corrector, registro informado y
-//! métricas tienen lógica; el resto de los tipos y firmas llega por épicas
-//! (ver `docs/BACKLOG.md`).
+//! Marcar y detectar imágenes funciona con el original (modo informado) y sin él (modo ciego). Tardos,
+//! video y el servicio llegan por épicas (ver `docs/BACKLOG.md`).
 #![allow(clippy::needless_range_loop)]
 
 pub mod acusar;
@@ -87,8 +86,11 @@ pub struct Deteccion {
     pub puntaje_maximo: f64,
     /// Umbral aplicado, ya corregido por el número de hipótesis.
     pub umbral: f64,
-    /// Parte del original que cubre la copia, según el mejor registro.
+    /// Parte del original que cubre la copia, según el mejor registro contra el original.
     pub alineacion: Option<registro::Geometria>,
+    /// Transformación del original a la copia en la mejor hipótesis. En el modo ciego la posición se
+    /// conoce módulo un mosaico (256 píxeles).
+    pub transformacion: Option<afin::Afin>,
 }
 
 #[derive(Clone, Debug)]
@@ -99,4 +101,6 @@ pub struct Acusado {
     pub prob_falsa: f64,
     pub version: VersionAlgoritmo,
     pub id_llave: IdLlave,
+    /// Archivo al que corresponde la copia, entre los candidatos.
+    pub contenido: IdContenido,
 }

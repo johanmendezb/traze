@@ -1,57 +1,140 @@
 //! API de alto nivel para imágenes (JPEG, PNG y WebP con el crate `image`).
 
+mod ciega;
+
+pub use ciega::{
+    detectar_ciego_forzado, detectar_ciego_rgb, puntajes_ciegos_sin_busqueda, umbral_ciego,
+    CONTENIDOS_MAXIMOS, GEOMETRIAS_CIEGAS,
+};
+
+use ciega::{Lector, Ventanas};
+
 use crate::{
-    carga::{IdContenido, VersionAlgoritmo},
-    ciego, color, ecc, espectro,
+    afin::Afin,
+    carga::{IdContenido, IdLlave, VersionAlgoritmo},
+    color, ecc, espectro,
     espectro::{Correlador, Ensanchado},
     llaves::LlaveCliente,
     mascara::Reparto,
-    plantilla::Plantilla,
     registro::{self, Geometria},
     remuestreo::{redimensionar_plano, Nucleo},
     Acusado, Deteccion, Error, Modo, PlanoY, Resultado, TokenComprador,
 };
 
-/// Máximo de geometrías que prueba una detección con cada llave y versión. El umbral se corrige
-/// siempre por este máximo, se prueben o no todas.
+/// Máximo de geometrías que prueba el registro contra el original con cada llave y versión. El
+/// umbral se corrige siempre por este máximo, se prueben o no todas.
 pub const GEOMETRIAS_MAXIMAS: usize = 4096;
 /// Desplazamientos que explora la búsqueda con la llave cuando el registro no basta.
 const DESPLAZAMIENTOS: usize = 2048;
 
-/// Umbral de acusación al probar `llaves` llaves.
+/// Umbral de acusación del modo informado al probar `llaves` llaves.
 pub fn umbral(llaves: usize) -> f64 {
     ecc::umbral(hipotesis(llaves))
 }
 
+/// El modo informado también prueba las geometrías que encuentra la plantilla sin el original.
 fn hipotesis(llaves: usize) -> usize {
-    llaves * VersionAlgoritmo::SOPORTADAS.len() * GEOMETRIAS_MAXIMAS
+    llaves * (VersionAlgoritmo::SOPORTADAS.len() * GEOMETRIAS_MAXIMAS + GEOMETRIAS_CIEGAS)
 }
 
-/// Detecta sobre imágenes decodificadas. `llaves` son la activa y las anteriores del cliente;
-/// `contenido` es el identificador del original con el que se marcó.
+/// Detecta sobre imágenes decodificadas. `llaves` son la activa y las anteriores del cliente.
+/// `contenidos` son los identificadores de los originales que podrían haber dado esta copia: uno
+/// solo en el modo informado (el de `original`), uno o más en el ciego.
 pub fn detectar(
     sospechosa: &image::DynamicImage,
     original: Option<&image::DynamicImage>,
     modo: Modo,
-    contenido: &IdContenido,
+    contenidos: &[IdContenido],
     llaves: &[LlaveCliente],
 ) -> Resultado<Deteccion> {
+    let mal = |m: &str| Err(Error::FormatoInvalido(m.into()));
     if llaves.is_empty() {
-        return Err(Error::FormatoInvalido("falta al menos una llave".into()));
+        return mal("falta al menos una llave");
     }
-    match modo {
-        Modo::Ciego => Err(Error::NoImplementado("H2: detección ciega")),
-        Modo::Informado => {
-            let original = original.ok_or_else(|| {
-                Error::FormatoInvalido("el modo informado necesita el original".into())
-            })?;
-            Ok(detectar_informado_rgb(
-                &sospechosa.to_rgb8(),
-                &original.to_rgb8(),
-                contenido,
-                llaves,
-            ))
+    if contenidos.is_empty() {
+        return mal("falta el identificador de contenido");
+    }
+    match (modo, original) {
+        (Modo::Informado, None) => mal("el modo informado necesita el original"),
+        (Modo::Informado, _) if contenidos.len() > 1 => {
+            mal("el modo informado compara con un solo contenido")
         }
+        (Modo::Informado, Some(o)) => Ok(detectar_informado_rgb(
+            &sospechosa.to_rgb8(),
+            &o.to_rgb8(),
+            &contenidos[0],
+            llaves,
+        )),
+        (Modo::Ciego, _) if contenidos.len() > CONTENIDOS_MAXIMOS => Err(Error::Limite(format!(
+            "el modo ciego admite hasta {CONTENIDOS_MAXIMOS} contenidos candidatos"
+        ))),
+        (Modo::Ciego, _) => Ok(detectar_ciego_rgb(
+            &sospechosa.to_rgb8(),
+            contenidos,
+            llaves,
+        )),
+    }
+}
+
+/// Con qué hipótesis se obtuvo un puntaje.
+struct Prueba {
+    version: VersionAlgoritmo,
+    llave: IdLlave,
+    contenido: IdContenido,
+    geometria: Option<Geometria>,
+    /// Del original a la copia. En una detección ciega, módulo el mosaico.
+    afin: Afin,
+}
+
+/// La mejor hipótesis vista, con el puntaje de las 1.024 palabras.
+struct Hallazgo {
+    maximo: f64,
+    puntajes: Vec<f64>,
+    prueba: Prueba,
+}
+
+impl Hallazgo {
+    fn proponer(mejor: &mut Option<Self>, puntajes: Vec<f64>, prueba: impl FnOnce() -> Prueba) {
+        let maximo = puntajes.iter().copied().fold(f64::MIN, f64::max);
+        if mejor.as_ref().map_or(true, |m| maximo > m.maximo) {
+            *mejor = Some(Self {
+                maximo,
+                puntajes,
+                prueba: prueba(),
+            });
+        }
+    }
+
+    /// Acusa a todas las palabras de la mejor hipótesis que llegan al umbral.
+    fn terminar(mejor: Option<Self>, umbral: f64, hipotesis: usize) -> Deteccion {
+        let mut d = Deteccion {
+            acusados: Vec::new(),
+            puntaje_maximo: 0.0,
+            umbral,
+            alineacion: None,
+            transformacion: None,
+        };
+        let Some(m) = mejor else {
+            return d;
+        };
+        d.puntaje_maximo = m.maximo;
+        d.alineacion = m.prueba.geometria;
+        d.transformacion = Some(m.prueba.afin);
+        for (valor, &u) in m.puntajes.iter().enumerate() {
+            if u >= umbral {
+                d.acusados.push(Acusado {
+                    token: TokenComprador(valor.to_string()),
+                    puntaje_sigma: u,
+                    prob_falsa: ecc::cota_falsa(u, hipotesis),
+                    version: m.prueba.version,
+                    id_llave: m.prueba.llave,
+                    contenido: m.prueba.contenido,
+                });
+            }
+        }
+        d.acusados
+            .sort_by(|a, b| b.puntaje_sigma.total_cmp(&a.puntaje_sigma));
+        d
     }
 }
 
@@ -62,17 +145,11 @@ struct Detector<'a> {
     original: PlanoY,
     pesos: Vec<Reparto>,
     correladores: Vec<(VersionAlgoritmo, &'a LlaveCliente, Correlador)>,
+    llaves: &'a [LlaveCliente],
+    contenido: &'a IdContenido,
     hipotesis: usize,
     umbral: f64,
-    /// Puntajes de las 1.024 palabras de la mejor hipótesis vista.
     mejor: Option<Hallazgo>,
-}
-
-struct Hallazgo {
-    maximo: f64,
-    puntajes: Vec<f64>,
-    correlador: usize,
-    geometria: Geometria,
 }
 
 fn restar(mut a: PlanoY, b: &PlanoY) -> PlanoY {
@@ -86,7 +163,7 @@ impl<'a> Detector<'a> {
     fn nuevo(
         sospechosa: &image::RgbImage,
         original: &image::RgbImage,
-        contenido: &IdContenido,
+        contenido: &'a IdContenido,
         llaves: &'a [LlaveCliente],
     ) -> Self {
         let original = color::luminancia(original);
@@ -94,8 +171,11 @@ impl<'a> Detector<'a> {
             .iter()
             .flat_map(|v| llaves.iter().map(move |k| (*v, k)))
             .map(|(v, k)| {
-                let c = Correlador::nuevo(Ensanchado::de_llave(v, k, contenido));
-                (v, k, c)
+                (
+                    v,
+                    k,
+                    Correlador::nuevo(Ensanchado::de_llave(v, k, contenido)),
+                )
             })
             .collect();
         Self {
@@ -103,6 +183,8 @@ impl<'a> Detector<'a> {
             pesos: espectro::pesos_bloque(&original, 1.0),
             original,
             correladores,
+            llaves,
+            contenido,
             hipotesis: hipotesis(llaves.len()),
             umbral: umbral(llaves.len()),
             mejor: None,
@@ -131,15 +213,24 @@ impl<'a> Detector<'a> {
             let Some(p) = ecc::puntajes(&self.suaves(&residuo, g, i)) else {
                 continue;
             };
-            let maximo = p.iter().copied().fold(f64::MIN, f64::max);
-            if self.mejor.as_ref().map_or(true, |m| maximo > m.maximo) {
-                self.mejor = Some(Hallazgo {
-                    maximo,
-                    puntajes: p,
-                    correlador: i,
-                    geometria: g,
-                });
-            }
+            let (version, llave, _) = &self.correladores[i];
+            let (sx, sy) = (
+                self.copia.ancho as f64 / g.ancho as f64,
+                self.copia.alto as f64 / g.alto as f64,
+            );
+            Hallazgo::proponer(&mut self.mejor, p, || Prueba {
+                version: *version,
+                llave: llave.id(),
+                contenido: *self.contenido,
+                geometria: Some(g),
+                afin: Afin {
+                    m: [sx, 0.0, 0.0, sy],
+                    t: [
+                        (0.5 - g.dx as f64) * sx - 0.5,
+                        (0.5 - g.dy as f64) * sy - 0.5,
+                    ],
+                },
+            });
         }
         self.mejor.as_ref().is_some_and(|m| m.maximo >= self.umbral)
     }
@@ -164,9 +255,9 @@ impl<'a> Detector<'a> {
                 return;
             }
         }
-        // 2. Copia entera escalada.
+        // 2. Copia entera escalada, también con ejes distintos.
         let (sx, sy) = (cw as f64 / ow as f64, ch as f64 / oh as f64);
-        if (cw, ch) != (ow, oh) && (sx / sy - 1.0).abs() < 0.03 {
+        if (cw, ch) != (ow, oh) && (0.75..=1.34).contains(&(sx / sy)) {
             let g = Geometria {
                 dx: 0,
                 dy: 0,
@@ -177,7 +268,17 @@ impl<'a> Detector<'a> {
                 return;
             }
         }
-        // 3. Copia sin escala en una imagen con poca estructura (plana o degradada tras JPEG),
+        // 3. Rotación, volteo, deformación y lo que no resolvió el registro: la plantilla da la
+        // geometría sin mirar el original. Solo existe desde la versión 2.
+        let ventanas = Ventanas::nuevas(self.copia.clone());
+        let contenidos = std::slice::from_ref(self.contenido);
+        for llave in self.llaves {
+            let lector = Lector::nuevo(llave, contenidos);
+            if lector.buscar(&ventanas, self.umbral, &mut self.mejor) {
+                return;
+            }
+        }
+        // 4. Copia sin escala en una imagen con poca estructura (plana o degradada tras JPEG),
         // donde el error no distingue desplazamientos vecinos: la propia huella hace de guía.
         if mapa.len() > 3 {
             let des: Vec<_> = mapa.iter().map(|(_, d)| *d).collect();
@@ -193,7 +294,7 @@ impl<'a> Detector<'a> {
                 }
             }
         }
-        // 4. Recorte y escala a la vez.
+        // 5. Recorte y escala a la vez.
         for (_, g) in registro::buscar_escala(&self.copia, &self.original)
             .into_iter()
             .take(2)
@@ -202,7 +303,7 @@ impl<'a> Detector<'a> {
                 return;
             }
         }
-        // 5. Lo mismo cuando el detalle es tan fino que se pierde a baja resolución.
+        // 6. Lo mismo cuando el detalle es tan fino que se pierde a baja resolución.
         for (_, g) in registro::buscar_escala_espectral(&self.copia, &self.original) {
             if self.probar_con_repaso(g, &[0, 1, -1, 2, -2]) {
                 return;
@@ -241,32 +342,7 @@ impl<'a> Detector<'a> {
     }
 
     fn terminar(self) -> Deteccion {
-        let mut d = Deteccion {
-            acusados: Vec::new(),
-            puntaje_maximo: 0.0,
-            umbral: self.umbral,
-            alineacion: None,
-        };
-        let Some(m) = self.mejor else {
-            return d;
-        };
-        d.puntaje_maximo = m.maximo;
-        d.alineacion = Some(m.geometria);
-        let (version, llave, _) = &self.correladores[m.correlador];
-        for (valor, &u) in m.puntajes.iter().enumerate() {
-            if u >= self.umbral {
-                d.acusados.push(Acusado {
-                    token: TokenComprador(valor.to_string()),
-                    puntaje_sigma: u,
-                    prob_falsa: ecc::cota_falsa(u, self.hipotesis),
-                    version: *version,
-                    id_llave: llave.id(),
-                });
-            }
-        }
-        d.acusados
-            .sort_by(|a, b| b.puntaje_sigma.total_cmp(&a.puntaje_sigma));
-        d
+        Hallazgo::terminar(self.mejor, self.umbral, self.hipotesis)
     }
 }
 
@@ -280,6 +356,23 @@ pub fn detectar_informado_rgb(
 ) -> Deteccion {
     let mut d = Detector::nuevo(sospechosa, original, contenido, llaves);
     d.buscar();
+    d.terminar()
+}
+
+/// Compara la copia con el original en rectángulos dados en vez de buscarlos. Solo sirve para medir
+/// qué pasa cuando el registro falla.
+pub fn detectar_informado_forzado(
+    sospechosa: &image::RgbImage,
+    original: &image::RgbImage,
+    contenido: &IdContenido,
+    llave: &LlaveCliente,
+    geometrias: &[Geometria],
+) -> Deteccion {
+    let llaves = std::slice::from_ref(llave);
+    let mut d = Detector::nuevo(sospechosa, original, contenido, llaves);
+    for g in geometrias {
+        d.probar(*g);
+    }
     d.terminar()
 }
 
@@ -302,82 +395,6 @@ pub fn puntajes_sin_busqueda(
         alto: d.copia.alto,
     };
     ecc::puntajes(&d.suaves(&d.residuo(g), g, 0))
-}
-
-/// Geometrías que prueba como mucho una detección ciega con cada llave, versión y contenido: hasta
-/// cinco ventanas, dos octavas, cuatro transformaciones y dieciséis posiciones del mosaico.
-pub const GEOMETRIAS_CIEGAS: usize = 5 * 2 * 4 * 16;
-
-/// Umbral del modo ciego con `llaves` llaves y `contenidos` candidatos.
-pub fn umbral_ciego(llaves: usize, contenidos: usize) -> f64 {
-    ecc::umbral(GEOMETRIAS_CIEGAS * llaves * contenidos)
-}
-
-/// Detección ciega sobre RGB8: la copia, los identificadores de contenido candidatos y las llaves.
-pub fn detectar_ciego_rgb(
-    sospechosa: &image::RgbImage,
-    contenidos: &[IdContenido],
-    llaves: &[LlaveCliente],
-) -> Deteccion {
-    let copia = color::luminancia(sospechosa);
-    let hip = GEOMETRIAS_CIEGAS * llaves.len() * contenidos.len();
-    let umbral = ecc::umbral(hip);
-    let mut d = Deteccion {
-        acusados: Vec::new(),
-        puntaje_maximo: 0.0,
-        umbral,
-        alineacion: None,
-    };
-    let par = ciego::Parametros::default();
-    for llave in llaves {
-        let est = ciego::Estimador::nuevo(&Plantilla::de_llave(llave), par.clone());
-        let ens: Vec<Ensanchado> = contenidos
-            .iter()
-            .map(|c| Ensanchado::de_llave(VersionAlgoritmo::V2, llave, c))
-            .collect();
-        let mitad = ciego::reducir(&copia);
-        for (octava, p) in [&copia, &mitad].into_iter().enumerate() {
-            if p.ancho < 32 || p.alto < 32 {
-                continue;
-            }
-            let (w, h) = (p.ancho.min(par.ventana), p.alto.min(par.ventana));
-            let (x0, y0) = ((p.ancho - w) / 2, (p.alto - h) / 2);
-            let b = ciego::blanquear(&p.recorte(x0, y0, w, h));
-            for g in est.estimar_ventana(&b, octava == 0) {
-                let Some(s) = ciego::acumular(&b, &g.afin) else {
-                    continue;
-                };
-                for e in &ens {
-                    for k in 0..16 {
-                        let Some(q) = ecc::puntajes(&s.suaves(e, k % 4, k / 4)) else {
-                            continue;
-                        };
-                        let (m, u) = q
-                            .iter()
-                            .enumerate()
-                            .max_by(|a, b| a.1.total_cmp(b.1))
-                            .unwrap();
-                        if *u > d.puntaje_maximo {
-                            d.puntaje_maximo = *u;
-                            if *u >= umbral {
-                                d.acusados = vec![Acusado {
-                                    token: TokenComprador(m.to_string()),
-                                    puntaje_sigma: *u,
-                                    prob_falsa: ecc::cota_falsa(*u, hip),
-                                    version: VersionAlgoritmo::V2,
-                                    id_llave: llave.id(),
-                                }];
-                            }
-                        }
-                    }
-                }
-                if !d.acusados.is_empty() {
-                    return d;
-                }
-            }
-        }
-    }
-    d
 }
 
 #[cfg(test)]
@@ -435,7 +452,7 @@ mod pruebas {
         let d = detectar_informado_rgb(&m, &o, &C, &[activa.clone(), vieja]);
         assert_eq!(d.acusados[0].token.0, "12");
         assert_eq!(d.acusados[0].id_llave, IdLlave(1));
-        assert_eq!(d.acusados[0].version, VersionAlgoritmo::V1);
+        assert_eq!(d.acusados[0].version, VersionAlgoritmo::V2);
         assert!(d.umbral > umbral(1));
         assert!(detectar_informado_rgb(&m, &o, &C, &[activa])
             .acusados
@@ -474,6 +491,7 @@ mod pruebas {
         let o = imagen(2);
         for (w, h) in [(1, 1), (7, 300), (16, 16), (17, 500), (500, 17), (300, 300)] {
             let s = image::RgbImage::from_fn(w, h, |x, y| image::Rgb([(x * 7 + y * 3) as u8; 3]));
+            assert!(detectar_ciego_rgb(&s, &[C], &k).acusados.is_empty());
             assert!(detectar_informado_rgb(&s, &o, &C, &k).acusados.is_empty());
             assert!(detectar_informado_rgb(&o, &s, &C, &k).acusados.is_empty());
         }
@@ -483,8 +501,14 @@ mod pruebas {
     fn errores_tipados() {
         let o = image::DynamicImage::ImageRgb8(imagen(2));
         let k = [LlaveCliente::desde_bytes([3; 32])];
-        assert!(detectar(&o, None, Modo::Ciego, &C, &k).is_err());
-        assert!(detectar(&o, None, Modo::Informado, &C, &k).is_err());
-        assert!(detectar(&o, Some(&o), Modo::Informado, &C, &[]).is_err());
+        let falla = |original, modo, c: &[IdContenido], k: &[LlaveCliente]| {
+            assert!(detectar(&o, original, modo, c, k).is_err());
+        };
+        falla(None, Modo::Informado, &[C], &k);
+        falla(Some(&o), Modo::Informado, &[C], &[]);
+        falla(Some(&o), Modo::Informado, &[C, C], &k);
+        falla(None, Modo::Ciego, &[], &k);
+        falla(None, Modo::Ciego, &vec![C; CONTENIDOS_MAXIMOS + 1], &k);
+        assert!(detectar(&o, None, Modo::Ciego, &[C], &k).is_ok());
     }
 }

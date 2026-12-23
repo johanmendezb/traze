@@ -11,7 +11,7 @@ use std::time::Instant;
 use clap::Parser;
 use filas::{llave_prueba, material, semilla_prueba, una_prueba, Fila, Prueba, COMPRADORES};
 use traze_attacks::Ataque;
-use traze_core::{capas, color, imagen, metricas, rng::Rng, IdContenido};
+use traze_core::{capas, color, imagen, metricas, rng::Rng, IdContenido, Modo};
 use traze_synth::Escena;
 
 /// Semilla base publicada. La medición usa semillas derivadas de esta, nunca las de calibración.
@@ -20,25 +20,38 @@ pub const SEMILLA_BASE: u64 = 20_261_213;
 /// (sale de una cota), pero los ajustes de parámetros se prueban con esta (`--calibracion`).
 pub const SEMILLA_CALIBRACION: u64 = 0xCA11_B000_0000_0000;
 
-const VERSION: &str = "h1";
+const VERSION: &str = "h2";
 const LADO: u32 = 256;
 const META_ACIERTOS: f64 = 0.95;
 const META_FALSAS: f64 = 0.001;
 const META_MS_12MP: f64 = 300.0;
+/// Error de la geometría ciega en el 99 % de las pruebas sin JPEG: relativo en escala, grados en
+/// rotación.
+const META_ERROR: (f64, f64) = (0.01, 0.2);
+/// Meta interna de la detección ciega de una copia marcada de 12 MP.
+const META_MS_CIEGO_12MP: f64 = 2000.0;
+const MODOS: [Modo; 2] = [Modo::Ciego, Modo::Informado];
+/// Pruebas por fila de la corrida rápida, la de cada commit en la CI.
+const PRUEBAS_RAPIDAS: usize = 200;
 
 /// Tabla aparte con tamaños reales: (ancho, alto, pruebas por fila).
 const TAMANOS: [(u32, u32, usize); 2] = [(1080, 1350, 2000), (4000, 3000, 120)];
-const FILAS_TAMANOS: [&str; 10] = [
+const FILAS_TAMANOS: [&str; 15] = [
     "ninguno",
     "recorte-50",
+    "recorte-75",
     "escala-0.5",
     "jpeg-50",
     "combo-recorte-jpeg",
     "combo-escala-jpeg",
     "combo-recorte-escala",
+    "combo-rotacion-recorte",
+    "volteo",
     "plana-jpeg-75",
     "limpio-jpeg-75",
+    "limpio-plantilla-ajena",
     "original-equivocado",
+    "registro-forzado",
 ];
 
 #[derive(Parser)]
@@ -49,14 +62,14 @@ struct Args {
     /// Usa la semilla de calibración, para probar cambios sin mirar la medición.
     #[arg(long, conflicts_with = "semilla")]
     calibracion: bool,
-    /// 1.000 pruebas por fila en lugar de 10.000.
+    /// 200 pruebas por fila en lugar de 10.000.
     #[arg(long)]
     rapido: bool,
     /// Sale con código 1 si alguna fila, la invisibilidad o la velocidad queda bajo su meta.
     #[arg(long)]
     exigir_metas: bool,
     /// Solo las filas cuyo identificador empieza así (ninguno, recorte, escala, jpeg, combo,
-    /// plana, limpio, llave, original).
+    /// rotacion, volteo, cien, plana, limpio, llave, original, registro).
     #[arg(long)]
     solo: Option<String>,
     /// Imprime los fallos de cada fila por escena.
@@ -68,6 +81,9 @@ struct Args {
     /// Solo los tiempos de 12 MP.
     #[arg(long)]
     velocidad: bool,
+    /// Pruebas por fila, para iterar. La tabla de cierre usa siempre las de la corrida completa.
+    #[arg(long)]
+    pruebas: Option<usize>,
     /// Número de hilos (por defecto, todos los núcleos).
     #[arg(long)]
     hilos: Option<usize>,
@@ -124,6 +140,7 @@ fn mediana(v: &mut [f64]) -> f64 {
 
 struct Resultado<'a> {
     fila: &'a Fila,
+    modo: Modo,
     pruebas: usize,
     aciertos: usize,
     falsas: usize,
@@ -131,6 +148,27 @@ struct Resultado<'a> {
     margen: f64,
     ic: (f64, f64),
     cumple: bool,
+    /// Errores de escala y de rotación de cada prueba. Infinitos si no hubo geometría.
+    errores: Vec<(f64, f64)>,
+}
+
+fn nombre(m: Modo) -> &'static str {
+    match m {
+        Modo::Ciego => "ciego",
+        Modo::Informado => "informado",
+    }
+}
+
+/// Percentil 99 de los errores de escala y de rotación.
+fn p99(errores: &[(f64, f64)]) -> (f64, f64) {
+    let p = |f: fn(&(f64, f64)) -> f64| {
+        let mut v: Vec<f64> = errores.iter().map(f).collect();
+        v.sort_by(|a, b| a.total_cmp(b));
+        v.get((v.len() * 99).div_ceil(100).saturating_sub(1))
+            .copied()
+            .unwrap_or(f64::NAN)
+    };
+    (p(|e| e.0), p(|e| e.1))
 }
 
 fn coma(v: f64, dec: usize) -> String {
@@ -144,6 +182,7 @@ fn pct(k: usize, n: usize) -> f64 {
 fn correr_fila<'a>(
     a: &Args,
     f: &'a Fila,
+    modo: Modo,
     n: usize,
     lados: (u32, u32),
     hilos: usize,
@@ -151,7 +190,7 @@ fn correr_fila<'a>(
 ) -> Resultado<'a> {
     let t0 = Instant::now();
     let p: Vec<Prueba> = en_paralelo(n, hilos, |i| {
-        una_prueba(f, a.semilla, i as u64, lados, ataques)
+        una_prueba(f, modo, a.semilla, i as u64, lados, ataques)
     });
     let aciertos = p.iter().filter(|p| p.acierto).count();
     let falsas = p.iter().filter(|p| p.falsa).count();
@@ -161,15 +200,25 @@ fn correr_fila<'a>(
     let ic = wilson(aciertos, n);
     let cumple =
         falsas as f64 / n as f64 <= META_FALSAS && (f.sin_culpable() || ic.0 >= META_ACIERTOS);
+    let errores: Vec<(f64, f64)> = if f.sin_culpable() {
+        Vec::new()
+    } else {
+        let sin = (f64::INFINITY, f64::INFINITY);
+        p.iter().map(|p| p.error.unwrap_or(sin)).collect()
+    };
+    let e = p99(&errores);
     eprintln!(
-        "  {:<20} aciertos {:>6.2} %  falsas {:>3}  margen {:>5.1} (mín {:>5.1}, máx {:>5.1})  {}  ({:.0} s){}",
+        "  {:<22} {:<9} aciertos {:>6.2} %  falsas {:>3}  margen {:>5.1} (mín {:>5.1}, máx {:>5.1})  {}  p99 {:.2} % {:.2}°  ({:.0} s){}",
         f.id,
+        nombre(modo),
         pct(aciertos, n),
         falsas,
         margen,
         m[0],
         m[n - 1],
         if cumple { "cumple" } else { "NO CUMPLE" },
+        100.0 * e.0,
+        e.1,
         t0.elapsed().as_secs_f64(),
         if nulos > 0 { format!("  {nulos} sin residuo") } else { String::new() }
     );
@@ -188,13 +237,52 @@ fn correr_fila<'a>(
     }
     Resultado {
         fila: f,
+        modo,
         pruebas: n,
         aciertos,
         falsas,
         margen,
         ic,
         cumple,
+        errores,
     }
+}
+
+/// Corre las filas elegidas en los dos modos.
+fn correr<'a>(
+    a: &Args,
+    filas: &[&'a Fila],
+    n: usize,
+    lados: (u32, u32),
+    hilos: usize,
+    ataques: &[Ataque],
+) -> Vec<Resultado<'a>> {
+    filas
+        .iter()
+        .flat_map(|f| MODOS.map(|m| (*f, m)))
+        .filter(|(f, m)| f.en_modo(*m))
+        .map(|(f, m)| correr_fila(a, f, m, n, lados, hilos, ataques))
+        .collect()
+}
+
+/// Error p99 de la geometría ciega sobre todas las pruebas sin JPEG, y si cumple.
+fn precision(rs: &[Resultado]) -> (String, bool) {
+    let e: Vec<(f64, f64)> = rs
+        .iter()
+        .filter(|r| r.modo == Modo::Ciego && !r.fila.con_jpeg())
+        .flat_map(|r| r.errores.iter().copied())
+        .collect();
+    if e.is_empty() {
+        return (String::new(), true);
+    }
+    let p = p99(&e);
+    let t = format!(
+        "Error de la geometría ciega en {} pruebas sin JPEG, fallos incluidos: escala p99 {} %, rotación p99 {}°.\n",
+        e.len(),
+        coma(100.0 * p.0, 2),
+        coma(p.1, 3)
+    );
+    (t, p.0 < META_ERROR.0 && p.1 < META_ERROR.1)
 }
 
 fn tabla_csv(rs: &[Resultado]) -> String {
@@ -211,9 +299,10 @@ fn tabla_csv(rs: &[Resultado]) -> String {
         };
         let _ = writeln!(
             csv,
-            "{},\"{}\",informado,{},{ac},{:.2},{:.2},{ic},{meta},{:.1},{}",
+            "{},\"{}\",{},{},{ac},{:.2},{:.2},{ic},{meta},{:.1},{}",
             r.fila.ataque,
             r.fila.parametro,
+            nombre(r.modo),
             r.pruebas,
             pct(r.falsas, r.pruebas),
             r.margen,
@@ -226,37 +315,57 @@ fn tabla_csv(rs: &[Resultado]) -> String {
 
 fn tabla_md(rs: &[Resultado]) -> String {
     let mut md = String::from(
-        "| Ataque | Parámetro | Pruebas | Informado: aciertos | Informado: falsas | Informado: margen | Ciego | IC 95 % aciertos | Cumple |\n|---|---|---|---|---|---|---|---|---|\n",
+        "| Ataque | Parámetro | Ciego: aciertos (IC 95 %) | Ciego: falsas | Ciego: margen | Informado: aciertos (IC 95 %) | Informado: falsas | Informado: margen | Cumple |\n|---|---|---|---|---|---|---|---|---|\n",
     );
-    for r in rs {
-        let (ac, mg, ic) = if r.fila.sin_culpable() {
-            ("-".into(), "-".into(), "-".into())
-        } else {
-            (
-                format!("{} %", coma(pct(r.aciertos, r.pruebas), 2)),
-                format!("{} σ", coma(r.margen, 1)),
-                format!("{}-{} %", coma(100.0 * r.ic.0, 2), coma(100.0 * r.ic.1, 2)),
-            )
-        };
+    let mut i = 0;
+    while i < rs.len() {
+        let f = rs[i].fila;
+        let grupo: Vec<&Resultado> = rs[i..].iter().take_while(|r| r.fila.id == f.id).collect();
+        i += grupo.len();
+        let _ = write!(md, "| {} | {} |", f.ataque, f.parametro);
+        for m in MODOS {
+            let Some(r) = grupo.iter().find(|r| r.modo == m) else {
+                md.push_str(" - | - | - |");
+                continue;
+            };
+            if f.sin_culpable() {
+                md.push_str(" - |");
+            } else {
+                let _ = write!(
+                    md,
+                    " {} % ({}-{}) |",
+                    coma(pct(r.aciertos, r.pruebas), 2),
+                    coma(100.0 * r.ic.0, 2),
+                    coma(100.0 * r.ic.1, 2)
+                );
+            }
+            let _ = write!(
+                md,
+                " {} % ({}) |",
+                coma(pct(r.falsas, r.pruebas), 2),
+                r.falsas
+            );
+            if f.sin_culpable() {
+                md.push_str(" - |");
+            } else {
+                let _ = write!(md, " {} σ |", coma(r.margen, 1));
+            }
+        }
         // Con pocas pruebas el intervalo puede no decidir, y 0 falsas en n pruebas solo acotan la
         // tasa a 3/n con 95 % de confianza.
-        let compatible = r.falsas == 0 && (r.fila.sin_culpable() || r.ic.1 >= META_ACIERTOS);
-        let veredicto = if r.cumple && 3.0 / r.pruebas as f64 <= META_FALSAS {
-            "sí"
-        } else if compatible {
-            "sin pruebas suficientes"
-        } else {
-            "no"
-        };
+        let bien = |r: &&Resultado| r.cumple && 3.0 / r.pruebas as f64 <= META_FALSAS;
+        let compatible =
+            |r: &&Resultado| r.falsas == 0 && (f.sin_culpable() || r.ic.1 >= META_ACIERTOS);
         let _ = writeln!(
             md,
-            "| {} | {} | {} | {ac} | {} % ({}) | {mg} | - | {ic} | {} |",
-            r.fila.ataque,
-            r.fila.parametro,
-            r.pruebas,
-            coma(pct(r.falsas, r.pruebas), 2),
-            r.falsas,
-            veredicto
+            " {} |",
+            if grupo.iter().all(bien) {
+                "sí"
+            } else if grupo.iter().all(compatible) {
+                "sin pruebas suficientes"
+            } else {
+                "no"
+            }
         );
     }
     md
@@ -322,7 +431,8 @@ fn inocentes(a: &Args, filas: &[Fila], n: usize, hilos: usize) -> String {
          | Caso | Media | Varianza | Sobre 3 σ | Sobre 4 σ | Sobre 5 σ | Máximo |\n|---|---|---|---|---|---|---|\n\
          | gaussiana ideal | 0 | 1 | 1,3e-3 | 3,2e-5 | 2,9e-7 | - |\n"
     );
-    for id in ["limpio-jpeg-75", "llave-equivocada", "original-equivocado"] {
+    let casos = ["limpio-jpeg-75", "llave-equivocada", "original-equivocado"];
+    for (modo, id) in MODOS.iter().flat_map(|m| casos.map(|c| (*m, c))) {
         let Some(f) = filas.iter().find(|f| f.id == id) else {
             continue;
         };
@@ -331,9 +441,12 @@ fn inocentes(a: &Args, filas: &[Fila], n: usize, hilos: usize) -> String {
             let indice = 1_000_000 + i as u64;
             let m = material(f, a.semilla, indice, (LADO, LADO), &[]);
             let sorteado = semilla_prueba(a.semilla, "inocente", indice) % COMPRADORES;
-            let p =
+            let p = if modo == Modo::Ciego {
+                imagen::puntajes_ciegos_sin_busqueda(&m.sospechosa, &m.contenido, &m.llave)
+            } else {
                 imagen::puntajes_sin_busqueda(&m.sospechosa, &m.original, &m.contenido, &m.llave)
-                    .expect("estos casos siempre dejan residuo");
+            }
+            .expect("estos casos siempre dan puntaje");
             let sobre = |t: f64| p.iter().filter(|u| **u > t).count() as f64;
             let max = p.iter().copied().fold(0.0, f64::max);
             [
@@ -353,7 +466,8 @@ fn inocentes(a: &Args, filas: &[Fila], n: usize, hilos: usize) -> String {
         };
         let _ = writeln!(
             t,
-            "| {}, {} | {} | {} | {} | {} | {} | {} |",
+            "| {}: {}, {} | {} | {} | {} | {} | {} | {} |",
+            nombre(modo),
             f.ataque.to_lowercase(),
             f.parametro,
             coma(media, 3),
@@ -375,9 +489,9 @@ fn texto_velocidad(t: &velocidad::Tiempos) -> String {
     for (n, ms) in &t.etapas {
         let _ = writeln!(s, "| {n} | {} |", coma(*ms, 1));
     }
-    s.push_str("\n| Detección informada | ms |\n|---|---|\n");
-    for (n, ms) in &t.deteccion {
-        let _ = writeln!(s, "| {n} | {} |", coma(*ms, 0));
+    s.push_str("\n| Detección | Ciega, ms | Informada, ms |\n|---|---|---|\n");
+    for (n, ciega, informada) in &t.deteccion {
+        let _ = writeln!(s, "| {n} | {} | {} |", coma(*ciega, 0), coma(*informada, 0));
     }
     s
 }
@@ -396,16 +510,16 @@ fn tamanos(a: &Args, todas: &[Fila], ataques: &[Ataque], hilos: usize) -> bool {
     );
     let mut ok = true;
     for (w, h, n) in TAMANOS {
-        let n = if a.rapido { n / 10 } else { n };
+        let n = a.pruebas.unwrap_or(if a.rapido { n / 10 } else { n });
         // Con imágenes grandes manda la memoria: menos hilos.
         let hilos = if w > 2000 { hilos.min(8) } else { hilos };
         eprintln!("{w}x{h}, {n} pruebas por fila, {hilos} hilos");
-        let rs: Vec<Resultado> = todas
+        let elegidas: Vec<&Fila> = todas
             .iter()
             .filter(|f| FILAS_TAMANOS.contains(&f.id.as_str()))
             .filter(|f| a.solo.as_ref().map_or(true, |s| f.id.starts_with(s)))
-            .map(|f| correr_fila(a, f, n, (w, h), hilos, ataques))
             .collect();
+        let rs = correr(a, &elegidas, n, (w, h), hilos, ataques);
         let total: usize = rs.iter().map(|r| r.pruebas).sum();
         let falsas: usize = rs.iter().map(|r| r.falsas).sum();
         // Aquí se exige que no haya falsas y que el IC no descarte la meta de aciertos.
@@ -415,10 +529,11 @@ fn tamanos(a: &Args, todas: &[Fila], ataques: &[Ataque], hilos: usize) -> bool {
                 .all(|r| r.fila.sin_culpable() || r.ic.1 >= META_ACIERTOS);
         let _ = write!(
             md,
-            "\n## {w}x{h}\n\n{n} pruebas por fila. Con 0 falsas en {n} pruebas, la tasa real de una fila está bajo {} % con 95 % de confianza; juntando las {total} de la tabla, {falsas} falsas (límite {} % si son 0). No alcanza para afirmar 0,1 % por fila.\n\n{}\n",
+            "\n## {w}x{h}\n\n{n} pruebas por fila. Con 0 falsas en {n} pruebas, la tasa real de una fila está bajo {} % con 95 % de confianza; juntando las {total} de la tabla, {falsas} falsas (límite {} % si son 0). No alcanza para afirmar 0,1 % por fila.\n\n{}\n{}\n",
             coma(300.0 / n as f64, 2),
             coma(300.0 / total.max(1) as f64, 2),
-            tabla_md(&rs)
+            tabla_md(&rs),
+            precision(&rs).0
         );
         if a.solo.is_none() {
             let (t, bien) = invisibilidad(a, if w > 2000 { 2 } else { 10 }, (w, h), hilos);
@@ -433,7 +548,9 @@ fn tamanos(a: &Args, todas: &[Fila], ataques: &[Ataque], hilos: usize) -> bool {
 }
 
 fn principal(a: &Args, todas: &[Fila], ataques: &[Ataque], hilos: usize) -> bool {
-    let n = if a.rapido { 1_000 } else { 10_000 };
+    let n = a
+        .pruebas
+        .unwrap_or(if a.rapido { PRUEBAS_RAPIDAS } else { 10_000 });
     let elegidas: Vec<&Fila> = todas
         .iter()
         .filter(|f| a.solo.as_ref().map_or(true, |s| f.id.starts_with(s)))
@@ -443,15 +560,15 @@ fn principal(a: &Args, todas: &[Fila], ataques: &[Ataque], hilos: usize) -> bool
         a.semilla,
         elegidas.len()
     );
-    let rs: Vec<Resultado> = elegidas
-        .iter()
-        .map(|f| correr_fila(a, f, n, (LADO, LADO), hilos, ataques))
-        .collect();
-    let mut ok = rs.iter().all(|r| r.cumple);
+    let rs = correr(a, &elegidas, n, (LADO, LADO), hilos, ataques);
+    let (texto_error, preciso) = precision(&rs);
+    let mut ok = preciso && rs.iter().all(|r| r.cumple);
     let mut md = format!(
-        "# Benchmark {VERSION}\n\nSemilla {}, {n} pruebas por fila{}, imágenes de {LADO}x{LADO}, {COMPRADORES} compradores, modo informado. Umbral de {} σ.\n\n{}\n",
+        "# Benchmark {VERSION}\n\nSemilla {}, {n} pruebas por fila{}, imágenes de {LADO}x{LADO}, {COMPRADORES} compradores. Umbral de {} σ en modo ciego con un candidato, {} σ con 100 y {} σ en modo informado.\n\n{}\n{texto_error}\n",
         a.semilla,
         if a.rapido { " (rápida)" } else { "" },
+        coma(imagen::umbral_ciego(1, 1), 2),
+        coma(imagen::umbral_ciego(1, 100), 2),
         coma(imagen::umbral(1), 2),
         tabla_md(&rs)
     );
@@ -462,7 +579,9 @@ fn principal(a: &Args, todas: &[Fila], ataques: &[Ataque], hilos: usize) -> bool
         let _ = writeln!(md, "{}", inocentes(a, todas, n, hilos));
         let v = velocidad::medir_12mp(a.semilla);
         md.push_str(&texto_velocidad(&v));
+        let ciega = v.deteccion.iter().filter(|d| !d.0.starts_with("limpio"));
         ok &= bien && v.embebido_ms < META_MS_12MP;
+        ok &= ciega.map(|d| d.1).fold(0.0, f64::max) < META_MS_CIEGO_12MP;
     }
     escribir(&format!("bench-{VERSION}{sufijo}.csv"), &tabla_csv(&rs));
     escribir(&format!("bench-{VERSION}{sufijo}.md"), &md);

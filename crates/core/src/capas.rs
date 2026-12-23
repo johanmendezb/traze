@@ -86,6 +86,15 @@ pub fn marcar_con_version(
     color::sumar_a_luminancia(rgb, &d)
 }
 
+/// Escribe solo la plantilla de sincronización, sin carga. El benchmark la usa para comprobar que
+/// un archivo sin comprador no acusa a nadie aunque la geometría se encuentre.
+pub fn solo_plantilla(rgb: &image::RgbImage, llave: &LlaveCliente) -> image::RgbImage {
+    let ens = Ensanchado::de_llave(VersionAlgoritmo::V2, llave, &IdContenido([0; 32]));
+    let y = color::luminancia(rgb);
+    let d = espectro::senal(&y, &[0i8; ecc::LONGITUD], &ens, 1.0);
+    color::sumar_a_luminancia(rgb, &d)
+}
+
 #[cfg(test)]
 mod pruebas {
     use super::*;

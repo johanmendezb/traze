@@ -44,6 +44,11 @@ impl Default for Parametros {
     }
 }
 
+/// Transformaciones que se afinan y se prueban por ventana.
+pub const FINALISTAS: usize = 4;
+/// Lado mínimo de una ventana.
+pub const LADO_MINIMO: usize = 32;
+
 /// Tope de la potencia relativa de una frecuencia: por encima es escena, no huella.
 const TOPE: f32 = 12.0;
 /// El mismo tope en el mapa donde se buscan los picos.
@@ -612,7 +617,7 @@ impl Estimador {
     }
 
     /// Geometrías más probables de una ventana, de mejor a peor.
-    pub fn estimar_ventana(&self, b: &Blanqueada, primera: bool) -> Vec<Candidata> {
+    pub fn estimar(&self, b: &Blanqueada, primera: bool) -> Vec<Candidata> {
         let q = &self.parametros;
         let g = &b.plano;
         let lp = self.mapa(b);
@@ -637,7 +642,7 @@ impl Estimador {
         v.truncate(q.candidatas + 2);
         let mut v: Vec<Candidata> = v.iter().map(|c| self.verificar(g, c, 256)).collect();
         v.sort_by(|a, b| b.fase.total_cmp(&a.fase));
-        v.truncate(4);
+        v.truncate(FINALISTAS);
         let mut v: Vec<Candidata> = v.iter().map(|c| self.afinar(g, c, 256, 4)).collect();
         v.sort_by(|a, b| b.fase.total_cmp(&a.fase));
         v

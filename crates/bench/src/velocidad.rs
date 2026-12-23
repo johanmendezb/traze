@@ -5,8 +5,7 @@ use std::time::Instant;
 
 use traze_attacks::{aplicar_imagen, Ataque};
 use traze_core::{
-    capas, color, ecc, espectro, imagen, llaves::Proposito, rng::Rng, IdContenido, TokenComprador,
-    VersionAlgoritmo,
+    capas, color, ecc, espectro, imagen, rng::Rng, IdContenido, TokenComprador, VersionAlgoritmo,
 };
 use traze_synth::Escena;
 
@@ -16,7 +15,8 @@ pub struct Tiempos {
     pub embebido_ms: f64,
     /// (etapa, milisegundos)
     pub etapas: Vec<(&'static str, f64)>,
-    pub deteccion: Vec<(&'static str, f64)>,
+    /// (caso, ciega, informada)
+    pub deteccion: Vec<(&'static str, f64, f64)>,
 }
 
 fn medir<T>(n: usize, mut f: impl FnMut() -> T) -> f64 {
@@ -48,11 +48,7 @@ pub fn medir_12mp(semilla: u64) -> Tiempos {
 
     let y = color::luminancia(&rgb);
     let bits = ecc::codificar_valor(7);
-    let v1 = VersionAlgoritmo::V1;
-    let nuevo = || {
-        let r = llave.rng(v1, &contenido, Proposito::Espectro);
-        espectro::Ensanchado::nuevo(r, ecc::LONGITUD)
-    };
+    let nuevo = || espectro::Ensanchado::de_llave(VersionAlgoritmo::ACTUAL, &llave, &contenido);
     let ens = nuevo();
     let d = espectro::senal(&y, &bits, &ens, 1.0);
     let etapas = vec![
@@ -90,6 +86,16 @@ pub fn medir_12mp(semilla: u64) -> Tiempos {
             &marcada,
             Ataque::Cadena(vec![recorte.clone(), escala]),
         ),
+        (
+            "rotación 5° y recorte 25 %",
+            &marcada,
+            Ataque::Cadena(vec![Ataque::Rotacion { grados: 5.0 }, recorte.clone()]),
+        ),
+        (
+            "escala 0,75× y JPEG 75",
+            &marcada,
+            Ataque::Cadena(vec![Ataque::Escala { factor: 0.75 }, jpeg.clone()]),
+        ),
         ("limpio con JPEG 75 (busca todo)", &rgb, jpeg.clone()),
         (
             "limpio con recorte 25 % y JPEG 75 (busca todo)",
@@ -101,10 +107,11 @@ pub fn medir_12mp(semilla: u64) -> Tiempos {
     .map(|(nombre, copia, ataque)| {
         let s = aplicar_imagen(copia, &ataque, &mut rng);
         let k = std::slice::from_ref(&llave);
-        let ms = medir(3, || {
+        let ciega = medir(3, || imagen::detectar_ciego_rgb(&s, &[contenido], k));
+        let informada = medir(3, || {
             imagen::detectar_informado_rgb(&s, &rgb, &contenido, k)
         });
-        (nombre, ms)
+        (nombre, ciega, informada)
     })
     .collect();
     Tiempos {
