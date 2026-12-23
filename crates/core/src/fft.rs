@@ -12,7 +12,7 @@ impl Complejo {
     pub fn nuevo(re: f32, im: f32) -> Self {
         Self { re, im }
     }
-    pub fn mul(self, o: Self) -> Self {
+    pub fn por(self, o: Self) -> Self {
         Self::nuevo(
             self.re * o.re - self.im * o.im,
             self.re * o.im + self.im * o.re,
@@ -59,7 +59,7 @@ pub fn fft1d(d: &mut [Complejo], inversa: bool) {
         for i in (0..n).step_by(largo) {
             for k in 0..mitad {
                 let u = d[i + k];
-                let v = d[i + k + mitad].mul(giros[k]);
+                let v = d[i + k + mitad].por(giros[k]);
                 d[i + k] = Complejo::nuevo(u.re + v.re, u.im + v.im);
                 d[i + k + mitad] = Complejo::nuevo(u.re - v.re, u.im - v.im);
             }

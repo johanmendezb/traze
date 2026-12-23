@@ -24,17 +24,39 @@ fn media_finita(d: &[f32]) -> f32 {
     }
 }
 
-/// Desplazamiento entero `(dx, dy)` tal que `b(x, y) ~ a(x + dx, y + dy)`, y la altura del pico.
-pub fn correlacion_fase(a: &PlanoY, b: &PlanoY) -> (isize, isize, f32) {
+/// Ventana de Tukey: 1 en el centro y caída de coseno en los `borde` píxeles de cada lado. Quita
+/// el salto artificial que deja el relleno con ceros, que en imágenes suaves domina la correlación.
+fn ventana(n: usize, borde: usize) -> Vec<f32> {
+    let b = borde.min(n / 4).max(1);
+    (0..n)
+        .map(|i| {
+            let d = i.min(n - 1 - i);
+            if d >= b {
+                1.0
+            } else {
+                0.5 - 0.5 * (std::f32::consts::PI * (d as f32 + 0.5) / b as f32).cos()
+            }
+        })
+        .collect()
+}
+
+/// Los `k` picos más altos de la correlación de fase como desplazamientos `(dx, dy)` tales que
+/// `b(x, y) ~ a(x + dx, y + dy)`, de mayor a menor.
+pub fn correlacion_fase_picos(a: &PlanoY, b: &PlanoY, k: usize) -> Vec<(isize, isize, f32)> {
     let nw = a.ancho.max(b.ancho).next_power_of_two();
     let nh = a.alto.max(b.alto).next_power_of_two();
     let llenar = |p: &PlanoY| {
         let m = media_finita(&p.datos);
+        let (vx, vy) = (ventana(p.ancho, 16), ventana(p.alto, 16));
         let mut v = vec![Complejo::default(); nw * nh];
         for y in 0..p.alto {
             for x in 0..p.ancho {
                 let d = p.datos[y * p.ancho + x];
-                v[y * nw + x].re = if d.is_finite() { d - m } else { 0.0 };
+                v[y * nw + x].re = if d.is_finite() {
+                    (d - m) * vx[x] * vy[y]
+                } else {
+                    0.0
+                };
             }
         }
         fft::fft2d(&mut v, nw, nh, false);
@@ -46,28 +68,44 @@ pub fn correlacion_fase(a: &PlanoY, b: &PlanoY) -> (isize, isize, f32) {
         .iter()
         .zip(&fb)
         .map(|(x, y)| {
-            let p = x.mul(y.conj());
+            let p = x.por(y.conj());
             let n = p.norma() + 1e-9;
             Complejo::nuevo(p.re / n, p.im / n)
         })
         .collect();
     fft::fft2d(&mut r, nw, nh, true);
-    let (mut mejor, mut pico) = (0usize, f32::MIN);
+    let mut picos: Vec<(usize, f32)> = Vec::with_capacity(k + 1);
     for (i, c) in r.iter().enumerate() {
-        if c.re > pico {
-            pico = c.re;
-            mejor = i;
+        if picos.len() < k || c.re > picos[picos.len() - 1].1 {
+            let pos = picos.iter().position(|p| c.re > p.1).unwrap_or(picos.len());
+            picos.insert(pos, (i, c.re));
+            picos.truncate(k);
         }
     }
-    let (mut dx, mut dy) = ((mejor % nw) as isize, (mejor / nw) as isize);
-    if dx + b.ancho as isize > a.ancho as isize + (nw - a.ancho.max(b.ancho)) as isize / 2 + 1 {
-        dx -= nw as isize;
-    }
-    if dy + b.alto as isize > a.alto as isize + (nh - a.alto.max(b.alto)) as isize / 2 + 1 {
-        dy -= nh as isize;
-    }
-    (dx, dy, pico)
+    let lim_x = a.ancho as isize + (nw - a.ancho.max(b.ancho)) as isize / 2 + 1;
+    let lim_y = a.alto as isize + (nh - a.alto.max(b.alto)) as isize / 2 + 1;
+    picos
+        .into_iter()
+        .map(|(i, v)| {
+            let (mut dx, mut dy) = ((i % nw) as isize, (i / nw) as isize);
+            if dx + b.ancho as isize > lim_x {
+                dx -= nw as isize;
+            }
+            if dy + b.alto as isize > lim_y {
+                dy -= nh as isize;
+            }
+            (dx, dy, v)
+        })
+        .collect()
 }
+
+/// El pico más alto de la correlación de fase.
+pub fn correlacion_fase(a: &PlanoY, b: &PlanoY) -> (isize, isize, f32) {
+    correlacion_fase_picos(a, b, 1)[0]
+}
+
+/// Picos de correlación de fase que se verifican por error contra el original.
+const PICOS_CANDIDATOS: usize = 8;
 
 fn tamano_sin_escala(w: usize, h: usize, escala: f32) -> (usize, usize) {
     (
@@ -77,7 +115,7 @@ fn tamano_sin_escala(w: usize, h: usize, escala: f32) -> (usize, usize) {
 }
 
 /// Error cuadrático medio normalizado de `b` contra `a` desplazado `(dx, dy)` sobre el solape.
-fn error_normalizado(a: &PlanoY, b: &PlanoY, dx: isize, dy: isize) -> f64 {
+pub fn error_normalizado(a: &PlanoY, b: &PlanoY, dx: isize, dy: isize) -> f64 {
     let (mut s, mut sa, mut sa2, mut n) = (0f64, 0f64, 0f64, 0usize);
     for y in 0..b.alto {
         let ya = y as isize + dy;
@@ -128,16 +166,53 @@ pub fn registrar(sospechosa: &PlanoY, original: &PlanoY) -> Option<Geometria> {
         } else {
             remuestreo::redimensionar_plano(sospechosa, w, h)
         };
-        let (dx, dy, _) = correlacion_fase(original, &z);
-        let e = error_normalizado(original, &z, dx, dy);
-        let g = Geometria {
-            escala: s,
-            rotacion_grados: 0.0,
-            dx: dx as f32,
-            dy: dy as f32,
-        };
-        if e.is_finite() && mejor.as_ref().map_or(true, |(m, _)| e < *m) {
-            mejor = Some((e, g));
+        // Candidatos: picos de la correlación de fase, más el desplazamiento nulo (una copia del
+        // mismo tamaño casi siempre está en su sitio, y en imágenes planas tras JPEG fuerte la
+        // correlación de fase no tiene estructura de la que agarrarse).
+        let mut candidatos: Vec<(isize, isize)> =
+            correlacion_fase_picos(original, &z, PICOS_CANDIDATOS)
+                .into_iter()
+                .map(|(dx, dy, _)| (dx, dy))
+                .collect();
+        candidatos.push((0, 0));
+        // Modelo de H1: la copia (ya sin escala) cae entera dentro del original. Los
+        // desplazamientos que la sacan más de un píxel se descartan; con solapes pequeños el error
+        // sale bajo por azar y el registro se equivoca.
+        let (max_x, max_y) = (
+            original.ancho as isize - z.ancho as isize,
+            original.alto as isize - z.alto as isize,
+        );
+        let valido =
+            |d: &(isize, isize)| d.0 >= -1 && d.1 >= -1 && d.0 <= max_x + 1 && d.1 <= max_y + 1;
+        candidatos.retain(valido);
+        // Refinamiento de un píxel alrededor del mejor candidato inicial.
+        let mejor_inicial = candidatos
+            .iter()
+            .copied()
+            .min_by(|a, b| {
+                error_normalizado(original, &z, a.0, a.1)
+                    .total_cmp(&error_normalizado(original, &z, b.0, b.1))
+            })
+            .unwrap_or((0, 0));
+        for ddy in -1..=1 {
+            for ddx in -1..=1 {
+                let c = (mejor_inicial.0 + ddx, mejor_inicial.1 + ddy);
+                if (ddx != 0 || ddy != 0) && valido(&c) {
+                    candidatos.push(c);
+                }
+            }
+        }
+        for (dx, dy) in candidatos {
+            let e = error_normalizado(original, &z, dx, dy);
+            let g = Geometria {
+                escala: s,
+                rotacion_grados: 0.0,
+                dx: dx as f32,
+                dy: dy as f32,
+            };
+            if e.is_finite() && mejor.as_ref().map_or(true, |(m, _)| e < *m) {
+                mejor = Some((e, g));
+            }
         }
     }
     mejor.map(|(_, g)| g)

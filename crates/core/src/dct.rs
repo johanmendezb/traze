@@ -93,24 +93,26 @@ pub fn base(k: usize) -> Bloque {
     b
 }
 
-/// Índices (orden de fila, `v * 8 + u`) de las frecuencias medias que llevan la carga.
+/// Índices (orden de fila, `v * 8 + u`) de las frecuencias medias que llevan la carga, ordenados
+/// por el paso de cuantización de la tabla de luminancia JPEG estándar (de menor a mayor).
 ///
 /// Se eligen `(u, v)` con `2 <= u + v <= 5` y `u, v <= 3`: la frecuencia más alta es 3/16 ciclos por
 /// píxel, por debajo del límite de Nyquist que deja una escala de 0,5x (1/4), y las más bajas
-/// (DC, (1,0) y (0,1)) quedan fuera porque se ven como manchas.
+/// (DC, (1,0) y (0,1)) quedan fuera porque se ven como manchas. El orden importa: los bloques
+/// planos solo usan las primeras, que son las que mejor sobreviven a JPEG (ver `mascara`).
 pub const FRECUENCIAS_MEDIAS: &[usize] = &[
-    2,  // (2,0)
-    9,  // (1,1)
-    16, // (0,2)
-    3,  // (3,0)
-    10, // (2,1)
-    17, // (1,2)
-    24, // (0,3)
-    11, // (3,1)
-    18, // (2,2)
-    25, // (1,3)
-    19, // (3,2)
-    26, // (2,3)
+    2,  // (2,0), paso 10 en calidad 50
+    9,  // (1,1), 12
+    17, // (1,2), 13
+    16, // (0,2), 14
+    10, // (2,1), 14
+    24, // (0,3), 14
+    3,  // (3,0), 16
+    18, // (2,2), 16
+    25, // (1,3), 17
+    11, // (3,1), 19
+    26, // (2,3), 22
+    19, // (3,2), 24
 ];
 
 #[cfg(test)]

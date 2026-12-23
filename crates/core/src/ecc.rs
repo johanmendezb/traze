@@ -67,7 +67,10 @@ pub fn decodificar_ml(correlaciones: &[f32]) -> Option<Decodificado> {
     }
     let mut v: Vec<f64> = correlaciones.iter().map(|&c| c as f64).collect();
     let energia: f64 = v.iter().map(|x| x * x).sum();
-    if !energia.is_finite() || energia < 1e-9 {
+    // Posiciones borradas (sin ninguna observación) valen exactamente cero y no cuentan en la
+    // estimación del ruido; si contaran, el puntaje de un archivo limpio saldría inflado.
+    let n_efectivo = v.iter().filter(|x| **x != 0.0).count();
+    if !energia.is_finite() || energia < 1e-9 || n_efectivo < 32 {
         return None;
     }
     fwht(&mut v);
@@ -76,7 +79,7 @@ pub fn decodificar_ml(correlaciones: &[f32]) -> Option<Decodificado> {
         .enumerate()
         .max_by(|a, b| a.1.abs().total_cmp(&b.1.abs()))
         .map(|(k, h)| (k, *h))?;
-    let n = LONGITUD as f64;
+    let n = n_efectivo as f64;
     // Ruido: energía que queda tras quitar la proyección sobre la palabra elegida.
     let resto = (energia - h * h / n).max(energia * 1e-12);
     let sigma = (resto / (n - 1.0)).sqrt();
@@ -147,6 +150,21 @@ mod pruebas {
         let mut sobre = 0;
         for _ in 0..2000 {
             let c: Vec<f32> = (0..LONGITUD).map(|_| gauss(&mut r)).collect();
+            if decodificar_ml(&c).unwrap().puntaje_sigma > 5.0 {
+                sobre += 1;
+            }
+        }
+        assert!(sobre <= 3, "{sobre} sobre 5 sigma");
+    }
+
+    #[test]
+    fn borrados_no_inflan_el_puntaje() {
+        let mut r = Rng::con_semilla(13);
+        let mut sobre = 0;
+        for _ in 0..2000 {
+            let c: Vec<f32> = (0..LONGITUD)
+                .map(|i| if i % 2 == 0 { gauss(&mut r) } else { 0.0 })
+                .collect();
             if decodificar_ml(&c).unwrap().puntaje_sigma > 5.0 {
                 sobre += 1;
             }
