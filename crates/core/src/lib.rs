@@ -1,10 +1,12 @@
 //! Núcleo de Traze.
+#![allow(clippy::needless_range_loop)]
 //!
 //! Librería pura: marca cada copia con una huella por comprador y, ante una copia filtrada,
 //! devuelve el token opaco del comprador con su nivel de confianza. Ni la CLI ni el servicio HTTP
 //! contienen lógica de marca: solo llaman a este crate.
 //!
-//! Esqueleto de la E0: los tipos y las firmas están fijados; la lógica llega por épicas
+//! Desde H1: color, DCT, máscara, espectro ensanchado, código corrector, registro informado y
+//! métricas tienen lógica; el resto de los tipos y firmas llega por épicas
 //! (ver `docs/BACKLOG.md`).
 
 pub mod acusar;
@@ -22,6 +24,7 @@ pub mod mascara;
 pub mod metricas;
 pub mod plantilla;
 pub mod registro;
+pub mod remuestreo;
 pub mod rng;
 pub mod video;
 

@@ -2,12 +2,117 @@
 
 use crate::PlanoY;
 
+#[inline]
+pub fn y_de(r: f32, g: f32, b: f32) -> f32 {
+    0.299 * r + 0.587 * g + 0.114 * b
+}
+
 /// Separa una imagen RGB8 en Y (para marcar) y Cb, Cr (que pasan intactos).
-pub fn separar(_rgb: &image::RgbImage) -> (PlanoY, Vec<f32>, Vec<f32>) {
-    unimplemented!("E1: RGB a YCbCr")
+pub fn separar(rgb: &image::RgbImage) -> (PlanoY, Vec<f32>, Vec<f32>) {
+    let (w, h) = (rgb.width() as usize, rgb.height() as usize);
+    let mut y = PlanoY::nuevo(w, h);
+    let mut cb = vec![0f32; w * h];
+    let mut cr = vec![0f32; w * h];
+    for (i, p) in rgb.pixels().enumerate() {
+        let (r, g, b) = (p[0] as f32, p[1] as f32, p[2] as f32);
+        y.datos[i] = y_de(r, g, b);
+        cb[i] = 128.0 - 0.168_736 * r - 0.331_264 * g + 0.5 * b;
+        cr[i] = 128.0 + 0.5 * r - 0.418_688 * g - 0.081_312 * b;
+    }
+    (y, cb, cr)
+}
+
+/// Solo la luminancia, sin reservar Cb y Cr.
+pub fn luminancia(rgb: &image::RgbImage) -> PlanoY {
+    let (w, h) = (rgb.width() as usize, rgb.height() as usize);
+    let mut y = PlanoY::nuevo(w, h);
+    for (d, p) in y.datos.iter_mut().zip(rgb.as_raw().chunks_exact(3)) {
+        *d = y_de(p[0] as f32, p[1] as f32, p[2] as f32);
+    }
+    y
+}
+
+#[inline]
+fn a_u8(v: f32) -> u8 {
+    v.round().clamp(0.0, 255.0) as u8
 }
 
 /// Rearma la imagen RGB8 con la Y marcada.
-pub fn unir(_y: &PlanoY, _cb: &[f32], _cr: &[f32]) -> image::RgbImage {
-    unimplemented!("E1: YCbCr a RGB")
+pub fn unir(y: &PlanoY, cb: &[f32], cr: &[f32]) -> image::RgbImage {
+    let mut out = image::RgbImage::new(y.ancho as u32, y.alto as u32);
+    for (i, p) in out.pixels_mut().enumerate() {
+        let (yy, b, r) = (y.datos[i], cb[i] - 128.0, cr[i] - 128.0);
+        p[0] = a_u8(yy + 1.402 * r);
+        p[1] = a_u8(yy - 0.344_136 * b - 0.714_136 * r);
+        p[2] = a_u8(yy + 1.772 * b);
+    }
+    out
+}
+
+/// Suma `delta_y` a la luminancia sin tocar Cb ni Cr. En BT.601 de rango completo, cambiar solo Y
+/// equivale a sumar el mismo valor a R, G y B (las filas de la inversa tienen coeficiente 1 en Y),
+/// así que no hace falta pasar por YCbCr completo.
+pub fn sumar_a_luminancia(rgb: &image::RgbImage, delta_y: &PlanoY) -> image::RgbImage {
+    let mut out = rgb.clone();
+    for (p, d) in out.chunks_exact_mut(3).zip(delta_y.datos.iter()) {
+        for c in p.iter_mut() {
+            *c = a_u8(*c as f32 + d);
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+    use crate::rng::Rng;
+
+    #[test]
+    fn ida_y_vuelta_propiedad() {
+        let mut r = Rng::con_semilla(0xC0108);
+        let mut img = image::RgbImage::new(64, 64);
+        for _ in 0..20 {
+            for p in img.pixels_mut() {
+                for c in 0..3 {
+                    p[c] = (r.siguiente() & 0xFF) as u8;
+                }
+            }
+            let (y, cb, cr) = separar(&img);
+            let back = unir(&y, &cb, &cr);
+            for (a, b) in img.as_raw().iter().zip(back.as_raw()) {
+                assert!((*a as i32 - *b as i32).abs() <= 1);
+            }
+        }
+    }
+
+    #[test]
+    fn sumar_luminancia_equivale_a_unir() {
+        let mut r = Rng::con_semilla(5);
+        let mut img = image::RgbImage::new(16, 16);
+        for p in img.pixels_mut() {
+            for c in 0..3 {
+                p[c] = 20 + (r.siguiente() % 200) as u8;
+            }
+        }
+        let (mut y, cb, cr) = separar(&img);
+        let mut d = PlanoY::nuevo(16, 16);
+        for v in d.datos.iter_mut() {
+            *v = (r.uniforme() as f32 - 0.5) * 6.0;
+        }
+        for (a, b) in y.datos.iter_mut().zip(&d.datos) {
+            *a += b;
+        }
+        let a = unir(&y, &cb, &cr);
+        let b = sumar_a_luminancia(&img, &d);
+        for (x, z) in a.as_raw().iter().zip(b.as_raw()) {
+            assert!((*x as i32 - *z as i32).abs() <= 1);
+        }
+    }
+
+    #[test]
+    fn luminancia_igual_a_separar() {
+        let img = image::RgbImage::from_pixel(4, 4, image::Rgb([10, 200, 77]));
+        let (y, _, _) = separar(&img);
+        assert_eq!(y, luminancia(&img));
+    }
 }
