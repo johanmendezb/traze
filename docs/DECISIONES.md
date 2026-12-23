@@ -120,7 +120,7 @@ rompa la detección de archivos ya marcados es cambio mayor de semver.
 **Por qué:** los archivos marcados viven años; cambiar el algoritmo no puede dejar sin detección lo
 ya entregado.
 
-## DEC-016. Derivación con HMAC-SHA256 escrito a mano (propuesta, pendiente de OK del dueño)
+## DEC-016. Derivación con HMAC-SHA256 escrito a mano (aprobada por el dueño el 2026-12-23)
 
 Las semillas se derivan con HMAC-SHA256 sobre (llave, versión, contenido, propósito) con etiquetas de
 dominio fijas. SHA-256 y HMAC se escriben a mano en `core::llaves` y se validan con los vectores
