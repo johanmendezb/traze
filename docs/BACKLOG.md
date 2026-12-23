@@ -105,7 +105,7 @@ de Fourier, palabra de Tardos como carga, tres capas, formato de carga versionad
 ### E1-H08. Plantilla de Fourier (H2)
 - [ ] E1-T026 (M) `core::plantilla`: picos simétricos en la magnitud de la DFT en una corona de frecuencias, posiciones sembradas por la llave. Dep: E10-T010. Hecho: picos detectables con SNR >6 dB en la imagen marcada sin ataque.
 - [x] E1-T027 (S) Inserción de la plantilla con máscara y presupuesto de PSNR compartido con la huella. Dep: E1-T026. Hecho: PSNR ≥40 dB con huella más plantilla.
-- [x] E1-T028 (S) Número de picos y radio de la corona fijados por E8-T008. Dep: E8-T008. Hecho: constantes con rustdoc.
+- [ ] E1-T028 (S) Número de picos y radio de la corona fijados por E8-T008. Dep: E8-T008. Hecho: constantes con rustdoc.
 
 ### E1-H09. Palabra de Tardos como carga (H3)
 - [ ] E1-T029 (M) Carga v3 (la v2 es la plantilla de H2): palabra de Tardos de ~600 bits generada por comprador desde la llave. Dep: E2-T020. Hecho: 1.000 palabras distintas reproducibles desde la semilla.
@@ -336,7 +336,7 @@ qué se probó y qué falló.
 - [ ] E8-T007 (S) Presupuesto de PSNR: amplitud máxima que deja PSNR ≥40 dB con margen de 1 dB por escena. Hecho: α por defecto elegido.
 
 ### E8-H03. Prototipos de H2 y H3
-- [x] E8-T008 (M) Plantilla: número de picos, radio y amplitud contra JPEG 50 y escala 0,5×. Hecho: elección con tasa de detección.
+- [ ] E8-T008 (M) Plantilla: número de picos, radio y amplitud contra JPEG 50 y escala 0,5×. Hecho: elección con tasa de detección.
 - [x] E8-T009 (S) Resolución del log-polar contra error de rotación y tiempo. Hecho: tamaño elegido.
 - [ ] E8-T010 (M) Tardos sin imagen: simular salida suave con ruido gaussiano y medir aciertos y falsas en mezclas de 2 y 3 para longitudes 400 a 800. Hecho: curva y confirmación de ~600 bits.
 - [ ] E8-T011 (S) Efecto de la salida suave degradada en la normalidad del puntaje (R-08). Dep: E8-T010. Hecho: cola de inocentes medida contra la gaussiana.

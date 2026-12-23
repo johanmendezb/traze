@@ -33,6 +33,8 @@ const META_MS_CIEGO_12MP: f64 = 2000.0;
 const MODOS: [Modo; 2] = [Modo::Ciego, Modo::Informado];
 /// Pruebas por fila de la corrida rápida, la de cada commit en la CI.
 const PRUEBAS_RAPIDAS: usize = 200;
+/// Hasta aquí se amplía en la corrida rápida una fila que 200 pruebas no deciden.
+const PRUEBAS_AMPLIADAS: usize = 1000;
 
 /// Tabla aparte con tamaños reales: (ancho, alto, pruebas por fila).
 const TAMANOS: [(u32, u32, usize); 2] = [(1080, 1350, 2000), (4000, 3000, 120)];
@@ -63,7 +65,7 @@ struct Args {
     /// Usa la semilla de calibración, para probar cambios sin mirar la medición.
     #[arg(long, conflicts_with = "semilla")]
     calibracion: bool,
-    /// 200 pruebas por fila en lugar de 10.000.
+    /// 200 pruebas por fila en lugar de 10.000. Una fila que 200 no deciden se mide con 1.000.
     #[arg(long)]
     rapido: bool,
     /// Sale con código 1 si alguna fila, la invisibilidad o la velocidad queda bajo su meta.
@@ -180,6 +182,15 @@ fn pct(k: usize, n: usize) -> f64 {
     100.0 * k as f64 / n as f64
 }
 
+/// La muestra no decide: la tasa medida llega a la meta y su intervalo no. Con 200 pruebas pasa
+/// desde 4 fallos, que una fila de 99 % da una de cada siete veces. Con falsas o con la tasa bajo la
+/// meta no hay segunda oportunidad.
+fn indecisa(aciertos: usize, falsas: usize, n: usize) -> bool {
+    falsas == 0
+        && aciertos as f64 >= META_ACIERTOS * n as f64
+        && wilson(aciertos, n).0 < META_ACIERTOS
+}
+
 fn correr_fila<'a>(
     a: &Args,
     f: &'a Fila,
@@ -262,7 +273,19 @@ fn correr<'a>(
         .iter()
         .flat_map(|f| MODOS.map(|m| (*f, m)))
         .filter(|(f, m)| f.en_modo(*m))
-        .map(|(f, m)| correr_fila(a, f, m, n, lados, hilos, ataques))
+        .map(|(f, m)| {
+            let r = correr_fila(a, f, m, n, lados, hilos, ataques);
+            let ampliar = a.rapido
+                && a.pruebas.is_none()
+                && n == PRUEBAS_RAPIDAS
+                && !f.sin_culpable()
+                && indecisa(r.aciertos, r.falsas, n);
+            if !ampliar {
+                return r;
+            }
+            eprintln!("  {n} pruebas no deciden esta fila: se mide con {PRUEBAS_AMPLIADAS}");
+            correr_fila(a, f, m, PRUEBAS_AMPLIADAS, lados, hilos, ataques)
+        })
         .collect()
 }
 
@@ -629,6 +652,15 @@ mod pruebas {
         let (lo, hi) = wilson(9_600, 10_000);
         assert!((lo - 0.9560).abs() < 1e-3 && (hi - 0.9637).abs() < 1e-3);
         assert_eq!(wilson(0, 0), (0.0, 0.0));
+    }
+
+    #[test]
+    fn solo_se_amplia_lo_que_la_muestra_no_decide() {
+        assert!(!indecisa(197, 0, 200)); // ya cumple
+        assert!(indecisa(196, 0, 200));
+        assert!(indecisa(190, 0, 200));
+        assert!(!indecisa(189, 0, 200)); // bajo la meta
+        assert!(!indecisa(196, 1, 200)); // con una falsa
     }
 
     #[test]

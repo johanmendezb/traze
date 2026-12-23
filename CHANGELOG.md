@@ -12,7 +12,7 @@
 ### Cambiado
 - Se marca con la versión 2. Las copias de la versión 1 se siguen detectando, solo con el original.
 - El umbral informado pasa de 6,86 a 6,97 σ.
-- La corrida rápida del benchmark usa 200 pruebas por fila.
+- La corrida rápida del benchmark usa 200 pruebas por fila y 1.000 en las que 200 no deciden.
 
 ### Corregido
 - Recorte con escala en degradados fallaba con el original. La fila pasa de 98,34 % a 100,00 %.

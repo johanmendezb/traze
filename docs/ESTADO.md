@@ -4,7 +4,8 @@ Lee esto primero en cada sesión nueva, luego [ROADMAP.md](ROADMAP.md) y [BACKLO
 
 ## Dónde va (2026-12-23)
 
-- H0, H1 y H2 cerrados en la rama `desarrollo`. H1 ya se subió a GitHub; H2 falta por subir.
+- H0, H1 y H2 cerrados en la rama `desarrollo`. H1 ya se subió y su CI pasó (10 min 25 s).
+  El cierre de H2 falta por subir.
 - Se puede marcar una imagen y detectar al comprador con el original o sin él, tras recorte, escala,
   rotación, volteo, JPEG y varias combinaciones. Sin el original hace falta el identificador de contenido
   o una lista de candidatos (DEC-028).
@@ -19,7 +20,8 @@ Lee esto primero en cada sesión nueva, luego [ROADMAP.md](ROADMAP.md) y [BACKLO
 
 ## Qué sigue, en orden
 
-1. Push de `desarrollo` y ver la CI en verde. La corrida rápida ahora usa 200 pruebas por fila.
+1. Push de `desarrollo` y ver la CI en verde. La primera corrida con H2 tardó 8 min 13 s y falló por una
+   muestra corta, no por el detector; ya está corregido.
 2. H3, Tardos. Usa el formato de carga v3. Calibrar el umbral con semillas de calibración, con registros
    fallidos y archivos limpios incluidos.
 3. Prototipos comparativos de E8 que H1 dejó abiertos.

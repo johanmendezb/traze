@@ -45,7 +45,26 @@ Cadena completa, 1.200 pruebas por celda, escala 0,75× con JPEG 75, que es la f
 
 Todas las diferencias caben en 2 puntos: el resultado no depende de un ajuste fino. Quedaron 250 picos,
 360 ángulos (0,5° por paso en media vuelta), paso radial de 0,01 en logaritmo, ventana de hasta 340 px,
-borde de 0,10 y radio de energía 5. El error fino no lo fija esa rejilla sino el ajuste afín posterior.
+borde de 0,10 y radio de energía 5. No se comparó el radio de la corona ni la amplitud de la plantilla,
+que es la misma de la huella.
+
+### Resolución del log-polar
+
+`prototipo_geometria 1200 256 <ángulos> <paso>`: solo la geometría, sin decodificar, 1.200 pruebas por
+celda. Los tiempos se tomaron con todos los hilos ocupados y sirven para comparar entre filas.
+
+| Ángulos | Paso radial | Escala 0,75× y JPEG 75 | Rotación 5° y recorte 25 % | Rotación 5°: p99 del giro | Tiempo |
+|---|---|---|---|---|---|
+| 90 | 0,010 | 95,17 % | 96,25 % | 69° | 52 a 75 ms |
+| 180 | 0,010 | 97,17 % | 99,75 % | 0,083° | 52 a 64 ms |
+| **360** | **0,010** | 97,67 % | 99,75 % | 0,080° | 75 a 88 ms |
+| 720 | 0,010 | 97,33 % | 100,00 % | 0,080° | 140 a 162 ms |
+| 360 | 0,005 | 97,75 % | 99,92 % | 0,081° | 122 a 139 ms |
+| 360 | 0,020 | 95,42 % | 99,58 % | 0,083° | 53 a 64 ms |
+| 360 | 0,040 | 91,83 % | 99,08 % | 0,086° | 40 a 54 ms |
+
+Se queda 360 con 0,010. Más fino cuesta cerca del doble y no mejora de forma apreciable; más grueso
+empieza a perder pruebas. El error del giro casi no depende de la rejilla: lo fija el ajuste afín.
 
 ### Cadena final en calibración
 

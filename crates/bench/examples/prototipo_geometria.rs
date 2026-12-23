@@ -1,7 +1,7 @@
 //! Prototipo de E8 para H2: ¿con qué frecuencia y con qué error se recupera la geometría sin el
 //! original? Mide la búsqueda sola, sin decodificar. Siempre con semillas de calibración.
 //!
-//! `cargo run --release -p traze-bench --example prototipo_geometria -- [pruebas] [lado]`
+//! `cargo run --release -p traze-bench --example prototipo_geometria -- [pruebas] [lado] [ángulos] [paso en milésimas]`
 
 #![allow(clippy::type_complexity)]
 
@@ -29,6 +29,7 @@ fn main() {
             .unwrap_or(d)
     };
     let (n, lado) = (arg(1, 300) as usize, arg(2, 256));
+    let (angulos, paso_ln) = (arg(3, 360) as usize, arg(4, 10) as f64 / 1000.0);
     let rec = |f| Ataque::Recorte { fraccion: f };
     let esc = |f| Ataque::Escala { factor: f };
     let rot = |g| Ataque::Rotacion { grados: g };
@@ -79,7 +80,14 @@ fn main() {
                     let m = capas::marcar_rgb(&o, id, &llave, &IdContenido::de_bytes(o.as_raw()));
                     let (c, verdad) = aplicar_con_verdad(&m, ataque, &mut r);
                     let y = color::luminancia(&c);
-                    let est = Estimador::nuevo(&Plantilla::de_llave(&llave), Parametros::default());
+                    let est = Estimador::nuevo(
+                        &Plantilla::de_llave(&llave),
+                        Parametros {
+                            angulos,
+                            paso_ln,
+                            ..Parametros::default()
+                        },
+                    );
                     let t = std::time::Instant::now();
                     let v = {
                         let mut v = est.estimar(&traze_core::ciego::blanquear(&y), true);
