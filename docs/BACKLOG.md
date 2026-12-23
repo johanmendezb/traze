@@ -104,8 +104,8 @@ de Fourier, palabra de Tardos como carga, tres capas, formato de carga versionad
 
 ### E1-H08. Plantilla de Fourier (H2)
 - [ ] E1-T026 (M) `core::plantilla`: picos simétricos en la magnitud de la DFT en una corona de frecuencias, posiciones sembradas por la llave. Dep: E10-T010. Hecho: picos detectables con SNR >6 dB en la imagen marcada sin ataque.
-- [ ] E1-T027 (S) Inserción de la plantilla con máscara y presupuesto de PSNR compartido con la huella. Dep: E1-T026. Hecho: PSNR ≥40 dB con huella más plantilla.
-- [ ] E1-T028 (S) Número de picos y radio de la corona fijados por E8-T008. Dep: E8-T008. Hecho: constantes con rustdoc.
+- [x] E1-T027 (S) Inserción de la plantilla con máscara y presupuesto de PSNR compartido con la huella. Dep: E1-T026. Hecho: PSNR ≥40 dB con huella más plantilla.
+- [x] E1-T028 (S) Número de picos y radio de la corona fijados por E8-T008. Dep: E8-T008. Hecho: constantes con rustdoc.
 
 ### E1-H09. Palabra de Tardos como carga (H3)
 - [ ] E1-T029 (M) Carga v3 (la v2 es la plantilla de H2): palabra de Tardos de ~600 bits generada por comprador desde la llave. Dep: E2-T020. Hecho: 1.000 palabras distintas reproducibles desde la semilla.
@@ -140,12 +140,12 @@ clientes, guardar originales.
 - [x] E2-T008 (S) Puntaje del candidato en σ y margen sobre el umbral. Dep: E2-T007. Hecho: columna margen en la tabla de H1.
 
 ### E2-H03. Modo ciego (H2)
-- [ ] E2-T009 (M) Detección de la plantilla en la magnitud de la DFT con filtrado de la estructura de la escena (blanqueo). Dep: E1-T026. Hecho: picos encontrados en 99 % de las pruebas sin ataque.
-- [ ] E2-T010 (M) `core::logpolar`: remuestreo log-polar de la magnitud con interpolación bilineal. Dep: E10-T010. Hecho: una escala 2× aparece como traslación de ln 2 en el eje radial con error <1 muestra.
-- [ ] E2-T011 (M) Búsqueda de escala y rotación por correlación en log-polar con refinamiento subpíxel. Dep: E2-T010. Hecho: error de escala <1 % y rotación <0,2° en 99 % sin JPEG.
-- [ ] E2-T012 (S) Ambigüedad de 180° y volteo: probar las hipótesis y quedarse con la de mayor correlación. Dep: E2-T011. Hecho: fila "Volteo horizontal" en meta.
-- [ ] E2-T013 (M) Traslación por autocorrelación del mosaico tras deshacer escala y rotación. Dep: E2-T011. Hecho: fase del mosaico correcta en 99 % de recortes asimétricos.
-- [ ] E2-T014 (S) Varias hipótesis de alineación con corrección de Bonferroni en el umbral. Dep: E2-T013. Hecho: falsas en limpios ≤0,1 % con 8 hipótesis.
+- [x] E2-T009 (M) Detección de la plantilla en la magnitud de la DFT con filtrado de la estructura de la escena (blanqueo). Dep: E1-T026. Hecho: picos encontrados en 99 % de las pruebas sin ataque.
+- [x] E2-T010 (M) `core::logpolar`: remuestreo log-polar de la magnitud con interpolación bilineal. Dep: E10-T010. Hecho: una escala 2× aparece como traslación de ln 2 en el eje radial con error <1 muestra.
+- [x] E2-T011 (M) Búsqueda de escala y rotación por correlación en log-polar con refinamiento subpíxel. Dep: E2-T010. Hecho: error de escala <1 % y rotación <0,2° en 99 % sin JPEG.
+- [x] E2-T012 (S) Ambigüedad de 180° y volteo: probar las hipótesis y quedarse con la de mayor correlación. Dep: E2-T011. Hecho: fila "Volteo horizontal" en meta.
+- [x] E2-T013 (M) Traslación por autocorrelación del mosaico tras deshacer escala y rotación. Dep: E2-T011. Hecho: fase del mosaico correcta en 99 % de recortes asimétricos.
+- [x] E2-T014 (S) Varias hipótesis de alineación con corrección de Bonferroni en el umbral. Dep: E2-T013. Hecho: falsas en limpios ≤0,1 % con 8 hipótesis.
 - [ ] E2-T015 (S) Modo automático: intentar ciego y caer a informado si hay original. Dep: E2-T014. Hecho: prueba de integración con y sin original.
 
 ### E2-H04. Tardos (H3)
@@ -178,9 +178,9 @@ ataques sobre archivos arbitrarios, cualquier cosa pensada para quitar marcas.
 - [x] E3-T005 (S) Composición de ataques como lista declarativa para el bench. Hecho: "Recorte + JPEG" corre desde la tabla.
 
 ### E3-H02. Geometría avanzada (H2)
-- [ ] E3-T006 (S) Rotación con remuestreo y relleno por espejo. Dep: E3-T004. Hecho: rotar +5° y −5° vuelve con PSNR >30 dB.
-- [ ] E3-T007 (S) Recorte asimétrico y extremo. Hecho: filas nuevas de H2 corren.
-- [ ] E3-T008 (S) Escala anisótropa y volteo. Hecho: filas nuevas de H2 corren.
+- [x] E3-T006 (S) Rotación con remuestreo y relleno por espejo. Dep: E3-T004. Hecho: rotar +5° y −5° vuelve con PSNR >30 dB.
+- [x] E3-T007 (S) Recorte asimétrico y extremo. Hecho: filas nuevas de H2 corren.
+- [x] E3-T008 (S) Escala anisótropa y volteo. Hecho: filas nuevas de H2 corren.
 
 ### E3-H03. Mezclas (H3)
 - [ ] E3-T009 (S) Mezcla promedio de k copias por píxel. Hecho: prueba con 2 copias idénticas que da la misma imagen.
@@ -336,8 +336,8 @@ qué se probó y qué falló.
 - [ ] E8-T007 (S) Presupuesto de PSNR: amplitud máxima que deja PSNR ≥40 dB con margen de 1 dB por escena. Hecho: α por defecto elegido.
 
 ### E8-H03. Prototipos de H2 y H3
-- [ ] E8-T008 (M) Plantilla: número de picos, radio y amplitud contra JPEG 50 y escala 0,5×. Hecho: elección con tasa de detección.
-- [ ] E8-T009 (S) Resolución del log-polar contra error de rotación y tiempo. Hecho: tamaño elegido.
+- [x] E8-T008 (M) Plantilla: número de picos, radio y amplitud contra JPEG 50 y escala 0,5×. Hecho: elección con tasa de detección.
+- [x] E8-T009 (S) Resolución del log-polar contra error de rotación y tiempo. Hecho: tamaño elegido.
 - [ ] E8-T010 (M) Tardos sin imagen: simular salida suave con ruido gaussiano y medir aciertos y falsas en mezclas de 2 y 3 para longitudes 400 a 800. Hecho: curva y confirmación de ~600 bits.
 - [ ] E8-T011 (S) Efecto de la salida suave degradada en la normalidad del puntaje (R-08). Dep: E8-T010. Hecho: cola de inocentes medida contra la gaussiana.
 
@@ -407,7 +407,7 @@ biblioteca estándar, presupuesto de memoria.
 - [ ] E10-T007 (S) Utilidad de paralelismo por franjas con `std::thread::scope`. Hecho: salida idéntica con 1 y N hilos.
 
 ### E10-H03. FFT y SIMD (H2, H7)
-- [ ] E10-T010 (M) `core::fft`: radix-2 iterativa más Bluestein para tamaños arbitrarios, 2D por filas y columnas. Hecho: ida y vuelta con error relativo <1e-9; prueba contra DFT directa.
+- [x] E10-T010 (M) `core::fft`: radix-2 iterativa más Bluestein para tamaños arbitrarios, 2D por filas y columnas. Hecho: ida y vuelta con error relativo <1e-9; prueba contra DFT directa.
 - [ ] E10-T011 (M) Camino SIMD con `std::arch` (SSE2/AVX2 y NEON) detrás de detección en tiempo de ejecución, con camino escalar de referencia. Hecho: resultado idéntico al escalar en 100.000 casos y ≥2× en DCT.
 - [ ] E10-T012 (S) Bandera para forzar el camino escalar en pruebas. Dep: E10-T011. Hecho: la CI corre ambos caminos.
 

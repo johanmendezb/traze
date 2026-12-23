@@ -44,3 +44,16 @@ materializados se anotan con fecha y lo que se hizo. Los IDs son fijos.
   en la derivación y del sigma mal normalizado. Corregido y medido.
 - **R-11**: era real. El ataque de escala ya no usa el remuestreo del detector.
 - **R-27**: cubierto para las doradas con matemática propia. JPEG queda fuera de ellas.
+
+## Revisión al cerrar H2 (2026-12-23)
+
+- **R-03**: apareció en el prototipo con texturas finas. Cubierto con el blanqueo y la suma de 250 picos.
+- **R-04**: no se materializó. La plantilla usa los mismos coeficientes que la huella y el PSNR medio
+  sigue en 45,65 dB. Falta la revisión visual, igual que en R-02.
+- **R-07**: cubierto. Una detección ciega de 12 MP toma 319 ms en el peor caso medido.
+- **R-13**: cubierto. Rotación p99 de 0,108° gracias al ajuste afín posterior al log-polar.
+- **R-11**: la rotación del ataque usa un remuestreo distinto al del detector.
+- **R-16**: sube la preocupación. Reducir y comprimir a la vez rompe el modo ciego, y pantalla y mensajería
+  hacen las dos cosas.
+- **R-23**: la plantilla se repite en todos los archivos de una llave. Quien junte muchos podría estimarla
+  y estorbar el modo ciego. No le permite acusar a otro comprador. Medirlo en H7.

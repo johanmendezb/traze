@@ -243,24 +243,86 @@ resolución log-polar antes de integrar.
 **Entregables:** módulos `fft`, `plantilla`, `logpolar`, ampliación de `registro`; tabla con dos
 modos; bitácora de la búsqueda.
 
-| Ataque | Parámetro | Ciego: aciertos | Ciego: falsas | Ciego: margen | Informado: aciertos | Informado: falsas |
-|---|---|---|---|---|---|---|
-| Sin ataque | - | | | | | |
-| Recorte | 10 / 25 / 50 % | | | | | |
-| Recorte asimétrico | 50 % desde una esquina | | | | | |
-| Recorte extremo | 75 % | | | | | |
-| Escala | 0,5 / 0,75 / 1,5 / 2× | | | | | |
-| Escala anisótropa | 1,0× horizontal y 0,9× vertical | | | | | |
-| Rotación | ±1° / ±3° / ±5° | | | | | |
-| Rotación + recorte | ±5° y 25 % | | | | | |
-| Rotación + escala | ±3° y 0,75× | | | | | |
-| Escala + JPEG | 0,75× y calidad 75 | | | | | |
-| Volteo horizontal | - | | | | | |
-| JPEG | 95 / 75 / 50 | | | | | |
-| Archivo limpio | sin marca | - | | - | - | |
-| Archivo limpio con plantilla de otra llave | sin ataque | - | | - | - | |
+| Ataque | Parámetro | Ciego: aciertos | Ciego: falsas | Ciego: margen | Informado: aciertos | Informado: falsas | Informado: margen |
+|---|---|---|---|---|---|---|---|
+| Sin ataque | - | 100,00 % | 0,00 % (0) | 13,6 σ | 100,00 % | 0,00 % (0) | 14,4 σ |
+| Recorte | 10 % | 100,00 % | 0,00 % (0) | 13,0 σ | 100,00 % | 0,00 % (0) | 13,4 σ |
+| Recorte | 25 % | 100,00 % | 0,00 % (0) | 11,8 σ | 100,00 % | 0,00 % (0) | 12,3 σ |
+| Recorte | 50 % | 100,00 % | 0,00 % (0) | 9,3 σ | 100,00 % | 0,00 % (0) | 9,9 σ |
+| Escala | 0,5× | 100,00 % | 0,00 % (0) | 12,9 σ | 100,00 % | 0,00 % (0) | 14,3 σ |
+| Escala | 0,75× | 99,99 % | 0,00 % (0) | 13,5 σ | 100,00 % | 0,00 % (0) | 14,4 σ |
+| Escala | 1,5× | 100,00 % | 0,00 % (0) | 13,6 σ | 100,00 % | 0,00 % (0) | 14,4 σ |
+| Escala | 2× | 99,98 % | 0,00 % (0) | 13,6 σ | 100,00 % | 0,00 % (0) | 14,4 σ |
+| JPEG | calidad 95 | 100,00 % | 0,00 % (0) | 13,5 σ | 100,00 % | 0,00 % (0) | 14,4 σ |
+| JPEG | calidad 85 | 100,00 % | 0,00 % (0) | 13,5 σ | 100,00 % | 0,00 % (0) | 14,3 σ |
+| JPEG | calidad 75 | 100,00 % | 0,00 % (0) | 13,2 σ | 100,00 % | 0,00 % (0) | 14,0 σ |
+| JPEG | calidad 50 | 100,00 % | 0,00 % (0) | 13,2 σ | 100,00 % | 0,00 % (0) | 14,2 σ |
+| Recorte + JPEG | 25 % y calidad 75 | 100,00 % | 0,00 % (0) | 10,3 σ | 100,00 % | 0,00 % (0) | 11,2 σ |
+| Escala + JPEG | 0,75× y calidad 75 | 98,99 % | 0,00 % (0) | 8,5 σ | 100,00 % | 0,00 % (0) | 11,3 σ |
+| Recorte + escala | 25 % y 0,75× | 99,48 % | 0,00 % (0) | 11,8 σ | 100,00 % | 0,00 % (0) | 11,4 σ |
+| Recorte asimétrico | 50 % desde una esquina | 100,00 % | 0,00 % (0) | 9,3 σ | 100,00 % | 0,00 % (0) | 9,9 σ |
+| Recorte extremo | 75 % | 100,00 % | 0,00 % (0) | 5,4 σ | 100,00 % | 0,00 % (0) | 5,6 σ |
+| Escala anisótropa | 1,0× horizontal y 0,9× vertical | 99,97 % | 0,00 % (0) | 13,6 σ | 100,00 % | 0,00 % (0) | 14,4 σ |
+| Rotación | ±1° | 100,00 % | 0,00 % (0) | 13,6 σ | 100,00 % | 0,00 % (0) | 10,3 σ |
+| Rotación | ±3° | 99,99 % | 0,00 % (0) | 13,5 σ | 99,99 % | 0,00 % (0) | 13,2 σ |
+| Rotación | ±5° | 99,97 % | 0,00 % (0) | 13,5 σ | 99,97 % | 0,00 % (0) | 13,1 σ |
+| Rotación + recorte | ±5° y 25 % | 99,71 % | 0,00 % (0) | 11,8 σ | 99,71 % | 0,00 % (0) | 11,4 σ |
+| Rotación + escala | ±3° y 0,75× | 100,00 % | 0,00 % (0) | 13,3 σ | 100,00 % | 0,00 % (0) | 13,0 σ |
+| Geometría continua al azar | 0,5 a 2× y ±5° | 99,98 % | 0,00 % (0) | 13,4 σ | 99,98 % | 0,00 % (0) | 12,8 σ |
+| Volteo horizontal | - | 100,00 % | 0,00 % (0) | 13,6 σ | 100,00 % | 0,00 % (0) | 13,2 σ |
+| 100 contenidos candidatos | sin ataque | 100,00 % | 0,00 % (0) | 12,9 σ | - | - | - |
+| 100 contenidos candidatos | escala 0,75× y JPEG 75 | 99,04 % | 0,00 % (0) | 7,9 σ | - | - | - |
+| Escena plana | sin ataque | 100,00 % | 0,00 % (0) | 13,7 σ | 100,00 % | 0,00 % (0) | 14,4 σ |
+| Escena plana | JPEG 75 | 100,00 % | 0,00 % (0) | 13,2 σ | 100,00 % | 0,00 % (0) | 14,0 σ |
+| Archivo limpio | sin marca | - | 0,00 % (0) | - | - | 0,00 % (0) | - |
+| Archivo limpio | JPEG 75 | - | 0,00 % (0) | - | - | 0,00 % (0) | - |
+| Archivo limpio con plantilla de otra llave | sin ataque | - | 0,00 % (0) | - | - | 0,00 % (0) | - |
+| Llave equivocada | JPEG 75 | - | 0,00 % (0) | - | - | 0,00 % (0) | - |
+| Contenido equivocado | sin ataque | - | 0,00 % (0) | - | - | 0,00 % (0) | - |
+| Registro forzado a fallar | corrimientos, giros y escalas al azar | - | 0,00 % (0) | - | - | 0,00 % (0) | - |
+| 100 contenidos equivocados | sin ataque | - | 0,00 % (0) | - | - | - | - |
 
-Error de estimación: escala p99 ___ %, rotación p99 ___°. Detección ciega 12 MP: ___ ms.
+10.000 pruebas por fila y modo, imágenes de 256x256, semilla 20261213. Umbral de 6,59 σ en ciego con un
+contenido candidato, 7,25 σ con 100 y 6,97 σ en informado.
+
+Error de estimación en 210.000 pruebas sin JPEG: escala p99 0,20 %, rotación p99 0,108°. Detección ciega
+12 MP en un hilo: 20 a 29 ms en copias marcadas y 319 ms en un archivo limpio.
+
+Invisibilidad con la plantilla incluida: PSNR medio 45,65 dB, SSIM medio 0,9866, peor escena textura
+(41,40 dB). Embebido de 12 MP: 16 ms en un hilo.
+
+Tamaños reales:
+
+| Ataque | Parámetro | 1080x1350: ciego (IC 95 %) | 1080x1350: informado | 4000x3000: ciego (IC 95 %) | 4000x3000: informado | Falsas |
+|---|---|---|---|---|---|---|
+| Sin ataque | - | 100,00 % (99,81-100,00 %) | 100,00 % | 100,00 % (96,90-100,00 %) | 100,00 % | 0 |
+| Recorte | 50 % | 100,00 % (99,81-100,00 %) | 100,00 % | 100,00 % (96,90-100,00 %) | 100,00 % | 0 |
+| Escala | 0,5× | 100,00 % (99,81-100,00 %) | 100,00 % | 100,00 % (96,90-100,00 %) | 100,00 % | 0 |
+| JPEG | calidad 50 | 100,00 % (99,81-100,00 %) | 100,00 % | 100,00 % (96,90-100,00 %) | 100,00 % | 0 |
+| Recorte + JPEG | 25 % y calidad 75 | 100,00 % (99,81-100,00 %) | 100,00 % | 100,00 % (96,90-100,00 %) | 100,00 % | 0 |
+| Escala + JPEG | 0,75× y calidad 75 | 99,95 % (99,72-99,99 %) | 100,00 % | 99,17 % (95,43-99,85 %) | 100,00 % | 0 |
+| Recorte + escala | 25 % y 0,75× | 100,00 % (99,81-100,00 %) | 100,00 % | 100,00 % (96,90-100,00 %) | 100,00 % | 0 |
+| Recorte extremo | 75 % | 100,00 % (99,81-100,00 %) | 100,00 % | 100,00 % (96,90-100,00 %) | 100,00 % | 0 |
+| Rotación + recorte | ±5° y 25 % | 100,00 % (99,81-100,00 %) | 100,00 % | 100,00 % (96,90-100,00 %) | 100,00 % | 0 |
+| Geometría continua al azar | 0,5 a 2× y ±5° | 100,00 % (99,81-100,00 %) | 100,00 % | 100,00 % (96,90-100,00 %) | 100,00 % | 0 |
+| Volteo horizontal | - | 100,00 % (99,81-100,00 %) | 100,00 % | 100,00 % (96,90-100,00 %) | 100,00 % | 0 |
+| Escena plana | JPEG 75 | 100,00 % (99,81-100,00 %) | 100,00 % | 100,00 % (96,90-100,00 %) | 100,00 % | 0 |
+| Archivo limpio | JPEG 75 | - | - | - | - | 0 |
+| Archivo limpio con plantilla de otra llave | sin ataque | - | - | - | - | 0 |
+| Contenido equivocado | sin ataque | - | - | - | - | 0 |
+| Registro forzado a fallar | corrimientos, giros y escalas al azar | - | - | - | - | 0 |
+
+2.000 pruebas por fila y modo en 1080x1350 y 120 en 4000x3000. La columna de falsas junta los dos tamaños
+y los dos modos. Error p99 de la geometría ciega sin JPEG: escala 0,12 % y rotación 0,064° en 1080x1350;
+0,10 % y 0,065° en 4000x3000. PSNR y SSIM medios: 45,97 dB y 0,9871; 46,23 dB y 0,9876.
+
+Con 0 falsas, el límite superior de la tasa por fila (95 % de confianza) es 0,15 % en 1080x1350 y 2,5 % en
+4000x3000: esta tabla no demuestra la meta de 0,1 %. La demuestra la de 256x256.
+
+**Estado 2026-12-23: cerrado.** Se cumplen los criterios de salida medibles. En modo informado ninguna fila
+de H1 baja, y recorte con escala sube de 98,34 % a 100,00 %. La traslación no sale de la autocorrelación
+del mosaico sino de la plantilla (DEC-006, ampliada). Fallos, excepciones y límites en
+[la nota de H2](notas/H2.md).
 
 ---
 

@@ -1,5 +1,22 @@
 # Cambios
 
+## H2 (2026-12-23), sin publicar
+
+### Agregado
+- Detección sin el original, con uno o varios contenidos candidatos (`traze detect --contenido`).
+- Resistencia a rotación, volteo, escala anisótropa y recortes de hasta 75 %, con y sin el original.
+- Formato de carga v2 con plantilla de sincronización. `traze embed` imprime el identificador de contenido.
+- Benchmark en los dos modos, con error de geometría y filas de geometría continua, contenido equivocado,
+  plantilla ajena y registro forzado a fallar.
+
+### Cambiado
+- Se marca con la versión 2. Las copias de la versión 1 se siguen detectando, solo con el original.
+- El umbral informado pasa de 6,86 a 6,97 σ.
+- La corrida rápida del benchmark usa 200 pruebas por fila.
+
+### Corregido
+- Recorte con escala en degradados fallaba con el original. La fila pasa de 98,34 % a 100,00 %.
+
 ## H1 (2026-12-23), sin publicar
 
 ### Agregado
