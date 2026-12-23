@@ -238,6 +238,16 @@ fn tabla_md(rs: &[Resultado]) -> String {
                 format!("{}-{} %", coma(100.0 * r.ic.0, 2), coma(100.0 * r.ic.1, 2)),
             )
         };
+        // Con pocas pruebas el intervalo puede no decidir, y 0 falsas en n pruebas solo acotan la
+        // tasa a 3/n con 95 % de confianza.
+        let compatible = r.falsas == 0 && (r.fila.sin_culpable() || r.ic.1 >= META_ACIERTOS);
+        let veredicto = if r.cumple && 3.0 / r.pruebas as f64 <= META_FALSAS {
+            "sí"
+        } else if compatible {
+            "sin pruebas suficientes"
+        } else {
+            "no"
+        };
         let _ = writeln!(
             md,
             "| {} | {} | {} | {ac} | {} % ({}) | {mg} | - | {ic} | {} |",
@@ -246,14 +256,7 @@ fn tabla_md(rs: &[Resultado]) -> String {
             r.pruebas,
             coma(pct(r.falsas, r.pruebas), 2),
             r.falsas,
-            // Con pocas pruebas el intervalo puede no decidir ni a favor ni en contra.
-            if r.cumple {
-                "sí"
-            } else if r.falsas == 0 && r.ic.1 >= META_ACIERTOS {
-                "sin pruebas suficientes"
-            } else {
-                "no"
-            }
+            veredicto
         );
     }
     md

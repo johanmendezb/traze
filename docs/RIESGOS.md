@@ -34,3 +34,13 @@ materializados se anotan con fecha y lo que se hizo. Los IDs son fijos.
 | R-26 | La marca se presenta como prueba infalible | H8 | Media | Alto | Documentación o respuesta sin la cota de error | Campo de probabilidad de falsa acusación en la respuesta; documento de límites de la prueba |
 | R-27 | Resultados no reproducibles entre máquinas por flotantes y SIMD | H1, H7 | Media | Alto | Doradas distintas entre x86_64 y aarch64 | Doradas sobre el camino escalar; tolerancia documentada para el SIMD |
 | R-28 | Benchmark completo demasiado lento para correr al cerrar cada hito | H3 en adelante | Media | Medio | Corrida completa >2 h | Paralelismo por prueba, corrida completa semanal en la CI |
+
+## Revisión al cerrar H1 (2026-12-23)
+
+- **R-01**: no se materializó. JPEG 50 da 100 % de aciertos gracias al reparto concentrado.
+- **R-02**: escena plana en 47,53 dB y SSIM 0,9837. Falta la revisión visual de recortes ampliados.
+- **R-05**: cubierto. 12 MP en 20 ms en un hilo.
+- **R-06**: se materializó por otra vía. Las falsas venían del código con complementos, del contenido fijo
+  en la derivación y del sigma mal normalizado. Corregido y medido.
+- **R-11**: era real. El ataque de escala ya no usa el remuestreo del detector.
+- **R-27**: cubierto para las doradas con matemática propia. JPEG queda fuera de ellas.

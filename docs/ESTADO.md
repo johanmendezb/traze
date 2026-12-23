@@ -4,30 +4,34 @@ Lee esto primero en cada sesión nueva, luego [ROADMAP.md](ROADMAP.md) y [BACKLO
 
 ## Dónde va (2026-12-23)
 
-- E0 cerrada. H1 hecha en `main` (commits `b449bd1` a `53e0f37`, sin push): generador sintético,
-  YCbCr, DCT, máscara con reparto concentrado, espectro ensanchado con mosaico, RM(1,9) con
-  decodificación suave, derivación SipHash-2-4, FFT, registro por correlación de fase, remuestreo
-  propio, PSNR y SSIM, ataques de recorte, escala y JPEG, benchmark y CLI `embed` y `detect`.
-- Benchmark completo de H1 (10.000 pruebas por fila, semilla 20261213): las 11 filas con 100 % de
-  aciertos y 0 falsas, y la fila de archivo limpio con 0 falsas. PSNR medio 45,65 dB, SSIM medio
-  0,9865, peor escena textura 41,40 dB. Marcar 12 MP: 18 ms en un hilo. Detalle, decisiones y
-  fallos en [notas/H1.md](notas/H1.md).
-- Verificado con `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D
-  warnings` y `cargo test --workspace` (55 pruebas: 45 en core, 4 en attacks, 3 en synth, 3 en
-  bench), y `traze-bench --exigir-metas` con salida 0.
-- Pendiente del orquestador: pasar el código corrector a DEC-007 y la derivación a DEC-011 (texto
-  listo en la nota) y copiar la tabla a la sección H1 de ROADMAP.md.
+- H0 y H1 cerrados en la rama `desarrollo`, sin push. H1 cubre marcar una imagen y detectar con el
+  original tras recorte, escala, JPEG y sus combinaciones.
+- Benchmark completo (10.000 pruebas por fila, semilla 20261213): 21 filas en meta y 0 falsas. La peor es
+  recorte con escala, 98,34 % de aciertos. PSNR medio 45,65 dB, SSIM medio 0,9865. Marcar 12 MP toma 20
+  ms en un hilo.
+- Tamaños reales medidos aparte: 1080x1350 con 2.000 pruebas por fila y 4000x3000 con 120, 0 falsas.
+- La primera tabla de H1 escondía tres defectos del detector, ya corregidos. Leer la sección "Revisión
+  adversa" de [notas/H1.md](notas/H1.md) antes de tocar el puntaje o el código corrector.
+- Verificado con fmt, clippy, `cargo test --workspace` y `traze-bench --exigir-metas`. Las doradas pasan
+  en macOS ARM y en Linux x86-64.
 - Repositorio: github.com/johanmendezb/traze.
 
 ## Qué sigue, en orden
 
-1. Hecho 2026-12-23: nombre definitivo Traze, primer commit y repositorio público.
-2. Hecho 2026-12-23: H1 (ver la nota).
-3. H2, resincronización ciega: plantilla de Fourier, log-polar y traslación por el mosaico de
-   32x32 bloques. Antes de acusar en modo ciego hace falta verificar la geometría: en H1 un
-   registro equivocado produjo falsas acusaciones con puntaje alto (nota H1, fallo 3).
-4. H3, Tardos: calibrar el umbral con semillas de calibración incluyendo registros fallidos y
-   archivos limpios.
+1. Push de `desarrollo` y ver la CI en verde: es la primera vez que corre el benchmark rápido.
+2. H2, resincronización ciega. Dos cosas que H1 deja decididas: el detector ciego necesita el
+   identificador de contenido o una lista de candidatos, y cada geometría que se pruebe sube el umbral
+   (`ecc::umbral`).
+3. Prototipos comparativos de E8 que H1 dejó abiertos.
+4. H3, Tardos: calibrar el umbral con semillas de calibración, con registros fallidos y archivos
+   limpios incluidos.
+
+## Lecciones
+
+- Un puntaje alto no es evidencia si no se midió sobre inocentes: probar siempre llave equivocada,
+  original equivocado y registro forzado a fallar.
+- 256x256 esconde fallos de registro. Todo cambio ahí se prueba también con `--tamanos`.
+- Ajustar parámetros con `--calibracion`, nunca con la semilla de medición.
 
 ## Reglas que no se olvidan
 

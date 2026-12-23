@@ -35,7 +35,7 @@ Convenciones de las tablas (detalle en [BENCHMARK.md](BENCHMARK.md)):
 | Hito | Nombre | Tamaño | Por qué |
 |---|---|---|---|
 | H0 | Base del repositorio | S | Hecho. |
-| H1 | Rebanada difícil en imagen | XL | Casi todo el núcleo de señal nace aquí: color, DCT, máscara, espectro, código corrector, registro, métricas, ataques, synth y bench. |
+| H1 | Rebanada difícil en imagen | XL | Hecho. Casi todo el núcleo de señal nace aquí: color, DCT, máscara, espectro, código corrector, registro, métricas, ataques, synth y bench. |
 | H2 | Resincronización ciega | L | FFT, plantilla, log-polar y búsqueda; investigación con riesgo alto. |
 | H3 | Colusión con Tardos | M | Matemática conocida; la dificultad es la calibración y la salida suave degradada. |
 | H4 | Video | L | Y4M, reparto temporal, sincronía de cuadros y velocidad 1080p. |
@@ -159,32 +159,60 @@ hito.
 
 | Ataque | Parámetro | Informado: aciertos | Informado: falsas | Informado: margen | Ciego |
 |---|---|---|---|---|---|
-| Sin ataque | - | 100,00 % | 0,00 % (0) | 136,8 σ | - |
-| Recorte | 10 % | 100,00 % | 0,00 % (0) | 79,2 σ | - |
-| Recorte | 25 % | 100,00 % | 0,00 % (0) | 63,3 σ | - |
-| Recorte | 50 % | 100,00 % | 0,00 % (0) | 51,5 σ | - |
-| Escala | 0,5× | 100,00 % | 0,00 % (0) | 123,8 σ | - |
-| Escala | 0,75× | 100,00 % | 0,00 % (0) | 135,8 σ | - |
-| Escala | 1,5× | 100,00 % | 0,00 % (0) | 136,6 σ | - |
-| Escala | 2× | 100,00 % | 0,00 % (0) | 136,7 σ | - |
-| JPEG | calidad 95 | 100,00 % | 0,00 % (0) | 133,9 σ | - |
-| JPEG | calidad 85 | pendiente | pendiente | pendiente | - |
-| JPEG | calidad 75 | 100,00 % | 0,00 % (0) | 107,3 σ | - |
-| JPEG | calidad 50 | 100,00 % | 0,00 % (0) | 81,9 σ | - |
-| Recorte + JPEG | 25 % y calidad 75 | pendiente | pendiente | pendiente | - |
-| Escala + JPEG | 0,75× y calidad 75 | pendiente | pendiente | pendiente | - |
-| Escena plana | sin ataque | pendiente | pendiente | pendiente | - |
-| Escena plana | JPEG 75 | pendiente | pendiente | pendiente | - |
+| Sin ataque | - | 100,00 % | 0,00 % (0) | 15,5 σ | - |
+| Recorte | 10 % | 100,00 % | 0,00 % (0) | 14,6 σ | - |
+| Recorte | 25 % | 100,00 % | 0,00 % (0) | 13,7 σ | - |
+| Recorte | 50 % | 100,00 % | 0,00 % (0) | 11,4 σ | - |
+| Escala | 0,5× | 100,00 % | 0,00 % (0) | 15,4 σ | - |
+| Escala | 0,75× | 100,00 % | 0,00 % (0) | 15,5 σ | - |
+| Escala | 1,5× | 100,00 % | 0,00 % (0) | 15,5 σ | - |
+| Escala | 2× | 100,00 % | 0,00 % (0) | 15,5 σ | - |
+| JPEG | calidad 95 | 100,00 % | 0,00 % (0) | 15,5 σ | - |
+| JPEG | calidad 85 | 100,00 % | 0,00 % (0) | 15,4 σ | - |
+| JPEG | calidad 75 | 100,00 % | 0,00 % (0) | 15,3 σ | - |
+| JPEG | calidad 50 | 100,00 % | 0,00 % (0) | 15,1 σ | - |
+| Recorte + JPEG | 25 % y calidad 75 | 100,00 % | 0,00 % (0) | 12,7 σ | - |
+| Escala + JPEG | 0,75× y calidad 75 | 100,00 % | 0,00 % (0) | 12,6 σ | - |
+| Recorte + escala | 25 % y 0,75× | 98,34 % | 0,00 % (0) | 13,7 σ | - |
+| Escena plana | sin ataque | 100,00 % | 0,00 % (0) | 15,7 σ | - |
+| Escena plana | JPEG 75 | 100,00 % | 0,00 % (0) | 15,3 σ | - |
 | Archivo limpio | sin marca | - | 0,00 % (0) | - | - |
-| Archivo limpio | JPEG 75 | - | pendiente | - | - |
+| Archivo limpio | JPEG 75 | - | 0,00 % (0) | - | - |
+| Llave equivocada | JPEG 75 | - | 0,00 % (0) | - | - |
+| Original equivocado | sin ataque | - | 0,00 % (0) | - | - |
 
-Invisibilidad: PSNR medio 45,65 dB, SSIM medio 0,9865, peor escena textura (41,40 dB). Velocidad 12 MP: 18 ms.
-Detección 12 MP informada: pendiente.
+10.000 pruebas por fila, imágenes de 256x256, semilla 20261213. El margen es la mediana del puntaje
+menos el umbral de 6,86 σ; su máximo posible es 15,8 σ.
 
-Estado 2026-12-23: corrida completa con 10.000 pruebas por fila y semilla 20261213 en verde para las
-filas del primer alcance (detalle en [la nota de H1](notas/H1.md)). Las filas marcadas "pendiente" las
-agregó el roadmap detallado después y faltan para cerrar H1. Las imágenes del benchmark miden 256x256;
-falta medir en tamaños reales.
+Invisibilidad: PSNR medio 45,65 dB, SSIM medio 0,9865, peor escena textura (41,40 dB). Embebido de 12 MP:
+20 ms en un hilo. Detección informada de 12 MP en un hilo: 0,17 s sin ataque, con JPEG o con recorte;
+0,26 s con escala; 0,86 s con recorte y escala; 5,1 a 7,7 s en un archivo limpio, donde agota la
+búsqueda.
+
+Tamaños reales, 2.000 y 120 pruebas por fila:
+
+| Ataque | Parámetro | 1080x1350: aciertos (IC 95 %) | Falsas | 4000x3000: aciertos (IC 95 %) | Falsas |
+|---|---|---|---|---|---|
+| Sin ataque | - | 100,00 % (99,81-100,00 %) | 0 de 2.000 | 100,00 % (96,90-100,00 %) | 0 de 120 |
+| Recorte | 50 % | 100,00 % (99,81-100,00 %) | 0 de 2.000 | 100,00 % (96,90-100,00 %) | 0 de 120 |
+| Escala | 0,5× | 100,00 % (99,81-100,00 %) | 0 de 2.000 | 100,00 % (96,90-100,00 %) | 0 de 120 |
+| JPEG | calidad 50 | 100,00 % (99,81-100,00 %) | 0 de 2.000 | 100,00 % (96,90-100,00 %) | 0 de 120 |
+| Recorte + JPEG | 25 % y calidad 75 | 100,00 % (99,81-100,00 %) | 0 de 2.000 | 100,00 % (96,90-100,00 %) | 0 de 120 |
+| Escala + JPEG | 0,75× y calidad 75 | 100,00 % (99,81-100,00 %) | 0 de 2.000 | 100,00 % (96,90-100,00 %) | 0 de 120 |
+| Recorte + escala | 25 % y 0,75× | 99,15 % (98,64-99,47 %) | 0 de 2.000 | 98,33 % (94,13-99,54 %) | 0 de 120 |
+| Escena plana | JPEG 75 | 100,00 % (99,81-100,00 %) | 0 de 2.000 | 100,00 % (96,90-100,00 %) | 0 de 120 |
+| Archivo limpio | JPEG 75 | - | 0 de 2.000 | - | 0 de 120 |
+| Original equivocado | sin ataque | - | 0 de 2.000 | - | 0 de 120 |
+
+Con 0 falsas, el límite superior de la tasa por fila (95 % de confianza) es 0,15 % en 1080x1350 y 2,5 %
+en 4000x3000: esta tabla no demuestra la meta de 0,1 %. La demuestra la de 256x256, donde 10.000
+pruebas dejan el límite en 0,03 %. "Recorte + escala" en 12 MP da 118 de 120 y su intervalo empieza en
+94,13 %, así que esa muestra no alcanza para afirmar el 95 %.
+
+**Estado 2026-12-23: cerrado.** Se cumplen los criterios de salida medibles. La primera versión de esta
+tabla tenía tres defectos que se corrigieron antes de cerrar (detalle en
+[la nota de H1](notas/H1.md)). Los prototipos comparativos de E8 no se hicieron; la excepción está en la
+nota.
 
 ---
 
