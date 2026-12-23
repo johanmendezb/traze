@@ -51,9 +51,10 @@ pub fn reparto(varianza: f32, media: f32) -> Reparto {
     }
 }
 
-/// Posiciones (en `FRECUENCIAS_MEDIAS`) activas en el bloque `bloque_mosaico` con `n` activos. Rota
-/// con el bloque para que todas las posiciones de la carga reciban señal.
-pub fn activos(bloque_mosaico: usize, n: usize) -> impl Iterator<Item = usize> {
+/// Versión 1: la `j`-ésima posición (en `FRECUENCIAS_MEDIAS`) activa en el bloque `tb` del mosaico
+/// con `n` activos. Rota con el bloque para que todas las posiciones de la carga reciban señal.
+#[inline]
+pub fn frecuencia_v1(tb: usize, n: usize, j: usize) -> usize {
     let m = if n <= 3 {
         3
     } else if n <= 6 {
@@ -61,7 +62,29 @@ pub fn activos(bloque_mosaico: usize, n: usize) -> impl Iterator<Item = usize> {
     } else {
         FRECUENCIAS_MEDIAS.len()
     };
-    (0..n).map(move |j| (bloque_mosaico + j) % m)
+    (tb + j) % m
+}
+
+/// Versión 2: la `j`-ésima frecuencia que se activa en el bloque `t` de la tesela. No depende de
+/// cuántas se activan: las de `n` contienen a las de `n - 1`. Así el detector ciego, que estima `n`
+/// desde la copia, pierde poco cuando falla por uno.
+#[inline]
+pub fn frecuencia_v2(t: usize, j: usize) -> usize {
+    match j {
+        0..=2 => (t + j) % 3,
+        3..=5 => 3 + (t + j) % 3,
+        _ => 6 + (t + j) % 6,
+    }
+}
+
+/// Todas las frecuencias en el orden en que las activa el bloque `t` (versión 2).
+pub fn orden_v2(t: usize) -> impl Iterator<Item = usize> {
+    (0..FRECUENCIAS_MEDIAS.len()).map(move |j| frecuencia_v2(t, j))
+}
+
+/// Posiciones activas en el bloque `tb` con `n` activos (versión 1).
+pub fn activos(tb: usize, n: usize) -> impl Iterator<Item = usize> {
+    (0..n).map(move |j| frecuencia_v1(tb, n, j))
 }
 
 /// Factor de ganancia por coeficiente para un bloque DCT en la posición `bloque_mosaico` del

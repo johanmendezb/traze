@@ -2,7 +2,7 @@
 //! (DEC-002). Cada ataque es determinista dada su semilla.
 
 use image::imageops::FilterType;
-use traze_core::rng::Rng;
+use traze_core::{afin::Afin, rng::Rng};
 
 /// Un ataque parametrizado. El nombre y los parámetros salen tal cual en la fila del benchmark.
 #[derive(Clone, Debug, PartialEq)]
@@ -16,6 +16,19 @@ pub enum Ataque {
     Escala {
         factor: f32,
     },
+    /// Quita `fraccion` del área dejando una esquina del original al azar.
+    RecorteEsquina {
+        fraccion: f32,
+    },
+    /// Escala distinta por eje.
+    EscalaAnisotropa {
+        horizontal: f32,
+        vertical: f32,
+    },
+    /// Volteo horizontal (espejo).
+    Volteo,
+    /// Rotación alrededor del centro, con el sentido al azar. Conserva las dimensiones y rellena por
+    /// espejo lo que queda sin imagen.
     Rotacion {
         grados: f32,
     },
@@ -43,36 +56,172 @@ impl Ataque {
 }
 
 pub fn aplicar_imagen(img: &image::RgbImage, ataque: &Ataque, rng: &mut Rng) -> image::RgbImage {
+    aplicar_con_verdad(img, ataque, rng).0
+}
+
+/// Aplica el ataque y devuelve también la transformación que sufrió, solo para que el benchmark mida
+/// el error de estimación. El detector nunca la recibe.
+pub fn aplicar_con_verdad(
+    img: &image::RgbImage,
+    ataque: &Ataque,
+    rng: &mut Rng,
+) -> (image::RgbImage, Afin) {
+    let (w, h) = (img.width() as f64, img.height() as f64);
+    let corrida = |x0: u32, y0: u32| Afin {
+        t: [-(x0 as f64), -(y0 as f64)],
+        ..Afin::IDENTIDAD
+    };
+    let escalada = |c: &image::RgbImage| {
+        let (sx, sy) = (c.width() as f64 / w, c.height() as f64 / h);
+        Afin {
+            m: [sx, 0.0, 0.0, sy],
+            t: [0.5 * sx - 0.5, 0.5 * sy - 0.5],
+        }
+    };
     match ataque {
-        Ataque::Ninguno => img.clone(),
-        Ataque::Recorte { fraccion } => recortar(img, *fraccion, rng),
-        Ataque::Escala { factor } => escalar(img, *factor, rng),
-        Ataque::Jpeg { calidad } => jpeg(img, *calidad),
+        Ataque::Ninguno => (img.clone(), Afin::IDENTIDAD),
+        Ataque::Recorte { fraccion } => {
+            let (c, x0, y0) = recortar_en(img, *fraccion, rng, false);
+            (c, corrida(x0, y0))
+        }
+        Ataque::RecorteEsquina { fraccion } => {
+            let (c, x0, y0) = recortar_en(img, *fraccion, rng, true);
+            (c, corrida(x0, y0))
+        }
+        Ataque::Escala { factor } => {
+            let c = escalar(img, *factor, rng);
+            let a = escalada(&c);
+            (c, a)
+        }
+        Ataque::EscalaAnisotropa {
+            horizontal,
+            vertical,
+        } => {
+            let c = escalar_ejes(img, *horizontal, *vertical, rng);
+            let a = escalada(&c);
+            (c, a)
+        }
+        Ataque::Volteo => (
+            image::imageops::flip_horizontal(img),
+            Afin {
+                m: [-1.0, 0.0, 0.0, 1.0],
+                t: [w - 1.0, 0.0],
+            },
+        ),
+        Ataque::Rotacion { grados } => {
+            let g = if rng.siguiente() % 2 == 0 {
+                *grados
+            } else {
+                -*grados
+            };
+            rotar(img, g, rng)
+        }
+        Ataque::Jpeg { calidad } => (jpeg(img, *calidad), Afin::IDENTIDAD),
         Ataque::Cadena(pasos) => pasos
             .iter()
-            .fold(img.clone(), |i, a| aplicar_imagen(&i, a, rng)),
-        otro => unimplemented!("ataque fuera de H1: {otro:?}"),
+            .fold((img.clone(), Afin::IDENTIDAD), |(i, t), a| {
+                let (c, p) = aplicar_con_verdad(&i, a, rng);
+                (c, p.tras(&t))
+            }),
+        otro => unimplemented!("ataque fuera de H2: {otro:?}"),
     }
+}
+
+/// Núcleos de la rotación. Ninguno es el del detector (Catmull-Rom), para no darle ventaja (R-11).
+fn nucleo_rotacion(k: u64, x: f64) -> f64 {
+    let x = x.abs();
+    match k {
+        // Bilineal.
+        0 => (1.0 - x).max(0.0),
+        // Mitchell-Netravali.
+        1 if x < 1.0 => (7.0 * x * x * x - 12.0 * x * x + 16.0 / 3.0) / 6.0,
+        1 if x < 2.0 => (-7.0 / 3.0 * x * x * x + 12.0 * x * x - 20.0 * x + 32.0 / 3.0) / 6.0,
+        // Lanczos-3.
+        2 if x < 1e-9 => 1.0,
+        2 if x < 3.0 => {
+            let p = std::f64::consts::PI * x;
+            3.0 * p.sin() * (p / 3.0).sin() / (p * p)
+        }
+        _ => 0.0,
+    }
+}
+
+/// Rota `grados` alrededor del centro con un filtro al azar (bilineal, Mitchell o Lanczos-3).
+pub fn rotar(img: &image::RgbImage, grados: f32, rng: &mut Rng) -> (image::RgbImage, Afin) {
+    let (w, h) = img.dimensions();
+    let k = rng.siguiente() % 3;
+    let r = [1i64, 2, 3][k as usize];
+    let (cx, cy) = ((w as f64 - 1.0) / 2.0, (h as f64 - 1.0) / 2.0);
+    let giro = Afin::de_partes(1.0, 1.0, grados as f64, false);
+    let (gx, gy) = giro.aplicar(cx, cy);
+    let a = Afin {
+        t: [cx - gx, cy - gy],
+        ..giro
+    };
+    let inversa = a.inversa().expect("una rotación siempre se puede invertir");
+    let espejo = |v: i64, n: u32| {
+        let n = n as i64;
+        let v = v.rem_euclid(2 * n);
+        (if v < n { v } else { 2 * n - 1 - v }) as u32
+    };
+    let salida = image::RgbImage::from_fn(w, h, |x, y| {
+        let (ox, oy) = inversa.aplicar(x as f64, y as f64);
+        let (ix, iy) = (ox.floor() as i64, oy.floor() as i64);
+        let (mut s, mut total) = ([0f64; 3], 0f64);
+        for j in iy - r + 1..=iy + r {
+            let wy = nucleo_rotacion(k, oy - j as f64);
+            for i in ix - r + 1..=ix + r {
+                let p = wy * nucleo_rotacion(k, ox - i as f64);
+                let c = img.get_pixel(espejo(i, w), espejo(j, h));
+                for q in 0..3 {
+                    s[q] += p * c[q] as f64;
+                }
+                total += p;
+            }
+        }
+        image::Rgb(s.map(|v| (v / total).round().clamp(0.0, 255.0) as u8))
+    });
+    (salida, a)
 }
 
 /// Quita `fraccion` del área conservando la proporción (cada lado se queda con
 /// `sqrt(1 - fraccion)`); la posición del rectángulo que queda la elige la semilla.
 pub fn recortar(img: &image::RgbImage, fraccion: f32, rng: &mut Rng) -> image::RgbImage {
+    recortar_en(img, fraccion, rng, false).0
+}
+
+fn recortar_en(
+    img: &image::RgbImage,
+    fraccion: f32,
+    rng: &mut Rng,
+    esquina: bool,
+) -> (image::RgbImage, u32, u32) {
     let lado = (1.0 - fraccion.clamp(0.0, 0.99)).sqrt();
     let (w, h) = img.dimensions();
     let nw = ((w as f32 * lado).round() as u32).clamp(1, w);
     let nh = ((h as f32 * lado).round() as u32).clamp(1, h);
-    let x0 = (rng.siguiente() % (w - nw + 1) as u64) as u32;
-    let y0 = (rng.siguiente() % (h - nh + 1) as u64) as u32;
-    image::imageops::crop_imm(img, x0, y0, nw, nh).to_image()
+    let mut sitio = |libre: u32| {
+        if esquina {
+            (rng.siguiente() % 2) as u32 * libre
+        } else {
+            (rng.siguiente() % (libre + 1) as u64) as u32
+        }
+    };
+    let (x0, y0) = (sitio(w - nw), sitio(h - nh));
+    let c = image::imageops::crop_imm(img, x0, y0, nw, nh).to_image();
+    (c, x0, y0)
 }
 
 /// Escala uniforme con el remuestreo del crate `image`, con filtro bilineal, bicúbico o Lanczos-3
 /// al azar. A propósito no es el del detector: medir con el mismo remuestreo lo favorecería (R-11).
 pub fn escalar(img: &image::RgbImage, factor: f32, rng: &mut Rng) -> image::RgbImage {
+    escalar_ejes(img, factor, factor, rng)
+}
+
+fn escalar_ejes(img: &image::RgbImage, fx: f32, fy: f32, rng: &mut Rng) -> image::RgbImage {
     let (w, h) = img.dimensions();
-    let nw = ((w as f32 * factor).round() as u32).max(1);
-    let nh = ((h as f32 * factor).round() as u32).max(1);
+    let nw = ((w as f32 * fx).round() as u32).max(1);
+    let nh = ((h as f32 * fy).round() as u32).max(1);
     let filtro = [
         FilterType::Triangle,
         FilterType::CatmullRom,

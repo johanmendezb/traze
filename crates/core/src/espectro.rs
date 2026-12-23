@@ -14,7 +14,16 @@
 //! unitaria y solo lo escala por la máscara del bloque. Es matemáticamente igual a transformar,
 //! sumar y antitransformar, y mucho más rápido.
 
-use crate::{dct, ecc, mascara, mascara::Reparto, rng::Rng, PlanoY};
+use crate::{
+    carga::{IdContenido, VersionAlgoritmo},
+    dct, ecc,
+    llaves::{LlaveCliente, Proposito},
+    mascara,
+    mascara::Reparto,
+    plantilla::{Plantilla, TESELA_BLOQUES},
+    rng::Rng,
+    PlanoY,
+};
 
 pub const MOSAICO_BLOQUES: usize = 32;
 /// Error cuadrático medio máximo de la huella en Y (PSNR de 41,5 dB).
@@ -27,11 +36,32 @@ pub struct Ensanchado {
     pub chip: Vec<u32>,
     /// Por ranura: signo ±1.
     pub signo: Vec<f32>,
+    version: VersionAlgoritmo,
 }
 
 impl Ensanchado {
-    /// `rng` sale de `LlaveCliente::rng` con el propósito `Espectro`: una derivación por imagen.
-    pub fn nuevo(mut rng: Rng, n_bits: usize) -> Self {
+    /// Tabla de una versión para una llave y un contenido: una derivación por propósito e imagen.
+    pub fn de_llave(v: VersionAlgoritmo, llave: &LlaveCliente, c: &IdContenido) -> Self {
+        let rng = llave.rng(v, c, Proposito::Espectro);
+        match v {
+            VersionAlgoritmo::V1 => Self::nuevo(rng, ecc::LONGITUD),
+            VersionAlgoritmo::V2 => {
+                Self::con_plantilla(rng, ecc::LONGITUD, &Plantilla::de_llave(llave))
+            }
+        }
+    }
+
+    /// Versión 1. `rng` sale de `LlaveCliente::rng` con el propósito `Espectro`.
+    pub fn nuevo(rng: Rng, n_bits: usize) -> Self {
+        Self::armar(rng, n_bits, None)
+    }
+
+    /// Versión 2: los bloques de la plantilla llevan sus signos fijos y no gastan carga.
+    pub fn con_plantilla(rng: Rng, n_bits: usize, p: &Plantilla) -> Self {
+        Self::armar(rng, n_bits, Some(p))
+    }
+
+    fn armar(mut rng: Rng, n_bits: usize, plantilla: Option<&Plantilla>) -> Self {
         assert!(n_bits > 0);
         let nf = dct::FRECUENCIAS_MEDIAS.len();
         let ranuras = MOSAICO_BLOQUES * MOSAICO_BLOQUES * nf;
@@ -40,8 +70,14 @@ impl Ensanchado {
         let mut orden: Vec<(u32, u64, usize)> = (0..ranuras)
             .map(|s| {
                 let (tb, f) = (s / nf, s % nf);
-                let rango = if f < 3 { (f + 3 - tb % 3) % 3 } else { 3 } as u32;
-                (rango, rng.siguiente(), s)
+                let rango = match plantilla {
+                    None if f < 3 => (f + 3 - tb % 3) % 3,
+                    None => 3,
+                    Some(_) => mascara::orden_v2(indice_tesela(tb))
+                        .position(|g| g == f)
+                        .unwrap_or(nf),
+                };
+                (rango as u32, rng.siguiente(), s)
             })
             .collect();
         orden.sort_unstable();
@@ -50,16 +86,46 @@ impl Ensanchado {
             let j = (rng.siguiente() % (i as u64 + 1)) as usize;
             perm.swap(i, j);
         }
-        let mut chip = vec![0u32; ranuras];
-        for (i, &(_, _, s)) in orden.iter().enumerate() {
+        let mut signo: Vec<f32> = Vec::new();
+        let mut chip = vec![n_bits as u32; ranuras];
+        let mut i = 0;
+        for &(_, _, s) in &orden {
+            if plantilla.is_some_and(|p| p.es_piloto(indice_tesela(s / nf))) {
+                continue;
+            }
             chip[s] = perm[i % n_bits];
+            i += 1;
         }
-        let signo = (0..ranuras).map(|_| rng.signo()).collect();
+        signo.extend((0..ranuras).map(|_| rng.signo()));
+        if let Some(p) = plantilla {
+            for s in (0..ranuras).filter(|s| chip[*s] == n_bits as u32) {
+                signo[s] = p.signo(indice_tesela(s / nf), s % nf);
+            }
+        }
         Self {
             n_bits,
             chip,
             signo,
+            version: if plantilla.is_some() {
+                VersionAlgoritmo::V2
+            } else {
+                VersionAlgoritmo::V1
+            },
         }
+    }
+
+    /// Frecuencias activas del bloque `tb` del mosaico cuando la máscara pide `n`.
+    #[inline]
+    pub fn activos(&self, tb: usize, n: usize) -> impl Iterator<Item = usize> {
+        let v2 = self.version == VersionAlgoritmo::V2;
+        let t = if v2 { indice_tesela(tb) } else { tb };
+        (0..n).map(move |j| {
+            if v2 {
+                mascara::frecuencia_v2(t, j)
+            } else {
+                mascara::frecuencia_v1(t, n, j)
+            }
+        })
     }
 
     /// Patrón de píxeles de amplitud unitaria por coeficiente para cada bloque del mosaico y cada
@@ -74,9 +140,11 @@ impl Ensanchado {
         for tb in 0..MOSAICO_BLOQUES * MOSAICO_BLOQUES {
             for n in 1..=nf {
                 let mut p = [0f32; 64];
-                for f in mascara::activos(tb, n) {
+                for f in self.activos(tb, n) {
                     let s = tb * nf + f;
-                    let v = self.signo[s] * bits[self.chip[s] as usize] as f32;
+                    // Las ranuras de la plantilla llevan solo su signo.
+                    let bit = bits.get(self.chip[s] as usize).map_or(1.0, |b| *b as f32);
+                    let v = self.signo[s] * bit;
                     for i in 0..64 {
                         p[i] += v * bases[f][i];
                     }
@@ -88,13 +156,19 @@ impl Ensanchado {
     }
 }
 
+/// Posición dentro de la tesela de la plantilla del bloque `tb` del mosaico.
+#[inline]
+pub fn indice_tesela(tb: usize) -> usize {
+    (tb / MOSAICO_BLOQUES % TESELA_BLOQUES) * TESELA_BLOQUES + tb % TESELA_BLOQUES
+}
+
 #[inline]
 fn indice_mosaico(bx: usize, by: usize) -> usize {
     (by % MOSAICO_BLOQUES) * MOSAICO_BLOQUES + (bx % MOSAICO_BLOQUES)
 }
 
 /// Media y varianza de un bloque 8x8 con esquina en `(x0, y0)`.
-fn estadisticas(y: &PlanoY, x0: usize, y0: usize) -> (f32, f32) {
+pub(crate) fn estadisticas(y: &PlanoY, x0: usize, y0: usize) -> (f32, f32) {
     let (mut s, mut s2) = (0f32, 0f32);
     for fy in 0..8 {
         let fila = &y.datos[(y0 + fy) * y.ancho + x0..(y0 + fy) * y.ancho + x0 + 8];
@@ -162,7 +236,7 @@ pub fn senal(y: &PlanoY, bits: &[i8], ens: &Ensanchado, fuerza: f32) -> PlanoY {
 /// Producto escalar en 8 carriles: orden de suma fijo (mismo resultado en toda máquina) y apto
 /// para que el compilador use SIMD.
 #[inline]
-fn punto(a: &[f32; 64], b: &[f32; 64]) -> f32 {
+pub(crate) fn punto(a: &[f32; 64], b: &[f32; 64]) -> f32 {
     let mut s = [0f32; 8];
     for (x, y) in a.chunks_exact(8).zip(b.chunks_exact(8)) {
         for i in 0..8 {
@@ -172,7 +246,7 @@ fn punto(a: &[f32; 64], b: &[f32; 64]) -> f32 {
     s.iter().sum()
 }
 
-fn leer_bloque(y: &PlanoY, x0: usize, y0: usize) -> [f32; 64] {
+pub(crate) fn leer_bloque(y: &PlanoY, x0: usize, y0: usize) -> [f32; 64] {
     let mut b = [0f32; 64];
     for (fy, fila) in b.chunks_exact_mut(8).enumerate() {
         let o = (y0 + fy) * y.ancho + x0;
@@ -220,10 +294,12 @@ impl Correlador {
                 let b = leer_bloque(residuo, bx * 8 - dx, by * 8 - dy);
                 let rep = pesos[by * bw + bx];
                 let tb = indice_mosaico(bx, by);
-                for f in mascara::activos(tb, rep.activos) {
+                for f in self.ens.activos(tb, rep.activos) {
                     let s = tb * nf + f;
-                    r[self.ens.chip[s] as usize] +=
-                        self.ens.signo[s] * rep.amplitud * punto(&b, &self.bases[f]);
+                    let Some(r) = r.get_mut(self.ens.chip[s] as usize) else {
+                        continue; // plantilla
+                    };
+                    *r += self.ens.signo[s] * rep.amplitud * punto(&b, &self.bases[f]);
                 }
             }
         }
@@ -309,10 +385,12 @@ impl Correlador {
                         let o = &ref_[((by - by0) * vx + bx - bx0) * nf..][..nf];
                         let rep = pesos[by * bw + bx];
                         let tb = indice_mosaico(bx, by);
-                        for f in mascara::activos(tb, rep.activos) {
+                        for f in self.ens.activos(tb, rep.activos) {
                             let s = tb * nf + f;
-                            r[self.ens.chip[s] as usize] +=
-                                self.ens.signo[s] * rep.amplitud * (c[f] - o[f]);
+                            let Some(r) = r.get_mut(self.ens.chip[s] as usize) else {
+                                continue;
+                            };
+                            *r += self.ens.signo[s] * rep.amplitud * (c[f] - o[f]);
                         }
                     }
                 }

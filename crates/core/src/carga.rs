@@ -12,17 +12,21 @@ use crate::{Error, Resultado};
 pub enum VersionAlgoritmo {
     /// H1: 12 frecuencias medias, mosaico de 32x32 bloques, código [512, 10, 240].
     V1,
+    /// H2: la de H1 con una cuarta parte de los bloques dedicada a la plantilla de sincronización y
+    /// frecuencias activas anidadas.
+    V2,
 }
 
 impl VersionAlgoritmo {
     /// Con la que se marca hoy.
-    pub const ACTUAL: Self = Self::V1;
+    pub const ACTUAL: Self = Self::V2;
     /// Las que el detector prueba, en orden.
-    pub const SOPORTADAS: &'static [Self] = &[Self::V1];
+    pub const SOPORTADAS: &'static [Self] = &[Self::V2, Self::V1];
 
     pub fn numero(self) -> u16 {
         match self {
             Self::V1 => 1,
+            Self::V2 => 2,
         }
     }
 }
@@ -62,7 +66,8 @@ mod pruebas {
     #[test]
     fn version_desconocida_da_error_tipado() {
         assert_eq!(VersionAlgoritmo::try_from(1).unwrap(), VersionAlgoritmo::V1);
-        for n in [0u16, 2, 999] {
+        assert_eq!(VersionAlgoritmo::try_from(2).unwrap(), VersionAlgoritmo::V2);
+        for n in [0u16, 3, 999] {
             assert!(matches!(
                 VersionAlgoritmo::try_from(n),
                 Err(Error::VersionDesconocida(m)) if m == n

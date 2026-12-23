@@ -114,6 +114,37 @@ fn transponer(d: &[Complejo], ancho: usize, alto: usize) -> Vec<Complejo> {
     t
 }
 
+/// FFT 2D directa e inversa de un tamaño fijo, con los giros ya calculados.
+pub struct Fft2d {
+    ancho: usize,
+    alto: usize,
+    planes: [[Plan; 2]; 2],
+}
+
+impl Fft2d {
+    pub fn nueva(ancho: usize, alto: usize) -> Self {
+        let par = |inv| [Plan::nuevo(ancho, inv), Plan::nuevo(alto, inv)];
+        Self {
+            ancho,
+            alto,
+            planes: [par(false), par(true)],
+        }
+    }
+
+    pub fn aplicar(&self, datos: &mut [Complejo], inversa: bool) {
+        assert_eq!(datos.len(), self.ancho * self.alto);
+        let [filas, columnas] = &self.planes[inversa as usize];
+        for fila in datos.chunks_exact_mut(self.ancho) {
+            filas.aplicar(fila);
+        }
+        let mut t = transponer(datos, self.ancho, self.alto);
+        for fila in t.chunks_exact_mut(self.alto) {
+            columnas.aplicar(fila);
+        }
+        datos.copy_from_slice(&transponer(&t, self.alto, self.ancho));
+    }
+}
+
 /// FFT 2D por filas y columnas sobre datos en orden de fila.
 pub fn fft2d(datos: &mut [Complejo], ancho: usize, alto: usize, inversa: bool) {
     assert_eq!(datos.len(), ancho * alto);

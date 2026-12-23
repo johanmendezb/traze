@@ -7,7 +7,7 @@ use crate::{
     carga::{IdContenido, VersionAlgoritmo},
     color, ecc,
     espectro::{self, Ensanchado},
-    llaves::{LlaveCliente, Proposito},
+    llaves::LlaveCliente,
     Resultado, TokenComprador,
 };
 
@@ -68,9 +68,19 @@ pub fn marcar_rgb(
     llave: &LlaveCliente,
     contenido: &IdContenido,
 ) -> image::RgbImage {
-    let rng = llave.rng(VersionAlgoritmo::ACTUAL, contenido, Proposito::Espectro);
+    marcar_con_version(rgb, id, llave, contenido, VersionAlgoritmo::ACTUAL)
+}
+
+/// Marca con una versión concreta. Las anteriores solo sirven para probar que se siguen detectando.
+pub fn marcar_con_version(
+    rgb: &image::RgbImage,
+    id: u16,
+    llave: &LlaveCliente,
+    contenido: &IdContenido,
+    version: VersionAlgoritmo,
+) -> image::RgbImage {
     let bits = ecc::codificar_valor(id);
-    let ens = Ensanchado::nuevo(rng, bits.len());
+    let ens = Ensanchado::de_llave(version, llave, contenido);
     let y = color::luminancia(rgb);
     let d = espectro::senal(&y, &bits, &ens, 1.0);
     color::sumar_a_luminancia(rgb, &d)

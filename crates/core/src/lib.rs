@@ -10,8 +10,10 @@
 #![allow(clippy::needless_range_loop)]
 
 pub mod acusar;
+pub mod afin;
 pub mod capas;
 pub mod carga;
+pub mod ciego;
 pub mod color;
 pub mod dct;
 pub mod ecc;

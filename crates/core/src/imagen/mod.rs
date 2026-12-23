@@ -2,10 +2,11 @@
 
 use crate::{
     carga::{IdContenido, VersionAlgoritmo},
-    color, ecc, espectro,
+    ciego, color, ecc, espectro,
     espectro::{Correlador, Ensanchado},
-    llaves::{LlaveCliente, Proposito},
+    llaves::LlaveCliente,
     mascara::Reparto,
+    plantilla::Plantilla,
     registro::{self, Geometria},
     remuestreo::{redimensionar_plano, Nucleo},
     Acusado, Deteccion, Error, Modo, PlanoY, Resultado, TokenComprador,
@@ -93,8 +94,7 @@ impl<'a> Detector<'a> {
             .iter()
             .flat_map(|v| llaves.iter().map(move |k| (*v, k)))
             .map(|(v, k)| {
-                let rng = k.rng(v, contenido, Proposito::Espectro);
-                let c = Correlador::nuevo(Ensanchado::nuevo(rng, ecc::LONGITUD));
+                let c = Correlador::nuevo(Ensanchado::de_llave(v, k, contenido));
                 (v, k, c)
             })
             .collect();
@@ -302,6 +302,82 @@ pub fn puntajes_sin_busqueda(
         alto: d.copia.alto,
     };
     ecc::puntajes(&d.suaves(&d.residuo(g), g, 0))
+}
+
+/// Geometrías que prueba como mucho una detección ciega con cada llave, versión y contenido: hasta
+/// cinco ventanas, dos octavas, cuatro transformaciones y dieciséis posiciones del mosaico.
+pub const GEOMETRIAS_CIEGAS: usize = 5 * 2 * 4 * 16;
+
+/// Umbral del modo ciego con `llaves` llaves y `contenidos` candidatos.
+pub fn umbral_ciego(llaves: usize, contenidos: usize) -> f64 {
+    ecc::umbral(GEOMETRIAS_CIEGAS * llaves * contenidos)
+}
+
+/// Detección ciega sobre RGB8: la copia, los identificadores de contenido candidatos y las llaves.
+pub fn detectar_ciego_rgb(
+    sospechosa: &image::RgbImage,
+    contenidos: &[IdContenido],
+    llaves: &[LlaveCliente],
+) -> Deteccion {
+    let copia = color::luminancia(sospechosa);
+    let hip = GEOMETRIAS_CIEGAS * llaves.len() * contenidos.len();
+    let umbral = ecc::umbral(hip);
+    let mut d = Deteccion {
+        acusados: Vec::new(),
+        puntaje_maximo: 0.0,
+        umbral,
+        alineacion: None,
+    };
+    let par = ciego::Parametros::default();
+    for llave in llaves {
+        let est = ciego::Estimador::nuevo(&Plantilla::de_llave(llave), par.clone());
+        let ens: Vec<Ensanchado> = contenidos
+            .iter()
+            .map(|c| Ensanchado::de_llave(VersionAlgoritmo::V2, llave, c))
+            .collect();
+        let mitad = ciego::reducir(&copia);
+        for (octava, p) in [&copia, &mitad].into_iter().enumerate() {
+            if p.ancho < 32 || p.alto < 32 {
+                continue;
+            }
+            let (w, h) = (p.ancho.min(par.ventana), p.alto.min(par.ventana));
+            let (x0, y0) = ((p.ancho - w) / 2, (p.alto - h) / 2);
+            let b = ciego::blanquear(&p.recorte(x0, y0, w, h));
+            for g in est.estimar_ventana(&b, octava == 0) {
+                let Some(s) = ciego::acumular(&b, &g.afin) else {
+                    continue;
+                };
+                for e in &ens {
+                    for k in 0..16 {
+                        let Some(q) = ecc::puntajes(&s.suaves(e, k % 4, k / 4)) else {
+                            continue;
+                        };
+                        let (m, u) = q
+                            .iter()
+                            .enumerate()
+                            .max_by(|a, b| a.1.total_cmp(b.1))
+                            .unwrap();
+                        if *u > d.puntaje_maximo {
+                            d.puntaje_maximo = *u;
+                            if *u >= umbral {
+                                d.acusados = vec![Acusado {
+                                    token: TokenComprador(m.to_string()),
+                                    puntaje_sigma: *u,
+                                    prob_falsa: ecc::cota_falsa(*u, hip),
+                                    version: VersionAlgoritmo::V2,
+                                    id_llave: llave.id(),
+                                }];
+                            }
+                        }
+                    }
+                }
+                if !d.acusados.is_empty() {
+                    return d;
+                }
+            }
+        }
+    }
+    d
 }
 
 #[cfg(test)]
