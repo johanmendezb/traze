@@ -168,6 +168,16 @@ pub fn filas() -> Vec<Fila> {
         "±3° y 0,75×",
         Ataque::Cadena(vec![rotacion(3), escala(0.75)]),
     ));
+    v.push(f(
+        "geometria-al-azar",
+        "Geometría continua al azar",
+        "0,5 a 2× y ±5°",
+        Ataque::GeometriaAlAzar {
+            min: 0.5,
+            max: 2.0,
+            grados: 5.0,
+        },
+    ));
     v.push(f("volteo", "Volteo horizontal", "-", Ataque::Volteo));
     let cien = |x: Fila| x.con_candidatos(100);
     v.push(cien(f(

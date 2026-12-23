@@ -32,6 +32,14 @@ pub enum Ataque {
     Rotacion {
         grados: f32,
     },
+    /// Escala y rotación continuas: escala uniforme en logaritmo entre `min` y `max`, y ángulo
+    /// uniforme entre `-grados` y `grados`. Comprueba que los valores redondos de las demás filas no
+    /// favorecen a la búsqueda.
+    GeometriaAlAzar {
+        min: f32,
+        max: f32,
+        grados: f32,
+    },
     /// Recompresión JPEG con el codificador del crate `image`.
     Jpeg {
         calidad: u8,
@@ -115,6 +123,14 @@ pub fn aplicar_con_verdad(
                 -*grados
             };
             rotar(img, g, rng)
+        }
+        Ataque::GeometriaAlAzar { min, max, grados } => {
+            let g = *grados * (2.0 * rng.uniforme() as f32 - 1.0);
+            let f = *min * (*max / *min).powf(rng.uniforme() as f32);
+            let (c, giro) = rotar(img, g, rng);
+            let c = escalar(&c, f, rng);
+            let a = escalada(&c);
+            (c, a.tras(&giro))
         }
         Ataque::Jpeg { calidad } => (jpeg(img, *calidad), Afin::IDENTIDAD),
         Ataque::Cadena(pasos) => pasos
@@ -359,5 +375,102 @@ mod pruebas {
     fn ninguno_es_identidad() {
         let mut r = Rng::con_semilla(4);
         assert_eq!(aplicar_imagen(&img(), &Ataque::Ninguno, &mut r), img());
+    }
+
+    fn escena(s: u64) -> image::RgbImage {
+        let (a, b) = (9.0 + s as f64 % 5.0, 14.0 + s as f64 % 7.0);
+        image::RgbImage::from_fn(160, 120, |x, y| {
+            let v = 128.0 + 60.0 * (x as f64 / a).sin() * (y as f64 / b).cos();
+            image::Rgb([v as u8, v as u8, 90])
+        })
+    }
+
+    /// PSNR del canal rojo, sin contar un margen por lado.
+    fn psnr(a: &image::RgbImage, b: &image::RgbImage, margen: u32) -> f64 {
+        let (mut e, mut n) = (0f64, 0f64);
+        for y in margen..a.height() - margen {
+            for x in margen..a.width() - margen {
+                let d = a.get_pixel(x, y)[0] as f64 - b.get_pixel(x, y)[0] as f64;
+                e += d * d;
+                n += 1.0;
+            }
+        }
+        10.0 * (255.0 * 255.0 * n / e.max(1e-9)).log10()
+    }
+
+    #[test]
+    fn rotar_y_volver_pasa_30_db() {
+        for s in 0..9 {
+            let o = escena(s);
+            let mut r = Rng::con_semilla(s);
+            let (c, _) = rotar(&o, 5.0, &mut r);
+            assert_eq!(c.dimensions(), o.dimensions());
+            let (v, _) = rotar(&c, -5.0, &mut r);
+            let p = psnr(&o, &v, 16);
+            assert!(p > 30.0, "{s}: {p}");
+        }
+    }
+
+    /// La transformación que se informa es la que sufrieron los píxeles.
+    #[test]
+    fn la_verdad_coincide_con_los_pixeles() {
+        let (rec, esq) = (
+            Ataque::Recorte { fraccion: 0.25 },
+            Ataque::RecorteEsquina { fraccion: 0.5 },
+        );
+        let aniso = Ataque::EscalaAnisotropa {
+            horizontal: 1.0,
+            vertical: 0.9,
+        };
+        let azar = Ataque::GeometriaAlAzar {
+            min: 0.7,
+            max: 1.6,
+            grados: 5.0,
+        };
+        let rot = Ataque::Rotacion { grados: 5.0 };
+        let casos = [
+            rec.clone(),
+            esq,
+            aniso,
+            azar,
+            Ataque::Volteo,
+            rot.clone(),
+            Ataque::Cadena(vec![rot, rec]),
+        ];
+        for (i, a) in casos.iter().enumerate() {
+            let o = escena(i as u64);
+            let (c, t) = aplicar_con_verdad(&o, a, &mut Rng::con_semilla(50 + i as u64));
+            let (mut e, mut n) = (0f64, 0f64);
+            for y in 20..100 {
+                for x in 20..140 {
+                    let (cx, cy) = t.aplicar(x as f64, y as f64);
+                    let (cx, cy) = (cx.round(), cy.round());
+                    if cx < 0.0 || cy < 0.0 || cx >= c.width() as f64 || cy >= c.height() as f64 {
+                        continue;
+                    }
+                    let v = c.get_pixel(cx as u32, cy as u32)[0] as f64;
+                    e += (v - o.get_pixel(x, y)[0] as f64).abs();
+                    n += 1.0;
+                }
+            }
+            assert!(n > 1000.0 && e / n < 4.0, "{a:?}: {}", e / n);
+        }
+    }
+
+    #[test]
+    fn recorte_de_esquina_toca_dos_bordes() {
+        let mut vistas = std::collections::HashSet::new();
+        for s in 0..40 {
+            let (c, t) = aplicar_con_verdad(
+                &img(),
+                &Ataque::RecorteEsquina { fraccion: 0.5 },
+                &mut Rng::con_semilla(s),
+            );
+            let (x, y) = (-t.t[0] as u32, -t.t[1] as u32);
+            assert!(x == 0 || x == 100 - c.width());
+            assert!(y == 0 || y == 80 - c.height());
+            vistas.insert((x, y));
+        }
+        assert_eq!(vistas.len(), 4);
     }
 }

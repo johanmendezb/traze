@@ -46,6 +46,9 @@ impl Default for Parametros {
 
 /// Transformaciones que se afinan y se prueban por ventana.
 pub const FINALISTAS: usize = 4;
+/// Correlación de fase con la que se deja de verificar candidatas: en la bitácora de E8 ninguna
+/// geometría equivocada pasó de 9,6.
+const FASE_SEGURA: f64 = 12.0;
 /// Lado mínimo de una ventana.
 pub const LADO_MINIMO: usize = 32;
 
@@ -415,7 +418,7 @@ impl Estimador {
             filas.push((ds, acc));
         }
         let dentro = |g: usize| {
-            solo_angulos.is_none_or(|t| {
+            solo_angulos.map_or(true, |t| {
                 let gr = 180.0 * g as f64 / a as f64;
                 gr <= t || gr >= 180.0 - t
             })
@@ -475,26 +478,52 @@ impl Estimador {
         let mut zonas = vec![(vec![0f32; T * T], 0f64, 0f64, 0usize); ZONAS * ZONAS];
         let bx = (x0 as i64).rem_euclid(T as i64) as usize;
         let by = (y0 as i64).rem_euclid(T as i64) as usize;
+        // Tramo de i en que `c0 + i * m` queda dentro de [0, tope).
+        let tramo = |c0: f64, m: f64, tope: f64, i0: usize, i1: usize| -> (usize, usize) {
+            if m.abs() < 1e-9 {
+                return if (0.0..tope).contains(&c0) {
+                    (i0, i1)
+                } else {
+                    (0, 0)
+                };
+            }
+            let (a, b) = (-c0 / m, (tope - c0) / m);
+            let (a, b) = (a.min(b) + 1e-6, a.max(b) - 1e-6);
+            let a = (a.ceil().max(0.0) as usize).max(i0);
+            let b = ((b.floor() + 1.0).max(0.0) as usize).min(i1);
+            (a, b.max(a))
+        };
+        let (tw, th) = ((g.ancho - 1) as f64, (g.alto - 1) as f64);
         for j in 0..h {
             let zy = j * ZONAS / h;
             let ty = (by + j) % T;
             let y = y0 + j as f64;
+            let (cx0, cy0) = a.aplicar(x0, y);
+            let (i0, i1) = tramo(cx0, a.m[0], tw, 0, w);
+            let (i0, i1) = tramo(cy0, a.m[2], th, i0, i1);
             for zx in 0..ZONAS {
-                let (i0, i1) = ((zx * w).div_ceil(ZONAS), ((zx + 1) * w).div_ceil(ZONAS));
-                let z = &mut zonas[zy * ZONAS + zx];
-                let (mut n, mut sx) = (0usize, 0usize);
-                for i in i0..i1 {
-                    let (cx, cy) = a.aplicar(x0 + i as f64, y);
-                    let Some(v) = bilineal(g, cx, cy) else {
-                        continue;
-                    };
-                    z.0[ty * T + (bx + i) % T] += v;
-                    n += 1;
-                    sx += i;
+                let i0 = i0.max((zx * w).div_ceil(ZONAS));
+                let i1 = i1.min(((zx + 1) * w).div_ceil(ZONAS));
+                if i0 >= i1 {
+                    continue;
                 }
-                z.1 += sx as f64 + n as f64 * x0;
-                z.2 += n as f64 * y;
-                z.3 += n;
+                let z = &mut zonas[zy * ZONAS + zx];
+                let fila = &mut z.0[ty * T..][..T];
+                for i in i0..i1 {
+                    let cx = cx0 + i as f64 * a.m[0];
+                    let cy = cy0 + i as f64 * a.m[2];
+                    let (ix, iy) = (cx as usize, cy as usize);
+                    let (fx, fy) = ((cx - ix as f64) as f32, (cy - iy as f64) as f32);
+                    let k = iy * g.ancho + ix;
+                    let (p, q) = (&g.datos[k..k + 2], &g.datos[k + g.ancho..k + g.ancho + 2]);
+                    let u = p[0] + (p[1] - p[0]) * fx;
+                    let v = q[0] + (q[1] - q[0]) * fx;
+                    fila[(bx + i) % T] += u + (v - u) * fy;
+                }
+                let n = (i1 - i0) as f64;
+                z.1 += n * (x0 + (i0 + i1 - 1) as f64 / 2.0);
+                z.2 += n * y;
+                z.3 += i1 - i0;
             }
         }
         for z in zonas.iter_mut().filter(|z| z.3 > 0) {
@@ -504,33 +533,28 @@ impl Estimador {
         Pliegue { zonas }
     }
 
-    /// Correlación circular de una tesela con el patrón. El valor en `(dx, dy)` corresponde a que
-    /// el patrón esté corrido esa cantidad.
-    fn correlacion(&self, tesela: &[f32]) -> Vec<f32> {
+    /// Correlación circular de una tesela con el patrón, y con el patrón girado media vuelta en la
+    /// parte imaginaria. El valor en `(dx, dy)` corresponde a que el patrón esté corrido esa cantidad.
+    fn correlacion(&self, tesela: &[f32]) -> Vec<Complejo> {
         let mut z: Vec<Complejo> = tesela.iter().map(|v| Complejo::nuevo(*v, 0.0)).collect();
         self.fft.aplicar(&mut z, false);
         for (c, p) in z.iter_mut().zip(&self.patron) {
-            *c = c.por(*p);
+            // Girar una señal real media vuelta conjuga su DFT: F P* + i F* P*.
+            let (a, b) = (c.por(*p), c.conj().por(*p));
+            *c = Complejo::nuevo(a.re - b.im, a.im + b.re);
         }
         self.fft.aplicar(&mut z, true);
-        z.iter().map(|c| c.re).collect()
+        z
     }
 
-    /// Correlación de la ventana entera bajo `a`: deja la traslación en `a` y devuelve el puntaje.
-    fn centrar(&self, g: &PlanoY, a: &mut Afin, region: [f64; 4]) -> (f64, Pliegue) {
+    /// Puntaje y corrimiento del patrón en la ventana entera, tal cual y con media vuelta.
+    fn ubicar(&self, p: &Pliegue) -> [(f64, f64, f64); 2] {
         const T: usize = TESELA;
-        let p = self.plegar(g, a, region);
         let mut suma = vec![0f32; T * T];
         for z in &p.zonas {
             suma.iter_mut().zip(&z.0).for_each(|(s, v)| *s += v);
         }
         let c = self.correlacion(&suma);
-        let rms = (c.iter().map(|v| (v * v) as f64).sum::<f64>() / c.len() as f64).sqrt();
-        let (i, m) = c
-            .iter()
-            .enumerate()
-            .max_by(|a, b| a.1.total_cmp(b.1))
-            .map_or((0, 0.0), |(i, m)| (i, *m as f64));
         let sg = |v: usize| {
             if v > T / 2 {
                 v as f64 - T as f64
@@ -538,27 +562,35 @@ impl Estimador {
                 v as f64
             }
         };
-        // El patrón aparece corrido (dx, dy): el origen verdadero está ahí.
-        let (dx, dy) = (sg(i % T), sg(i / T));
-        let (tx, ty) = a.aplicar(dx, dy);
-        a.t = [tx, ty];
-        (m / rms.max(1e-12), p)
+        [|c: &Complejo| c.re, |c: &Complejo| c.im].map(|f| {
+            let rms = (c.iter().map(|v| f(v).powi(2) as f64).sum::<f64>() / c.len() as f64).sqrt();
+            let (i, m) =
+                c.iter()
+                    .map(f)
+                    .enumerate()
+                    .fold((0, f32::MIN), |m, v| if v.1 > m.1 { v } else { m });
+            (m as f64 / rms.max(1e-12), sg(i % T), sg(i / T))
+        })
     }
 
     /// Verifica una candidata en las dos orientaciones que comparten magnitud.
     pub fn verificar(&self, g: &PlanoY, c: &Candidata, lado: usize) -> Candidata {
-        let mut mejor = *c;
-        for s in [1.0, -1.0] {
-            let mut a = c.afin;
-            a.m.iter_mut().for_each(|v| *v *= s);
-            a.t = [g.ancho as f64 / 2.0, g.alto as f64 / 2.0];
-            let Some(region) = region_central(&a, g, lado) else {
-                continue;
-            };
-            let (z, _) = self.centrar(g, &mut a, region);
+        let mut a = c.afin;
+        // El origen en el centro de la ventana: media vuelta solo cambia el signo de la matriz.
+        a.t = [(g.ancho - 1) as f64 / 2.0, (g.alto - 1) as f64 / 2.0];
+        let mut mejor = Candidata { fase: 0.0, ..*c };
+        let Some(region) = region_central(&a, g, lado) else {
+            return mejor;
+        };
+        let [directa, girada] = self.ubicar(&self.plegar(g, &a, region));
+        for ((z, dx, dy), signo) in [(directa, 1.0), (girada, -1.0)] {
             if z > mejor.fase {
+                let mut b = a;
+                b.m.iter_mut().for_each(|v| *v *= signo);
+                let (tx, ty) = b.aplicar(dx, dy);
+                b.t = [tx, ty];
                 mejor = Candidata {
-                    afin: a,
+                    afin: b,
                     fase: z,
                     ..*c
                 };
@@ -576,7 +608,11 @@ impl Estimador {
             let Some(region) = region_central(&a, g, lado) else {
                 break;
             };
-            let (z, p) = self.centrar(g, &mut a, region);
+            let p = self.plegar(g, &a, region);
+            let [(z, dx, dy), _] = self.ubicar(&p);
+            // El patrón aparece corrido (dx, dy): el origen verdadero está ahí.
+            let (tx, ty) = a.aplicar(dx, dy);
+            a.t = [tx, ty];
             if vuelta > 0 && z < mejor.fase * 0.98 {
                 break;
             }
@@ -590,22 +626,18 @@ impl Estimador {
             if vuelta == vueltas {
                 break;
             }
-            // Tras centrar, el origen se movió: los pliegues están corridos (dx, dy) enteros
-            // respecto a la nueva `a`. Se vuelve a plegar en la vuelta siguiente; aquí basta con
-            // buscar cada zona alrededor del corrimiento común.
-            let q = self.plegar(g, &a, region_central(&a, g, lado).unwrap_or(region));
-            drop(p);
             let mut obs: Vec<[f64; 5]> = Vec::new();
-            for (t, x, y, n) in &q.zonas {
+            for (t, x, y, n) in &p.zonas {
                 if *n < T * T / 8 {
                     continue;
                 }
-                let c = self.correlacion(t);
+                let c: Vec<f32> = self.correlacion(t).iter().map(|c| c.re).collect();
                 let rms = (c.iter().map(|v| (v * v) as f64).sum::<f64>() / c.len() as f64).sqrt();
-                if let Some((dx, dy, m)) = pico_cercano(&c, 6) {
+                // Cada zona se busca alrededor del corrimiento común.
+                if let Some((ex, ey, m)) = pico_cercano(&c, (dx as isize, dy as isize), 6) {
                     let snr = m / rms.max(1e-12);
                     if snr > 2.5 {
-                        obs.push([*x, *y, dx, dy, snr * snr]);
+                        obs.push([x - dx, y - dy, ex, ey, snr * snr]);
                     }
                 }
             }
@@ -640,7 +672,15 @@ impl Estimador {
         }
         v.sort_by(|a, b| b.magnitud.total_cmp(&a.magnitud));
         v.truncate(q.candidatas + 2);
-        let mut v: Vec<Candidata> = v.iter().map(|c| self.verificar(g, c, 256)).collect();
+        let mut vistas: Vec<Candidata> = Vec::new();
+        for c in &v {
+            let c = self.verificar(g, c, 256);
+            vistas.push(c);
+            if c.fase >= FASE_SEGURA {
+                break;
+            }
+        }
+        let mut v = vistas;
         v.sort_by(|a, b| b.fase.total_cmp(&a.fase));
         v.truncate(FINALISTAS);
         let mut v: Vec<Candidata> = v.iter().map(|c| self.afinar(g, c, 256, 4)).collect();
@@ -750,10 +790,14 @@ fn region_central(a: &Afin, g: &PlanoY, lado: usize) -> Option<[f64; 4]> {
     (xb - xa >= 16.0 && yb - ya >= 16.0).then_some([xa, ya, xb, yb])
 }
 
-/// Máximo a menos de `r` del origen de una correlación circular, con ajuste parabólico.
-fn pico_cercano(c: &[f32], r: isize) -> Option<(f64, f64, f64)> {
+/// Máximo a menos de `r` de `centro` en una correlación circular, con ajuste parabólico. Devuelve la
+/// distancia al centro y el valor.
+fn pico_cercano(c: &[f32], centro: (isize, isize), r: isize) -> Option<(f64, f64, f64)> {
     const T: isize = TESELA as isize;
-    let v = |x: isize, y: isize| c[(y.rem_euclid(T) * T + x.rem_euclid(T)) as usize] as f64;
+    let v = |x: isize, y: isize| {
+        let (x, y) = ((x + centro.0).rem_euclid(T), (y + centro.1).rem_euclid(T));
+        c[(y * T + x) as usize] as f64
+    };
     let mut m = (f64::MIN, 0, 0);
     for y in -r..=r {
         for x in -r..=r {

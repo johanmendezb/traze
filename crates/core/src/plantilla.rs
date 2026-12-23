@@ -124,3 +124,49 @@ impl Plantilla {
         v
     }
 }
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    fn de(s: u64) -> Plantilla {
+        Plantilla::nueva(Rng::con_semilla(s))
+    }
+
+    #[test]
+    fn un_piloto_por_grupo_de_cuatro() {
+        for s in 0..50 {
+            let p = de(s);
+            for g in 0..16 {
+                let (gx, gy) = (g % 4, g / 4);
+                let n = (0..4)
+                    .filter(|r| p.es_piloto((2 * gy + r / 2) * 8 + 2 * gx + r % 2))
+                    .count();
+                assert_eq!(n, 1);
+            }
+        }
+    }
+
+    #[test]
+    fn dos_llaves_dan_picos_distintos_y_el_contenido_no_cuenta() {
+        let k = |b| LlaveCliente::desde_bytes([b; 32]);
+        let (a, b) = (Plantilla::de_llave(&k(1)), Plantilla::de_llave(&k(2)));
+        assert_eq!(a.patron(), Plantilla::de_llave(&k(1)).patron());
+        let (pa, pb) = (a.patron(), b.patron());
+        let punto = |x: &[f32], y: &[f32]| x.iter().zip(y).map(|(a, b)| a * b).sum::<f32>();
+        let c = punto(&pa, &pb) / (punto(&pa, &pa) * punto(&pb, &pb)).sqrt();
+        assert!(c.abs() < 0.4, "{c}");
+    }
+
+    #[test]
+    fn picos_en_la_corona_media_con_pesos_normalizados() {
+        let v = de(3).picos(250);
+        assert_eq!(v.len(), 250);
+        assert!(v.iter().all(|p| {
+            let r = (p.u * p.u + p.v * p.v).sqrt();
+            (0.03..=0.3).contains(&r) && p.u >= 0.0
+        }));
+        assert!((v.iter().map(|p| p.peso * p.peso).sum::<f32>() - 1.0).abs() < 1e-4);
+        assert!(v[0].peso > 3.0 * v[249].peso);
+    }
+}

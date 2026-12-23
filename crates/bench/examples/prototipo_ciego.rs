@@ -3,6 +3,8 @@
 //!
 //! `cargo run --release -p traze-bench --example prototipo_ciego -- [pruebas] [lado]`
 
+#![allow(clippy::type_complexity)]
+
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 use traze_attacks::{aplicar_imagen, Ataque};

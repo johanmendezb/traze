@@ -36,7 +36,7 @@ const PRUEBAS_RAPIDAS: usize = 200;
 
 /// Tabla aparte con tamaños reales: (ancho, alto, pruebas por fila).
 const TAMANOS: [(u32, u32, usize); 2] = [(1080, 1350, 2000), (4000, 3000, 120)];
-const FILAS_TAMANOS: [&str; 15] = [
+const FILAS_TAMANOS: [&str; 16] = [
     "ninguno",
     "recorte-50",
     "recorte-75",
@@ -46,6 +46,7 @@ const FILAS_TAMANOS: [&str; 15] = [
     "combo-escala-jpeg",
     "combo-recorte-escala",
     "combo-rotacion-recorte",
+    "geometria-al-azar",
     "volteo",
     "plana-jpeg-75",
     "limpio-jpeg-75",
@@ -69,7 +70,7 @@ struct Args {
     #[arg(long)]
     exigir_metas: bool,
     /// Solo las filas cuyo identificador empieza así (ninguno, recorte, escala, jpeg, combo,
-    /// rotacion, volteo, cien, plana, limpio, llave, original, registro).
+    /// rotacion, geometria, volteo, cien, plana, limpio, llave, original, registro).
     #[arg(long)]
     solo: Option<String>,
     /// Imprime los fallos de cada fila por escena.
@@ -577,7 +578,7 @@ fn principal(a: &Args, todas: &[Fila], ataques: &[Ataque], hilos: usize) -> bool
         let (t, bien) = invisibilidad(a, if a.rapido { 20 } else { 100 }, (LADO, LADO), hilos);
         let _ = writeln!(md, "{t}");
         let _ = writeln!(md, "{}", inocentes(a, todas, n, hilos));
-        let v = velocidad::medir_12mp(a.semilla);
+        let v = velocidad::medir_12mp(a.semilla, a.rapido);
         md.push_str(&texto_velocidad(&v));
         let ciega = v.deteccion.iter().filter(|d| !d.0.starts_with("limpio"));
         ok &= bien && v.embebido_ms < META_MS_12MP;
@@ -598,7 +599,10 @@ fn main() {
         .hilos
         .unwrap_or_else(|| std::thread::available_parallelism().map_or(1, |v| v.get()));
     if a.velocidad {
-        println!("{}", texto_velocidad(&velocidad::medir_12mp(a.semilla)));
+        println!(
+            "{}",
+            texto_velocidad(&velocidad::medir_12mp(a.semilla, a.rapido))
+        );
         return;
     }
     let todas = filas::filas();

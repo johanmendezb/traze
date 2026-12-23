@@ -1,4 +1,4 @@
-//! Transformación afín entre el original y la copia, y remuestreo del detector.
+//! Transformación afín entre el original y la copia, e interpolación bicúbica del detector.
 
 use crate::PlanoY;
 
@@ -127,15 +127,49 @@ pub fn bicubica(p: &PlanoY, x: f64, y: f64) -> Option<f32> {
     Some(s)
 }
 
-/// Lleva la copia a la rejilla del original: el píxel `(i, j)` de la salida es el punto
-/// `(x0 + i, y0 + j)` del original. Lo que queda fuera de la copia sale como NaN.
-pub fn enderezar(copia: &PlanoY, a: &Afin, x0: f64, y0: f64, ancho: usize, alto: usize) -> PlanoY {
-    let mut out = PlanoY::nuevo(ancho, alto);
-    for j in 0..alto {
-        for i in 0..ancho {
-            let (x, y) = a.aplicar(x0 + i as f64, y0 + j as f64);
-            out.datos[j * ancho + i] = bicubica(copia, x, y).unwrap_or(f32::NAN);
-        }
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+    use crate::{propiedad, prueba::*};
+
+    #[test]
+    fn inversa_composicion_y_lectura_de_partes() {
+        propiedad!(
+            "afin",
+            10_000,
+            |g| (
+                (g.real(0.4, 2.5), g.real(-179.0, 179.0)),
+                (g.real(-300.0, 300.0), g.entero(0, 1))
+            ),
+            |&((e, grados), (t, v)): &((f64, f64), (f64, u64))| {
+                if e < 0.1 {
+                    return Ok(());
+                }
+                let mut a = Afin::de_partes(e, e, grados, v == 1);
+                a.t = [t, -t / 2.0];
+                exigir((a.escala() - e).abs() < 1e-9, "escala")?;
+                exigir((a.rotacion() - grados).abs() < 1e-6, "rotación")?;
+                exigir(a.volteada() == (v == 1), "volteo")?;
+                let i = a.inversa().ok_or("sin inversa")?.tras(&a);
+                let (x, y) = i.aplicar(12.0, -7.0);
+                exigir(
+                    (x - 12.0).abs() < 1e-6 && (y + 7.0).abs() < 1e-6,
+                    "la inversa no deshace",
+                )
+            }
+        );
     }
-    out
+
+    #[test]
+    fn bicubica_exacta_en_la_rejilla_y_en_rampas() {
+        let mut p = PlanoY::nuevo(20, 16);
+        for (i, v) in p.datos.iter_mut().enumerate() {
+            *v = 3.0 * (i % 20) as f32 - 2.0 * (i / 20) as f32;
+        }
+        assert_eq!(bicubica(&p, 4.0, 5.0), Some(2.0));
+        let v = bicubica(&p, 7.3, 8.6).unwrap();
+        assert!((v - (3.0 * 7.3 - 2.0 * 8.6)).abs() < 1e-4);
+        assert!(bicubica(&p, -0.1, 3.0).is_none() && bicubica(&p, 3.0, 15.5).is_none());
+        assert!(bicubica(&p, 19.0, 15.0).is_some() && bicubica(&p, f64::NAN, 1.0).is_none());
+    }
 }

@@ -31,7 +31,7 @@ enum Orden {
     Embed {
         entrada: PathBuf,
         salida: PathBuf,
-        /// Token opaco del comprador (en H1, su índice entre 0 y 1023).
+        /// Token opaco del comprador (su índice entre 0 y 1023).
         #[arg(long)]
         token: String,
         /// Archivo con la llave del cliente, `[ID:]` y 64 caracteres hexadecimales. Si falta, se usa
@@ -42,10 +42,13 @@ enum Orden {
     /// Detecta qué comprador corresponde a una copia sospechosa.
     Detect {
         sospechosa: PathBuf,
-        /// El mismo archivo original que se marcó, byte a byte (modo informado). En H1 es
-        /// obligatorio.
+        /// El mismo archivo original que se marcó, byte a byte (modo informado).
         #[arg(long)]
         original: Option<PathBuf>,
+        /// Sin el original (modo ciego): identificador de contenido que imprimió `embed`. Se repite
+        /// para probar varios archivos candidatos.
+        #[arg(long, conflicts_with = "original")]
+        contenido: Vec<String>,
         /// Archivo de llave. Se repite para probar también llaves anteriores. Si falta, se usa la
         /// ruta de TRAZE_LLAVE_ARCHIVO.
         #[arg(long)]
@@ -135,11 +138,13 @@ fn correr(cli: Cli) -> Result<(), String> {
             let marcada = capas::marcar_imagen(&img, &pedido, &llave).map_err(|e| e.to_string())?;
             guardar(&marcada, &salida)?;
             println!("marcada: {}", salida.display());
+            println!("contenido: {}", contenido.a_hex());
             Ok(())
         }
         Orden::Detect {
             sospechosa,
             original,
+            contenido,
             llave,
         } => {
             let rutas = if llave.is_empty() {
@@ -152,17 +157,25 @@ fn correr(cli: Cli) -> Result<(), String> {
                 .map(|r| leer_llave(r))
                 .collect::<Result<Vec<_>, _>>()?;
             let (s, _) = abrir(&sospechosa)?;
-            let (o, contenido, modo) = match original {
+            let (o, contenidos, modo) = match original {
                 Some(r) => {
                     let (o, c) = abrir(&r)?;
-                    (Some(o), c, Modo::Informado)
+                    (Some(o), vec![c], Modo::Informado)
                 }
-                None => (None, IdContenido([0; 32]), Modo::Ciego),
+                None if contenido.is_empty() => {
+                    return Err("falta --original o al menos un --contenido".into())
+                }
+                None => {
+                    let c = contenido.iter().map(|c| IdContenido::desde_hex(c));
+                    let c = c.collect::<Result<Vec<_>, _>>();
+                    (None, c.map_err(|e| e.to_string())?, Modo::Ciego)
+                }
             };
-            let d = imagen::detectar(&s, o.as_ref(), modo, &contenido, &llaves)
+            let d = imagen::detectar(&s, o.as_ref(), modo, &contenidos, &llaves)
                 .map_err(|e| e.to_string())?;
             match d.acusados.first() {
-                Some(a) => println!(
+                Some(a) => {
+                    println!(
                     "comprador: {} (puntaje {:.1} sigma, umbral {:.1}, probabilidad de acusar por error menor que {:.0e}, llave {}, versión {})",
                     a.token.0,
                     a.puntaje_sigma,
@@ -170,7 +183,9 @@ fn correr(cli: Cli) -> Result<(), String> {
                     a.prob_falsa,
                     a.id_llave.0,
                     a.version.numero()
-                ),
+                );
+                    println!("contenido: {}", a.contenido.a_hex());
+                }
                 None => println!(
                     "sin marca (puntaje máximo {:.1} sigma, umbral {:.1})",
                     d.puntaje_maximo, d.umbral

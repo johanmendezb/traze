@@ -31,7 +31,8 @@ fn medir<T>(n: usize, mut f: impl FnMut() -> T) -> f64 {
     mediana(&mut v)
 }
 
-pub fn medir_12mp(semilla: u64) -> Tiempos {
+/// Con `rapido` deja fuera los archivos limpios, que agotan la búsqueda y no tienen meta.
+pub fn medir_12mp(semilla: u64, rapido: bool) -> Tiempos {
     let mut rng = Rng::con_semilla(semilla);
     let rgb = traze_synth::imagen(Escena::Mezcla, 4000, 3000, &mut rng);
     let contenido = IdContenido::de_bytes(rgb.as_raw());
@@ -104,6 +105,7 @@ pub fn medir_12mp(semilla: u64) -> Tiempos {
         ),
     ]
     .into_iter()
+    .filter(|c| !(rapido && c.0.starts_with("limpio")))
     .map(|(nombre, copia, ataque)| {
         let s = aplicar_imagen(copia, &ataque, &mut rng);
         let k = std::slice::from_ref(&llave);

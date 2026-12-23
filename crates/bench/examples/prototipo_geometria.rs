@@ -3,6 +3,8 @@
 //!
 //! `cargo run --release -p traze-bench --example prototipo_geometria -- [pruebas] [lado]`
 
+#![allow(clippy::type_complexity)]
+
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 use traze_attacks::{aplicar_con_verdad, Ataque};
@@ -81,7 +83,10 @@ fn main() {
                     let t = std::time::Instant::now();
                     let v = {
                         let mut v = est.estimar(&traze_core::ciego::blanquear(&y), true);
-                        for mut c in est.estimar(&traze_core::ciego::blanquear(&traze_core::ciego::reducir(&y)), false) {
+                        for mut c in est.estimar(
+                            &traze_core::ciego::blanquear(&traze_core::ciego::reducir(&y)),
+                            false,
+                        ) {
                             c.afin.m.iter_mut().for_each(|m| *m *= 2.0);
                             c.afin.t.iter_mut().for_each(|t| *t = 2.0 * *t + 0.5);
                             v.push(c);
@@ -91,29 +96,26 @@ fn main() {
                     };
                     let ms = t.elapsed().as_secs_f64() * 1e3;
                     let g: Candidata = v[0];
-                    if std::env::var("DIAG").is_ok() && g.fase < 7.0 {
-                        let b = traze_core::ciego::blanquear(&y);
-                        let c0 = Candidata { afin: verdad, magnitud: 0.0, fase: 0.0 };
-                        let vf = est.verificar(&b.plano, &c0, 256);
-                        let mut l = Vec::new();
-                        est.magnitud(&est.mapa(&b), 1.0, false, None, &mut l);
-                        let pos = l.iter().position(|k| (k.afin.escala() / verdad.escala()).ln().abs() < 0.02 && (k.afin.rotacion() - verdad.rotacion()).abs() < 1.1);
-                        println!("  {ie} fase en la verdad {:.1}, elegida {:.1}; puesto {:?} {:?} primero {:.1}", vf.fase, g.fase, pos, pos.map(|p| l[p].magnitud), l[0].magnitud);
-                    }
                     let d = verdad.inversa().unwrap().tras(&g.afin);
                     // Bien si, descontando teselas enteras, ningún punto del centro se corre 1,5 px.
                     let (cx, cy) = (c.width() as f64 / 2.0, c.height() as f64 / 2.0);
                     let (ox, oy) = g.afin.inversa().unwrap_or(Afin::IDENTIDAD).aplicar(cx, cy);
                     let mut peor = 0f64;
                     let (px, py) = d.aplicar(ox, oy);
-                    let base = (((px - ox) / 64.0).round() * 64.0, ((py - oy) / 64.0).round() * 64.0);
+                    let base = (
+                        ((px - ox) / 64.0).round() * 64.0,
+                        ((py - oy) / 64.0).round() * 64.0,
+                    );
                     for (ex, ey) in [(-60.0, -60.0), (60.0, -60.0), (-60.0, 60.0), (60.0, 60.0)] {
                         let (qx, qy) = d.aplicar(ox + ex, oy + ey);
                         peor = peor.max((qx - ox - ex - base.0).hypot(qy - oy - ey - base.1));
                     }
                     let es = 100.0 * (g.afin.escala() / verdad.escala() - 1.0).abs();
                     let ro = (g.afin.rotacion() - verdad.rotacion()).abs();
-                    datos.lock().unwrap().push((ie, peor < 1.5, es, ro, g.fase, ms));
+                    datos
+                        .lock()
+                        .unwrap()
+                        .push((ie, peor < 1.5, es, ro, g.fase, ms));
                 });
             }
         });

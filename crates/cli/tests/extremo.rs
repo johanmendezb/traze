@@ -98,7 +98,7 @@ fn embed_ataque_y_detect() {
     );
     let t = texto(&r);
     assert!(r.status.success() && t.contains("comprador: 731 "), "{t}");
-    assert!(t.contains("llave 1, versión 1"), "{t}");
+    assert!(t.contains("llave 1, versión 2"), "{t}");
 
     // Por variable de entorno, sin la llave que marcó.
     let t = texto(&traze(&[&"detect", &s, &"--original", &o], Some(&k)));
@@ -110,6 +110,31 @@ fn embed_ataque_y_detect() {
         None,
     ));
     assert!(t.contains("sin marca"), "{t}");
+}
+
+/// Sin el original: basta el identificador que imprimió `embed`, entre varios candidatos.
+#[test]
+fn detect_ciego() {
+    let c = Carpeta::nueva("ciego");
+    let k = c.llave("a.key", 0, 21, 0o600);
+    let (o, m) = (c.original("o.png", 22), c.ruta("m.png"));
+    let r = traze(&[&"embed", &o, &m, &"--token", &"58", &"--llave", &k], None);
+    let t = texto(&r);
+    let id = t.split("contenido: ").nth(1).unwrap().trim().to_string();
+    let marcada = image::open(&m).unwrap().to_rgb8();
+    let s = c.ruta("s.png");
+    let ataque = Ataque::Rotacion { grados: 4.0 };
+    aplicar_imagen(&marcada, &ataque, &mut Rng::con_semilla(23))
+        .save(&s)
+        .unwrap();
+    let otro = "ab".repeat(32);
+    let mut args: Vec<&dyn AsRef<Path>> = vec![&"detect", &s, &"--llave", &k];
+    args.extend([&"--contenido" as &dyn AsRef<Path>, &otro]);
+    let t = texto(&traze(&args, None));
+    assert!(t.contains("sin marca"), "{t}");
+    args.extend([&"--contenido" as &dyn AsRef<Path>, &id]);
+    let t = texto(&traze(&args, None));
+    assert!(t.contains("comprador: 58 ") && t.contains(&id), "{t}");
 }
 
 #[test]
@@ -128,7 +153,11 @@ fn errores_claros() {
         "entre 0 y 1023",
     );
     falla(&[&"embed", &o, &m, &"--token", &"1"], "TRAZE_LLAVE_ARCHIVO");
-    falla(&[&"detect", &o, &"--llave", &k], "H2");
+    falla(&[&"detect", &o, &"--llave", &k], "--contenido");
+    falla(
+        &[&"detect", &o, &"--llave", &k, &"--contenido", &"abc"],
+        "64 caracteres",
+    );
     #[cfg(unix)]
     {
         let abierta = c.llave("b.key", 0, 1, 0o644);

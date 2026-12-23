@@ -57,6 +57,28 @@ impl IdContenido {
     pub fn de_bytes(archivo: &[u8]) -> Self {
         Self(crate::sha256::sha256(archivo))
     }
+
+    pub fn a_hex(&self) -> String {
+        crate::sha256::hex(&self.0)
+    }
+
+    /// Lee 64 caracteres hexadecimales.
+    pub fn desde_hex(texto: &str) -> Resultado<Self> {
+        let mal = || {
+            Error::FormatoInvalido(
+                "el identificador de contenido debe tener 64 caracteres hexadecimales".into(),
+            )
+        };
+        let t = texto.trim();
+        if t.len() != 64 || !t.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Err(mal());
+        }
+        let mut b = [0u8; 32];
+        for (i, v) in b.iter_mut().enumerate() {
+            *v = u8::from_str_radix(&t[2 * i..2 * i + 2], 16).map_err(|_| mal())?;
+        }
+        Ok(Self(b))
+    }
 }
 
 #[cfg(test)]
@@ -72,6 +94,15 @@ mod pruebas {
                 VersionAlgoritmo::try_from(n),
                 Err(Error::VersionDesconocida(m)) if m == n
             ));
+        }
+    }
+
+    #[test]
+    fn contenido_en_hexadecimal_ida_y_vuelta() {
+        let c = IdContenido::de_bytes(b"archivo");
+        assert_eq!(IdContenido::desde_hex(&c.a_hex()).unwrap(), c);
+        for malo in ["", "abc", &"zz".repeat(32), &"é".repeat(32)] {
+            assert!(IdContenido::desde_hex(malo).is_err(), "{malo}");
         }
     }
 }

@@ -2,8 +2,9 @@
 
 use traze_core::{
     afin::{bicubica, Afin},
-    capas, color,
+    capas, ciego, color,
     imagen::{detectar_ciego_forzado, detectar_ciego_rgb, detectar_informado_rgb, umbral_ciego},
+    plantilla::Plantilla,
     rng::Rng,
     IdContenido, LlaveCliente, VersionAlgoritmo,
 };
@@ -109,6 +110,35 @@ fn geometria_ciega_forzada_no_acusa_a_otro() {
         for g in mal {
             let d = detectar_ciego_forzado(&m, &[C], &llave, &[g]);
             assert!(d.acusados.iter().all(|a| a.token.0 == "77"), "{g:?}");
+        }
+    }
+}
+
+/// Los 40 picos más fuertes de la plantilla sobresalen de su vecindad en la DFT de una imagen marcada
+/// sin ataque: más de 6 dB en todas las escenas menos la textura.
+#[test]
+fn picos_de_la_plantilla_sobre_6_db() {
+    for (i, e) in Escena::TODAS.iter().enumerate() {
+        let mut r = Rng::con_semilla(90 + i as u64);
+        let o = traze_synth::imagen(*e, 256, 256, &mut r);
+        let llave = LlaveCliente::desde_bytes([i as u8; 32]);
+        let picos = Plantilla::de_llave(&llave).picos(40);
+        let media = |img: &image::RgbImage| {
+            let b = ciego::blanquear(&color::luminancia(img));
+            let k = |f: f64| (f * b.n as f64).round().rem_euclid(b.n as f64) as usize;
+            let s: f32 = picos
+                .iter()
+                .map(|p| b.potencia[k(p.v) * b.n + k(p.u)])
+                .sum();
+            10.0 * (s as f64 / picos.len() as f64).log10()
+        };
+        let (con, sin) = (media(&capas::marcar_rgb(&o, 5, &llave, &C)), media(&o));
+        println!("{}: {con:.1} dB, {sin:.1} dB sin marca", e.nombre());
+        // El grano de la textura tapa buena parte de los picos: ahí solo se exige que se noten.
+        if *e == Escena::Textura {
+            assert!(con > sin + 3.0, "{con:.1} {sin:.1}");
+        } else {
+            assert!(con > 6.0 && sin < 2.0, "{}: {con:.1} {sin:.1}", e.nombre());
         }
     }
 }

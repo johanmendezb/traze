@@ -147,17 +147,123 @@ impl Fft2d {
 
 /// FFT 2D por filas y columnas sobre datos en orden de fila.
 pub fn fft2d(datos: &mut [Complejo], ancho: usize, alto: usize, inversa: bool) {
+    Fft2d::nueva(ancho, alto).aplicar(datos, inversa);
+}
+
+/// Complejo en doble precisión, para quien necesite exactitud y no velocidad.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Complejo64 {
+    pub re: f64,
+    pub im: f64,
+}
+
+impl Complejo64 {
+    pub fn nuevo(re: f64, im: f64) -> Self {
+        Self { re, im }
+    }
+    fn giro(angulo: f64) -> Self {
+        let (s, c) = mate::seno_coseno(angulo);
+        Self::nuevo(c, s)
+    }
+    fn por(self, o: Self) -> Self {
+        Self::nuevo(
+            self.re * o.re - self.im * o.im,
+            self.re * o.im + self.im * o.re,
+        )
+    }
+    fn conj(self) -> Self {
+        Self::nuevo(self.re, -self.im)
+    }
+}
+
+/// FFT 1D en f64 de cualquier longitud: radix 2 si es potencia de 2 y Bluestein si no. La inversa
+/// divide por la longitud.
+pub fn fft1d_f64(d: &mut [Complejo64], inversa: bool) {
+    let n = d.len();
+    if n < 2 {
+        return;
+    }
+    if inversa {
+        // La inversa es la directa entre conjugadas.
+        d.iter_mut().for_each(|c| *c = c.conj());
+        fft1d_f64(d, false);
+        let f = 1.0 / n as f64;
+        d.iter_mut()
+            .for_each(|c| *c = Complejo64::nuevo(c.re * f, -c.im * f));
+        return;
+    }
+    if n.is_power_of_two() {
+        radix2(d);
+        return;
+    }
+    // Bluestein: con kt = (k^2 + t^2 - (k - t)^2) / 2, la DFT es una convolución, y esa se hace con
+    // potencias de 2.
+    let m = (2 * n - 1).next_power_of_two();
+    let chirp: Vec<Complejo64> = (0..n)
+        .map(|k| {
+            // k^2 módulo 2n mantiene pequeño el ángulo.
+            let q = (k as u128 * k as u128 % (2 * n) as u128) as f64;
+            Complejo64::giro(-std::f64::consts::PI * q / n as f64)
+        })
+        .collect();
+    let mut a = vec![Complejo64::default(); m];
+    let mut b = vec![Complejo64::default(); m];
+    for k in 0..n {
+        a[k] = d[k].por(chirp[k]);
+        b[k] = chirp[k].conj();
+        b[(m - k) % m] = b[k];
+    }
+    radix2(&mut a);
+    radix2(&mut b);
+    a.iter_mut().zip(&b).for_each(|(x, y)| *x = x.por(*y));
+    fft1d_f64(&mut a, true);
+    for k in 0..n {
+        d[k] = a[k].por(chirp[k]);
+    }
+}
+
+fn radix2(d: &mut [Complejo64]) {
+    let n = d.len();
+    let bits = n.trailing_zeros();
+    for i in 0..n {
+        let j = i.reverse_bits() >> (usize::BITS - bits);
+        if j > i {
+            d.swap(i, j);
+        }
+    }
+    let giros: Vec<Complejo64> = (0..n / 2)
+        .map(|k| Complejo64::giro(-2.0 * std::f64::consts::PI * k as f64 / n as f64))
+        .collect();
+    let mut mitad = 1;
+    while mitad < n {
+        for tramo in d.chunks_exact_mut(2 * mitad) {
+            let (a, b) = tramo.split_at_mut(mitad);
+            for (k, (x, y)) in a.iter_mut().zip(b).enumerate() {
+                let (u, v) = (*x, y.por(giros[k * (n / (2 * mitad))]));
+                *x = Complejo64::nuevo(u.re + v.re, u.im + v.im);
+                *y = Complejo64::nuevo(u.re - v.re, u.im - v.im);
+            }
+        }
+        mitad *= 2;
+    }
+}
+
+/// FFT 2D en f64 de cualquier tamaño.
+pub fn fft2d_f64(datos: &mut [Complejo64], ancho: usize, alto: usize, inversa: bool) {
     assert_eq!(datos.len(), ancho * alto);
-    let p = Plan::nuevo(ancho, inversa);
-    for fila in datos.chunks_exact_mut(ancho) {
-        p.aplicar(fila);
+    for fila in datos.chunks_exact_mut(ancho.max(1)) {
+        fft1d_f64(fila, inversa);
     }
-    let mut t = transponer(datos, ancho, alto);
-    let p = Plan::nuevo(alto, inversa);
-    for fila in t.chunks_exact_mut(alto) {
-        p.aplicar(fila);
+    let mut columna = vec![Complejo64::default(); alto];
+    for x in 0..ancho {
+        for y in 0..alto {
+            columna[y] = datos[y * ancho + x];
+        }
+        fft1d_f64(&mut columna, inversa);
+        for y in 0..alto {
+            datos[y * ancho + x] = columna[y];
+        }
     }
-    datos.copy_from_slice(&transponer(&t, alto, ancho));
 }
 
 #[cfg(test)]
@@ -207,6 +313,80 @@ mod pruebas {
             for (a, b) in f.iter().zip(&d) {
                 assert!((a.re - b.re).abs() < 1e-2 && a.im.abs() < 1e-2);
             }
+        }
+    }
+
+    fn azar64(n: usize, r: &mut Rng) -> Vec<Complejo64> {
+        (0..n)
+            .map(|_| Complejo64::nuevo(255.0 * r.uniforme(), 255.0 * r.uniforme()))
+            .collect()
+    }
+
+    fn error_relativo(a: &[Complejo64], b: &[Complejo64]) -> f64 {
+        let e = |f: &dyn Fn(usize) -> (f64, f64)| {
+            (0..a.len())
+                .map(|i| f(i).0.powi(2) + f(i).1.powi(2))
+                .sum::<f64>()
+                .sqrt()
+        };
+        e(&|i| (a[i].re - b[i].re, a[i].im - b[i].im)) / e(&|i| (b[i].re, b[i].im))
+    }
+
+    #[test]
+    fn f64_ida_y_vuelta_en_potencias_de_2_y_mixtos() {
+        let mut r = Rng::con_semilla(11);
+        for n in [
+            1, 2, 3, 7, 12, 64, 97, 100, 360, 1000, 1001, 1024, 1080, 4096,
+        ] {
+            let d = azar64(n, &mut r);
+            let mut f = d.clone();
+            fft1d_f64(&mut f, false);
+            fft1d_f64(&mut f, true);
+            assert!(error_relativo(&f, &d) < 1e-9, "{n}");
+        }
+        for (w, h) in [(64, 32), (60, 45), (17, 128)] {
+            let d = azar64(w * h, &mut r);
+            let mut f = d.clone();
+            fft2d_f64(&mut f, w, h, false);
+            fft2d_f64(&mut f, w, h, true);
+            assert!(error_relativo(&f, &d) < 1e-9, "{w}x{h}");
+        }
+    }
+
+    #[test]
+    fn f64_coincide_con_la_dft_directa() {
+        let mut r = Rng::con_semilla(12);
+        for n in [5, 16, 30, 49, 128] {
+            let d = azar64(n, &mut r);
+            let directa: Vec<Complejo64> = (0..n)
+                .map(|k| {
+                    d.iter()
+                        .enumerate()
+                        .fold(Complejo64::default(), |s, (t, c)| {
+                            let a = -2.0 * std::f64::consts::PI * ((k * t) % n) as f64 / n as f64;
+                            let v = c.por(Complejo64::nuevo(a.cos(), a.sin()));
+                            Complejo64::nuevo(s.re + v.re, s.im + v.im)
+                        })
+                })
+                .collect();
+            let mut f = d.clone();
+            fft1d_f64(&mut f, false);
+            assert!(error_relativo(&f, &directa) < 1e-9, "{n}");
+        }
+    }
+
+    #[test]
+    fn plan_reutilizable_igual_a_la_funcion() {
+        let mut r = Rng::con_semilla(13);
+        let d: Vec<Complejo> = (0..32 * 64)
+            .map(|_| Complejo::nuevo(r.uniforme() as f32, 0.0))
+            .collect();
+        let plan = Fft2d::nueva(32, 64);
+        for inversa in [false, true] {
+            let (mut a, mut b) = (d.clone(), d.clone());
+            plan.aplicar(&mut a, inversa);
+            fft2d(&mut b, 32, 64, inversa);
+            assert_eq!(a, b);
         }
     }
 }
