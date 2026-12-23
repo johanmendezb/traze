@@ -15,3 +15,7 @@ path = "src/main.rs"
 clap = { workspace = true }
 traze-core = { workspace = true }
 image = { workspace = true }
+
+[dev-dependencies]
+traze-synth = { path = "../synth" }
+traze-attacks = { path = "../attacks" }

@@ -1,0 +1,141 @@
+//! La CLI de punta a punta: marca un archivo, lo ataca y detecta, ejecutando el binario.
+
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+
+use traze_attacks::{aplicar_imagen, Ataque};
+use traze_core::rng::Rng;
+use traze_synth::Escena;
+
+/// Carpeta temporal propia de cada prueba, que se borra al terminar.
+struct Carpeta(PathBuf);
+
+impl Carpeta {
+    fn nueva(nombre: &str) -> Self {
+        let p = std::env::temp_dir().join(format!("traze-{nombre}-{}", std::process::id()));
+        std::fs::create_dir_all(&p).unwrap();
+        Self(p)
+    }
+    fn ruta(&self, n: &str) -> PathBuf {
+        self.0.join(n)
+    }
+    /// Llave de prueba generada por semilla.
+    fn llave(&self, n: &str, id: u8, semilla: u64, permisos: u32) -> PathBuf {
+        let mut r = Rng::con_semilla(semilla);
+        let hex: String = (0..4).map(|_| format!("{:016x}", r.siguiente())).collect();
+        let p = self.ruta(n);
+        std::fs::write(&p, format!("{id}:{hex}\n")).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&p, std::fs::Permissions::from_mode(permisos)).unwrap();
+        }
+        p
+    }
+    fn original(&self, n: &str, semilla: u64) -> PathBuf {
+        let p = self.ruta(n);
+        traze_synth::imagen(Escena::Mezcla, 320, 272, &mut Rng::con_semilla(semilla))
+            .save(&p)
+            .unwrap();
+        p
+    }
+}
+
+impl Drop for Carpeta {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+fn traze(args: &[&dyn AsRef<Path>], entorno: Option<&Path>) -> Output {
+    let mut c = Command::new(env!("CARGO_BIN_EXE_traze"));
+    c.env_remove("TRAZE_LLAVE_ARCHIVO");
+    if let Some(e) = entorno {
+        c.env("TRAZE_LLAVE_ARCHIVO", e);
+    }
+    c.args(args.iter().map(|a| a.as_ref())).output().unwrap()
+}
+
+fn texto(o: &Output) -> String {
+    String::from_utf8_lossy(&o.stdout).into_owned() + &String::from_utf8_lossy(&o.stderr)
+}
+
+#[test]
+fn embed_ataque_y_detect() {
+    let c = Carpeta::nueva("extremo");
+    let (k, vieja) = (c.llave("a.key", 2, 1, 0o600), c.llave("v.key", 1, 2, 0o600));
+    let o = c.original("o.png", 3);
+    let m = c.ruta("m.png");
+    let r = traze(
+        &[&"embed", &o, &m, &"--token", &"731", &"--llave", &vieja],
+        None,
+    );
+    assert!(r.status.success(), "{}", texto(&r));
+
+    let marcada = image::open(&m).unwrap().to_rgb8();
+    let ataque = Ataque::Cadena(vec![
+        Ataque::Recorte { fraccion: 0.25 },
+        Ataque::Jpeg { calidad: 75 },
+    ]);
+    let s = c.ruta("s.png");
+    aplicar_imagen(&marcada, &ataque, &mut Rng::con_semilla(4))
+        .save(&s)
+        .unwrap();
+
+    // Tras rotar: la llave activa y la anterior.
+    let r = traze(
+        &[
+            &"detect",
+            &s,
+            &"--original",
+            &o,
+            &"--llave",
+            &k,
+            &"--llave",
+            &vieja,
+        ],
+        None,
+    );
+    let t = texto(&r);
+    assert!(r.status.success() && t.contains("comprador: 731 "), "{t}");
+    assert!(t.contains("llave 1, versión 1"), "{t}");
+
+    // Por variable de entorno, sin la llave que marcó.
+    let t = texto(&traze(&[&"detect", &s, &"--original", &o], Some(&k)));
+    assert!(t.contains("sin marca"), "{t}");
+    // Otro original.
+    let otro = c.original("otro.png", 5);
+    let t = texto(&traze(
+        &[&"detect", &m, &"--original", &otro, &"--llave", &vieja],
+        None,
+    ));
+    assert!(t.contains("sin marca"), "{t}");
+}
+
+#[test]
+fn errores_claros() {
+    let c = Carpeta::nueva("errores");
+    let o = c.original("o.png", 3);
+    let k = c.llave("a.key", 0, 1, 0o600);
+    let m = c.ruta("m.png");
+    let falla = |args: &[&dyn AsRef<Path>], que: &str| {
+        let r = traze(args, None);
+        let t = texto(&r);
+        assert!(!r.status.success() && t.contains(que), "{t}");
+    };
+    falla(
+        &[&"embed", &o, &m, &"--token", &"1024", &"--llave", &k],
+        "entre 0 y 1023",
+    );
+    falla(&[&"embed", &o, &m, &"--token", &"1"], "TRAZE_LLAVE_ARCHIVO");
+    falla(&[&"detect", &o, &"--llave", &k], "H2");
+    #[cfg(unix)]
+    {
+        let abierta = c.llave("b.key", 0, 1, 0o644);
+        falla(
+            &[&"embed", &o, &m, &"--token", &"1", &"--llave", &abierta],
+            "chmod 600",
+        );
+    }
+    assert!(!m.exists());
+}
