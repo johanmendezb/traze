@@ -21,6 +21,18 @@ impl Rng {
         Self { s }
     }
 
+    /// Siembra el estado completo de 256 bits con una semilla ya derivada (DEC-016).
+    pub fn desde_bytes(semilla: [u8; 32]) -> Self {
+        let mut s = [0u64; 4];
+        for (v, b) in s.iter_mut().zip(semilla.chunks_exact(8)) {
+            *v = b.iter().rev().fold(0, |a, x| (a << 8) | *x as u64);
+        }
+        if s == [0; 4] {
+            return Self::con_semilla(0); // el estado nulo no avanza
+        }
+        Self { s }
+    }
+
     pub fn siguiente(&mut self) -> u64 {
         let r = self.s[1].wrapping_mul(5).rotate_left(7).wrapping_mul(9);
         let t = self.s[1] << 17;

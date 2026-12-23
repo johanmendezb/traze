@@ -1262,7 +1262,9 @@ version = "0.0.0"
 dependencies = [
  "clap",
  "image",
+ "traze-attacks",
  "traze-core",
+ "traze-synth",
 ]
 
 [[package]]
@@ -1270,6 +1272,7 @@ name = "traze-core"
 version = "0.0.0"
 dependencies = [
  "image",
+ "traze-synth",
 ]
 
 [[package]]

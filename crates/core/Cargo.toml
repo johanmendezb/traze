@@ -9,3 +9,10 @@ publish.workspace = true
 
 [dependencies]
 image = { workspace = true }
+
+[features]
+# Arnés de propiedades propio (DEC-017) para las pruebas de los demás crates.
+arnes = []
+
+[dev-dependencies]
+traze-synth = { path = "../synth" }

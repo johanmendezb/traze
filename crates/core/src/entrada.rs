@@ -1,0 +1,107 @@
+//! Límites de entrada antes de decodificar (DEC-024): se lee la cabecera, se comprueba el tamaño
+//! declarado y solo entonces se reserva memoria.
+
+use crate::{Error, Resultado};
+
+#[derive(Clone, Copy, Debug)]
+pub struct Limites {
+    pub bytes: u64,
+    pub lado: u32,
+    pub pixeles: u64,
+}
+
+impl Default for Limites {
+    fn default() -> Self {
+        Self {
+            bytes: 256 << 20,
+            lado: 20_000,
+            pixeles: 100_000_000,
+        }
+    }
+}
+
+impl Limites {
+    pub fn comprobar_bytes(&self, n: u64) -> Resultado<()> {
+        if n > self.bytes {
+            return Err(Error::Limite(format!(
+                "el archivo pesa {n} bytes y el máximo es {}",
+                self.bytes
+            )));
+        }
+        Ok(())
+    }
+}
+
+/// Decodifica una imagen PNG, JPEG o WebP dentro de los límites.
+pub fn decodificar(bytes: &[u8], limites: &Limites) -> Resultado<image::DynamicImage> {
+    limites.comprobar_bytes(bytes.len() as u64)?;
+    let lector = || image::ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format();
+    let (w, h) = lector()?.into_dimensions()?;
+    if w > limites.lado || h > limites.lado || w as u64 * h as u64 > limites.pixeles {
+        return Err(Error::Limite(format!(
+            "la imagen declara {w}x{h}; el máximo es {} por lado y {} píxeles",
+            limites.lado, limites.pixeles
+        )));
+    }
+    let mut r = lector()?;
+    let mut l = image::Limits::default();
+    l.max_image_width = Some(limites.lado);
+    l.max_image_height = Some(limites.lado);
+    // Hasta 8 bytes por píxel (RGBA de 16 bits) más margen de trabajo del decodificador.
+    l.max_alloc = Some(limites.pixeles * 8 + (64 << 20));
+    r.limits(l);
+    Ok(r.decode()?)
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    /// PNG mínimo que declara `w x h` y no trae píxeles.
+    fn png_mentiroso(w: u32, h: u32) -> Vec<u8> {
+        fn crc(d: &[u8]) -> u32 {
+            !d.iter().fold(!0u32, |c, b| {
+                (0..8).fold(c ^ *b as u32, |c, _| {
+                    (c >> 1) ^ (0xEDB8_8320 & (c & 1).wrapping_neg())
+                })
+            })
+        }
+        let mut v = b"\x89PNG\r\n\x1a\n".to_vec();
+        let mut ihdr = b"IHDR".to_vec();
+        ihdr.extend_from_slice(&w.to_be_bytes());
+        ihdr.extend_from_slice(&h.to_be_bytes());
+        ihdr.extend_from_slice(&[8, 2, 0, 0, 0]);
+        for t in [ihdr, b"IDAT".to_vec(), b"IEND".to_vec()] {
+            v.extend_from_slice(&(t.len() as u32 - 4).to_be_bytes());
+            v.extend_from_slice(&t);
+            v.extend_from_slice(&crc(&t).to_be_bytes());
+        }
+        v
+    }
+
+    #[test]
+    fn rechaza_dimensiones_declaradas_enormes_sin_decodificar() {
+        let l = Limites::default();
+        for (w, h) in [(50_000, 50_000), (20_001, 10), (15_000, 15_000)] {
+            let t = std::time::Instant::now();
+            let r = decodificar(&png_mentiroso(w, h), &l);
+            assert!(matches!(r, Err(Error::Limite(_))), "{w}x{h}: {r:?}");
+            assert!(t.elapsed().as_millis() < 100);
+        }
+        // Dentro de los límites pero sin datos: error de imagen, no de límite.
+        assert!(matches!(
+            decodificar(&png_mentiroso(16, 16), &l),
+            Err(Error::Imagen(_))
+        ));
+    }
+
+    #[test]
+    fn rechaza_archivos_pesados_y_basura() {
+        let l = Limites {
+            bytes: 100,
+            ..Limites::default()
+        };
+        assert!(matches!(decodificar(&[0; 101], &l), Err(Error::Limite(_))));
+        assert!(decodificar(&[0; 50], &l).is_err());
+    }
+}

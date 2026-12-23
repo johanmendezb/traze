@@ -1,5 +1,4 @@
 //! Núcleo de Traze.
-#![allow(clippy::needless_range_loop)]
 //!
 //! Librería pura: marca cada copia con una huella por comprador y, ante una copia filtrada,
 //! devuelve el token opaco del comprador con su nivel de confianza. Ni la CLI ni el servicio HTTP
@@ -8,12 +7,15 @@
 //! Desde H1: color, DCT, máscara, espectro ensanchado, código corrector, registro informado y
 //! métricas tienen lógica; el resto de los tipos y firmas llega por épicas
 //! (ver `docs/BACKLOG.md`).
+#![allow(clippy::needless_range_loop)]
 
 pub mod acusar;
 pub mod capas;
+pub mod carga;
 pub mod color;
 pub mod dct;
 pub mod ecc;
+pub mod entrada;
 pub mod error;
 pub mod espectro;
 pub mod fft;
@@ -21,13 +23,18 @@ pub mod imagen;
 pub mod llaves;
 pub mod logpolar;
 pub mod mascara;
+pub mod mate;
 pub mod metricas;
 pub mod plantilla;
+#[cfg(any(test, feature = "arnes"))]
+pub mod prueba;
 pub mod registro;
 pub mod remuestreo;
 pub mod rng;
+pub mod sha256;
 pub mod video;
 
+pub use carga::{IdContenido, IdLlave, VersionAlgoritmo};
 pub use error::{Error, Resultado};
 pub use llaves::{LlaveCliente, TokenComprador};
 
@@ -47,6 +54,16 @@ impl PlanoY {
             datos: vec![0.0; ancho * alto],
         }
     }
+
+    /// Copia el rectángulo `ancho x alto` con esquina en `(x0, y0)`.
+    pub fn recorte(&self, x0: usize, y0: usize, ancho: usize, alto: usize) -> Self {
+        assert!(x0 + ancho <= self.ancho && y0 + alto <= self.alto);
+        let mut datos = Vec::with_capacity(ancho * alto);
+        for y in y0..y0 + alto {
+            datos.extend_from_slice(&self.datos[y * self.ancho + x0..][..ancho]);
+        }
+        Self { ancho, alto, datos }
+    }
 }
 
 /// Modo de detección.
@@ -54,21 +71,30 @@ impl PlanoY {
 pub enum Modo {
     /// Sin original: se realinea con la plantilla de Fourier y el mosaico.
     Ciego,
-    /// Con el original que guarda la plataforma: registro por correlación de fase.
+    /// Con el original que guarda la plataforma: registro contra el original.
     Informado,
 }
 
 /// Resultado de detectar sobre una copia sospechosa.
 #[derive(Clone, Debug)]
 pub struct Deteccion {
-    /// Compradores acusados, de mayor a menor puntaje. Vacío si nadie supera el umbral.
+    /// Compradores acusados, de mayor a menor puntaje. Vacío si nadie llega al umbral ("sin
+    /// marca").
     pub acusados: Vec<Acusado>,
-    /// Puntaje máximo en desviaciones estándar sobre la distribución de inocentes.
-    pub margen_sigma: f64,
+    /// Puntaje más alto observado, acuse o no.
+    pub puntaje_maximo: f64,
+    /// Umbral aplicado, ya corregido por el número de hipótesis.
+    pub umbral: f64,
+    /// Parte del original que cubre la copia, según el mejor registro.
+    pub alineacion: Option<registro::Geometria>,
 }
 
 #[derive(Clone, Debug)]
 pub struct Acusado {
     pub token: TokenComprador,
     pub puntaje_sigma: f64,
+    /// Cota de la probabilidad de que una copia sin huella llegue a este puntaje.
+    pub prob_falsa: f64,
+    pub version: VersionAlgoritmo,
+    pub id_llave: IdLlave,
 }

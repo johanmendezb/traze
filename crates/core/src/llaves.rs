@@ -4,117 +4,118 @@
 //! Cada cliente tiene su propia llave; las huellas de dos clientes son independientes.
 //! Las llaves nunca se escriben en el repositorio (ver DEC-011).
 //!
-//! Derivación: SipHash-2-4 escrito a mano, dos veces, una con cada mitad de 16 bytes de la llave,
-//! con un byte de dominio distinto delante del mensaje, y las dos salidas combinadas con XOR.
-//! SipHash es una función pseudoaleatoria con llave diseñada para mensajes cortos; el XOR de dos instancias con llaves independientes sigue siendo
-//! pseudoaleatorio si cualquiera de las dos lo es, y así se usan los 32 bytes de la llave.
+//! Derivación (DEC-016): HMAC-SHA256 con la llave del cliente sobre un mensaje de campos de largo
+//! fijo o con el largo por delante, así que dos entradas distintas nunca dan el mismo mensaje:
+//!
+//! ```text
+//! largo(dominio) u8 | dominio | versión u16 LE | id de llave u8 | contenido 32 bytes |
+//! largo(propósito) u8 | propósito
+//! ```
+//!
+//! Se deriva una sola vez por imagen y propósito; los 32 bytes siembran el estado completo de
+//! xoshiro256**, que solo expande.
 
-/// Llave secreta de un cliente. Deriva semillas de ensanchado, plantilla y código de Tardos.
+use crate::{
+    carga::{IdContenido, IdLlave, VersionAlgoritmo},
+    rng::Rng,
+    sha256, Error, Resultado,
+};
+
+const DOMINIO: &[u8] = b"traze/derivacion";
+
+/// Para qué se usa una semilla. Cada propósito tiene su etiqueta de dominio fija.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Proposito {
+    Espectro,
+    Plantilla,
+    Tardos,
+}
+
+impl Proposito {
+    pub const TODOS: [Self; 3] = [Self::Espectro, Self::Plantilla, Self::Tardos];
+
+    pub fn etiqueta(self) -> &'static str {
+        match self {
+            Self::Espectro => "traze/espectro",
+            Self::Plantilla => "traze/plantilla",
+            Self::Tardos => "traze/tardos",
+        }
+    }
+}
+
+/// Llave secreta de un cliente con su identificador no secreto.
 #[derive(Clone)]
-pub struct LlaveCliente([u8; 32]);
+pub struct LlaveCliente {
+    id: IdLlave,
+    bytes: [u8; 32],
+}
 
 impl LlaveCliente {
+    pub fn nueva(id: IdLlave, bytes: [u8; 32]) -> Self {
+        Self { id, bytes }
+    }
+
+    /// Llave con identificador 0.
     pub fn desde_bytes(bytes: [u8; 32]) -> Self {
-        Self(bytes)
+        Self::nueva(IdLlave(0), bytes)
     }
 
-    /// Lee una llave escrita como 64 caracteres hexadecimales (se ignoran espacios y saltos).
-    pub fn desde_hex(texto: &str) -> crate::Resultado<Self> {
-        let limpio: Vec<u8> = texto.bytes().filter(|b| !b.is_ascii_whitespace()).collect();
-        if limpio.len() != 64 {
-            return Err(crate::Error::FormatoInvalido(
-                "la llave debe tener 64 caracteres hexadecimales".into(),
-            ));
+    pub fn id(&self) -> IdLlave {
+        self.id
+    }
+
+    /// Lee `[ID:]HEX`: 64 caracteres hexadecimales con un identificador de 0 a 255 opcional por
+    /// delante (0 si falta). Se ignoran espacios y saltos de línea.
+    pub fn desde_texto(texto: &str) -> Resultado<Self> {
+        let mal = |m: &str| Error::FormatoInvalido(m.into());
+        let limpio: String = texto.chars().filter(|c| !c.is_ascii_whitespace()).collect();
+        let (id, hex) = match limpio.split_once(':') {
+            Some((i, h)) => (
+                i.parse::<u8>()
+                    .map_err(|_| mal("el identificador de la llave debe ir de 0 a 255"))?,
+                h,
+            ),
+            None => (0, limpio.as_str()),
+        };
+        if hex.len() != 64 || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Err(mal("la llave debe tener 64 caracteres hexadecimales"));
         }
-        let mut out = [0u8; 32];
-        for (i, par) in limpio.chunks_exact(2).enumerate() {
-            let s = std::str::from_utf8(par).map_err(|_| {
-                crate::Error::FormatoInvalido("llave con caracteres no válidos".into())
-            })?;
-            out[i] = u8::from_str_radix(s, 16).map_err(|_| {
-                crate::Error::FormatoInvalido("llave con caracteres no hexadecimales".into())
-            })?;
+        let mut bytes = [0u8; 32];
+        for (i, b) in bytes.iter_mut().enumerate() {
+            *b = u8::from_str_radix(&hex[2 * i..2 * i + 2], 16)
+                .map_err(|_| mal("la llave debe tener 64 caracteres hexadecimales"))?;
         }
-        Ok(Self(out))
+        Ok(Self::nueva(IdLlave(id), bytes))
     }
 
-    /// Deriva una semilla de 64 bits para un propósito y un contenido dados.
-    pub fn derivar(&self, proposito: &str, contenido: u64) -> u64 {
-        let mut msg = Vec::with_capacity(proposito.len() + 9);
-        msg.extend_from_slice(proposito.as_bytes());
-        msg.push(0xFF); // separador: ningún texto UTF-8 válido contiene 0xFF
-        msg.extend_from_slice(&contenido.to_le_bytes());
-        let k = &self.0;
-        // Un byte de dominio distinto por mitad: si las dos mitades fueran iguales, el XOR de dos
-        // llamadas idénticas daría cero.
-        let mut m0 = vec![0u8];
-        m0.extend_from_slice(&msg);
-        let mut m1 = vec![1u8];
-        m1.extend_from_slice(&msg);
-        let a = siphash24(le64(&k[0..8]), le64(&k[8..16]), &m0);
-        let b = siphash24(le64(&k[16..24]), le64(&k[24..32]), &m1);
-        a ^ b
+    /// Semilla de 32 bytes para (versión, id de llave, contenido, propósito).
+    pub fn derivar(
+        &self,
+        version: VersionAlgoritmo,
+        contenido: &IdContenido,
+        proposito: Proposito,
+    ) -> [u8; 32] {
+        let etiqueta = proposito.etiqueta().as_bytes();
+        let mut m = Vec::with_capacity(96);
+        m.push(DOMINIO.len() as u8);
+        m.extend_from_slice(DOMINIO);
+        m.extend_from_slice(&version.numero().to_le_bytes());
+        m.push(self.id.0);
+        m.extend_from_slice(&contenido.0);
+        m.push(etiqueta.len() as u8);
+        m.extend_from_slice(etiqueta);
+        sha256::hmac_sha256(&self.bytes, &m)
     }
-}
 
-fn le64(b: &[u8]) -> u64 {
-    let mut a = [0u8; 8];
-    a.copy_from_slice(b);
-    u64::from_le_bytes(a)
-}
-
-#[inline]
-fn ronda(v: &mut [u64; 4]) {
-    v[0] = v[0].wrapping_add(v[1]);
-    v[1] = v[1].rotate_left(13);
-    v[1] ^= v[0];
-    v[0] = v[0].rotate_left(32);
-    v[2] = v[2].wrapping_add(v[3]);
-    v[3] = v[3].rotate_left(16);
-    v[3] ^= v[2];
-    v[0] = v[0].wrapping_add(v[3]);
-    v[3] = v[3].rotate_left(21);
-    v[3] ^= v[0];
-    v[2] = v[2].wrapping_add(v[1]);
-    v[1] = v[1].rotate_left(17);
-    v[1] ^= v[2];
-    v[2] = v[2].rotate_left(32);
-}
-
-/// SipHash-2-4 (Aumasson y Bernstein) con llave `(k0, k1)`.
-pub fn siphash24(k0: u64, k1: u64, msg: &[u8]) -> u64 {
-    let mut v = [
-        k0 ^ 0x736f_6d65_7073_6575,
-        k1 ^ 0x646f_7261_6e64_6f6d,
-        k0 ^ 0x6c79_6765_6e65_7261,
-        k1 ^ 0x7465_6462_7974_6573,
-    ];
-    let trozos = msg.chunks_exact(8);
-    let resto = trozos.remainder();
-    for t in trozos {
-        let m = le64(t);
-        v[3] ^= m;
-        ronda(&mut v);
-        ronda(&mut v);
-        v[0] ^= m;
+    /// Generador sembrado con [`Self::derivar`].
+    pub fn rng(&self, v: VersionAlgoritmo, c: &IdContenido, p: Proposito) -> Rng {
+        Rng::desde_bytes(self.derivar(v, c, p))
     }
-    let mut ultimo = [0u8; 8];
-    ultimo[..resto.len()].copy_from_slice(resto);
-    let m = le64(&ultimo) | ((msg.len() as u64 & 0xFF) << 56);
-    v[3] ^= m;
-    ronda(&mut v);
-    ronda(&mut v);
-    v[0] ^= m;
-    v[2] ^= 0xFF;
-    for _ in 0..4 {
-        ronda(&mut v);
-    }
-    v[0] ^ v[1] ^ v[2] ^ v[3]
 }
 
 impl std::fmt::Debug for LlaveCliente {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("LlaveCliente(**oculta**)")
+        write!(f, "LlaveCliente(id {}, **oculta**)", self.id.0)
     }
 }
 
@@ -125,45 +126,91 @@ pub struct TokenComprador(pub String);
 #[cfg(test)]
 mod pruebas {
     use super::*;
+    use crate::{propiedad, prueba::*};
 
-    fn llave_ref() -> (u64, u64) {
-        let k: Vec<u8> = (0u8..16).collect();
-        (le64(&k[0..8]), le64(&k[8..16]))
+    const V: VersionAlgoritmo = VersionAlgoritmo::V1;
+
+    #[test]
+    fn cambiar_un_byte_de_cualquier_entrada_cambia_la_semilla() {
+        propiedad!(
+            "derivar",
+            10_000,
+            |g| (
+                g.bytes(64),
+                (g.entero(0, 63) as usize, g.entero(1, 255) as u8)
+            ),
+            |(b, (i, d)): &(Vec<u8>, (usize, u8))| {
+                if b.len() != 64 || *i > 63 || *d == 0 {
+                    return Ok(());
+                }
+                let sem = |b: &[u8]| {
+                    let k: [u8; 32] = b[..32].try_into().unwrap();
+                    let c: [u8; 32] = b[32..].try_into().unwrap();
+                    LlaveCliente::nueva(IdLlave(3), k).derivar(
+                        V,
+                        &IdContenido(c),
+                        Proposito::Espectro,
+                    )
+                };
+                let mut otro = b.clone();
+                otro[*i] ^= d;
+                exigir(
+                    sem(b) != sem(&otro),
+                    "misma semilla con otra llave u otro contenido",
+                )?;
+                exigir(sem(b) == sem(b), "no es determinista")
+            }
+        );
     }
 
     #[test]
-    fn vectores_de_referencia_siphash() {
-        let (k0, k1) = llave_ref();
-        // Vectores publicados con el artículo de SipHash (llave 00..0f, mensaje 00..n-1).
-        assert_eq!(siphash24(k0, k1, &[]), 0x726f_db47_dd0e_0e31);
-        let m: Vec<u8> = (0u8..15).collect();
-        assert_eq!(siphash24(k0, k1, &m), 0xa129_ca61_49be_45e5);
+    fn id_y_proposito_separan() {
+        let c = IdContenido([9; 32]);
+        let mut vistas = std::collections::HashSet::new();
+        for id in 0..=255u8 {
+            let k = LlaveCliente::nueva(IdLlave(id), [1; 32]);
+            for p in Proposito::TODOS {
+                assert!(vistas.insert(k.derivar(V, &c, p)));
+            }
+        }
+    }
+
+    /// Fija el formato del mensaje: si alguien lo cambia, los archivos ya marcados se pierden.
+    #[test]
+    fn formato_del_mensaje_congelado() {
+        let mut m = vec![16u8];
+        m.extend_from_slice(b"traze/derivacion");
+        m.extend_from_slice(&[1, 0, 7]);
+        m.extend_from_slice(&[5; 32]);
+        m.push(14);
+        m.extend_from_slice(b"traze/espectro");
+        let k = LlaveCliente::nueva(IdLlave(7), [2; 32]);
+        assert_eq!(
+            k.derivar(V, &IdContenido([5; 32]), Proposito::Espectro),
+            sha256::hmac_sha256(&[2; 32], &m)
+        );
     }
 
     #[test]
-    fn derivar_depende_de_todo() {
-        let a = LlaveCliente::desde_bytes([1; 32]);
-        let mut otra = [1u8; 32];
-        otra[31] = 2;
-        let b = LlaveCliente::desde_bytes(otra);
-        assert_ne!(a.derivar("x", 0), b.derivar("x", 0));
-        assert_ne!(a.derivar("x", 0), a.derivar("y", 0));
-        assert_ne!(a.derivar("x", 0), a.derivar("x", 1));
-        assert_eq!(a.derivar("x", 7), a.derivar("x", 7));
-        assert_ne!(a.derivar("x", 0), 0);
-    }
-
-    #[test]
-    fn hex_ida_y_errores() {
-        let t = "00".repeat(31) + "ff";
-        assert!(LlaveCliente::desde_hex(&t).is_ok());
-        assert!(LlaveCliente::desde_hex("abc").is_err());
-        assert!(LlaveCliente::desde_hex(&"zz".repeat(32)).is_err());
+    fn texto_de_la_llave() {
+        let h = "00".repeat(31) + "ff";
+        assert_eq!(LlaveCliente::desde_texto(&h).unwrap().id(), IdLlave(0));
+        let k = LlaveCliente::desde_texto(&format!(" 12:{h}\n")).unwrap();
+        assert_eq!(k.id(), IdLlave(12));
+        for malo in [
+            "abc",
+            &"zz".repeat(32),
+            &format!("256:{h}"),
+            &format!(":{h}"),
+            &"é".repeat(32),
+        ] {
+            assert!(LlaveCliente::desde_texto(malo).is_err(), "{malo}");
+        }
     }
 
     #[test]
     fn debug_no_imprime_la_llave() {
-        let a = LlaveCliente::desde_bytes([0xAB; 32]);
-        assert!(!format!("{a:?}").contains("171"));
+        let t = format!("{:?}", LlaveCliente::desde_bytes([0xAB; 32]));
+        assert!(!t.contains("171") && !t.to_lowercase().contains("ab"));
     }
 }

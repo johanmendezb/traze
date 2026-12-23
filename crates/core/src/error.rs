@@ -6,6 +6,10 @@ pub enum Error {
     NoImplementado(&'static str),
     FormatoInvalido(String),
     Dimensiones(String),
+    /// Versión del algoritmo que este detector no conoce (DEC-015).
+    VersionDesconocida(u16),
+    /// La entrada supera los límites de DEC-024.
+    Limite(String),
     Imagen(image::ImageError),
     Es(std::io::Error),
 }
@@ -18,6 +22,8 @@ impl fmt::Display for Error {
             Error::NoImplementado(que) => write!(f, "aún no implementado: {que}"),
             Error::FormatoInvalido(m) => write!(f, "formato inválido: {m}"),
             Error::Dimensiones(m) => write!(f, "dimensiones inválidas: {m}"),
+            Error::VersionDesconocida(n) => write!(f, "versión de algoritmo desconocida: {n}"),
+            Error::Limite(m) => write!(f, "entrada fuera de límites: {m}"),
             Error::Imagen(e) => write!(f, "imagen: {e}"),
             Error::Es(e) => write!(f, "entrada o salida: {e}"),
         }

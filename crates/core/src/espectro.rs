@@ -14,11 +14,9 @@
 //! unitaria y solo lo escala por la máscara del bloque. Es matemáticamente igual a transformar,
 //! sumar y antitransformar, y mucho más rápido.
 
-use crate::{dct, llaves::LlaveCliente, mascara, mascara::Reparto, PlanoY};
+use crate::{dct, ecc, mascara, mascara::Reparto, rng::Rng, PlanoY};
 
 pub const MOSAICO_BLOQUES: usize = 32;
-/// Contenido fijo de H1 para la derivación (la carga de H3 lo hará depender del archivo).
-pub const CONTENIDO_H1: u64 = 0;
 /// Error cuadrático medio máximo de la huella en Y (PSNR de 41,5 dB).
 pub const MSE_MAXIMO: f32 = 65025.0 / 14125.4;
 
@@ -32,11 +30,11 @@ pub struct Ensanchado {
 }
 
 impl Ensanchado {
-    pub fn desde_llave(llave: &LlaveCliente, n_bits: usize) -> Self {
+    /// `rng` sale de `LlaveCliente::rng` con el propósito `Espectro`: una derivación por imagen.
+    pub fn nuevo(mut rng: Rng, n_bits: usize) -> Self {
         assert!(n_bits > 0);
         let nf = dct::FRECUENCIAS_MEDIAS.len();
         let ranuras = MOSAICO_BLOQUES * MOSAICO_BLOQUES * nf;
-        let mut rng = crate::rng::Rng::con_semilla(llave.derivar("ensanchado", CONTENIDO_H1));
         // Orden de prioridad: primero la ranura que un bloque plano activa (rango 0), luego las
         // otras dos de paso bajo y al final el resto; dentro de cada rango, al azar.
         let mut orden: Vec<(u32, u64, usize)> = (0..ranuras)
@@ -138,8 +136,8 @@ pub fn pesos_bloque(y: &PlanoY, fuerza: f32) -> Vec<Reparto> {
 }
 
 /// Señal de la huella (plano a sumar a Y), ya modulada por la máscara.
-pub fn senal(y: &PlanoY, bits: &[i8], llave: &LlaveCliente, fuerza: f32) -> PlanoY {
-    let ens = Ensanchado::desde_llave(llave, bits.len());
+pub fn senal(y: &PlanoY, bits: &[i8], ens: &Ensanchado, fuerza: f32) -> PlanoY {
+    assert_eq!(bits.len(), ens.n_bits);
     let pat = ens.patrones(bits);
     let g = pesos_bloque(y, fuerza);
     let bw = y.ancho / 8;
@@ -161,84 +159,176 @@ pub fn senal(y: &PlanoY, bits: &[i8], llave: &LlaveCliente, fuerza: f32) -> Plan
     d
 }
 
-/// Suma la señal de los bits (±1) sobre la Y, ya modulada por la máscara.
-pub fn embeber(y: &mut PlanoY, bits: &[i8], llave: &LlaveCliente, fuerza: f32) {
-    let d = senal(y, bits, llave, fuerza);
-    for (a, b) in y.datos.iter_mut().zip(&d.datos) {
-        *a += b;
-    }
-}
-
-/// Correlación suave por bit (sin decidir) con el reparto de cada bloque como peso (sin reparto,
-/// todas las frecuencias con peso 1). Los bloques con algún valor no finito (zonas que el recorte
-/// dejó sin datos) se saltan.
-pub fn correlar_ponderado(
-    y: &PlanoY,
-    pesos: Option<&[Reparto]>,
-    n_bits: usize,
-    llave: &LlaveCliente,
-) -> Vec<f32> {
-    let ens = Ensanchado::desde_llave(llave, n_bits);
-    let nf = dct::FRECUENCIAS_MEDIAS.len();
-    let bases: Vec<dct::Bloque> = dct::FRECUENCIAS_MEDIAS
-        .iter()
-        .map(|&k| dct::base(k))
-        .collect();
-    let bw = y.ancho / 8;
-    let mut r = vec![0f32; n_bits];
-    let mut blq = [0f32; 64];
-    for by in 0..y.alto / 8 {
-        'bloques: for bx in 0..bw {
-            for fy in 0..8 {
-                let o = (by * 8 + fy) * y.ancho + bx * 8;
-                for fx in 0..8 {
-                    let v = y.datos[o + fx];
-                    if !v.is_finite() {
-                        continue 'bloques;
-                    }
-                    blq[fy * 8 + fx] = v;
-                }
-            }
-            let rep = pesos.map_or(
-                Reparto {
-                    amplitud: 1.0,
-                    activos: nf,
-                },
-                |p| p[by * bw + bx],
-            );
-            let tb = indice_mosaico(bx, by);
-            let mut sumar = |f: usize| {
-                let c: f32 = blq.iter().zip(bases[f].iter()).map(|(x, z)| x * z).sum();
-                let s = tb * nf + f;
-                r[ens.chip[s] as usize] += ens.signo[s] * rep.amplitud * c;
-            };
-            if pesos.is_some() {
-                mascara::activos(tb, rep.activos).for_each(&mut sumar);
-            } else {
-                (0..nf).for_each(&mut sumar);
-            }
+/// Producto escalar en 8 carriles: orden de suma fijo (mismo resultado en toda máquina) y apto
+/// para que el compilador use SIMD.
+#[inline]
+fn punto(a: &[f32; 64], b: &[f32; 64]) -> f32 {
+    let mut s = [0f32; 8];
+    for (x, y) in a.chunks_exact(8).zip(b.chunks_exact(8)) {
+        for i in 0..8 {
+            s[i] += x[i] * y[i];
         }
     }
-    r
+    s.iter().sum()
 }
 
-/// Correlación suave por bit (sin decidir): entrada de la decodificación suave y de Tardos.
-pub fn correlar(y: &PlanoY, n_bits: usize, llave: &LlaveCliente) -> Vec<f32> {
-    correlar_ponderado(y, None, n_bits, llave)
+fn leer_bloque(y: &PlanoY, x0: usize, y0: usize) -> [f32; 64] {
+    let mut b = [0f32; 64];
+    for (fy, fila) in b.chunks_exact_mut(8).enumerate() {
+        let o = (y0 + fy) * y.ancho + x0;
+        fila.copy_from_slice(&y.datos[o..o + 8]);
+    }
+    b
+}
+
+/// Bloques por lado que usa la búsqueda de desplazamiento (cuatro mosaicos).
+const VENTANA_BLOQUES: usize = 64;
+
+/// Correlación suave de una copia contra la rejilla del original.
+pub struct Correlador {
+    ens: Ensanchado,
+    bases: Vec<dct::Bloque>,
+}
+
+impl Correlador {
+    pub fn nuevo(ens: Ensanchado) -> Self {
+        let bases = dct::FRECUENCIAS_MEDIAS
+            .iter()
+            .map(|&k| dct::base(k))
+            .collect();
+        Self { ens, bases }
+    }
+
+    /// Correlación con signo por posición de la carga, sin decidir. `residuo` cubre el rectángulo
+    /// del original con esquina en `(dx, dy)`; solo cuentan los bloques del original que quedan
+    /// enteros dentro. `pesos` es el reparto de cada bloque del original (filtro adaptado) y
+    /// `ancho` el del original en píxeles.
+    pub fn suaves(
+        &self,
+        residuo: &PlanoY,
+        dx: usize,
+        dy: usize,
+        pesos: &[Reparto],
+        ancho: usize,
+    ) -> Vec<f32> {
+        let nf = self.bases.len();
+        let bw = ancho / 8;
+        let bh = pesos.len() / bw.max(1);
+        let mut r = vec![0f32; self.ens.n_bits];
+        for by in dy.div_ceil(8)..bh.min((dy + residuo.alto) / 8) {
+            for bx in dx.div_ceil(8)..bw.min((dx + residuo.ancho) / 8) {
+                let b = leer_bloque(residuo, bx * 8 - dx, by * 8 - dy);
+                let rep = pesos[by * bw + bx];
+                let tb = indice_mosaico(bx, by);
+                for f in mascara::activos(tb, rep.activos) {
+                    let s = tb * nf + f;
+                    r[self.ens.chip[s] as usize] +=
+                        self.ens.signo[s] * rep.amplitud * punto(&b, &self.bases[f]);
+                }
+            }
+        }
+        r
+    }
+
+    /// Coeficientes medios de los bloques de `y` con esquina en `(x0 + 8 i, y0 + 8 j)`.
+    fn coeficientes(&self, y: &PlanoY, x0: usize, y0: usize, nx: usize, ny: usize) -> Vec<f32> {
+        let mut out = Vec::with_capacity(nx * ny * self.bases.len());
+        for j in 0..ny {
+            for i in 0..nx {
+                let b = leer_bloque(y, x0 + 8 * i, y0 + 8 * j);
+                out.extend(self.bases.iter().map(|c| punto(&b, c)));
+            }
+        }
+        out
+    }
+
+    /// Puntaje máximo de cada desplazamiento de una copia sin escala, sobre una ventana central.
+    /// Usa que la DCT es lineal: transforma la copia una vez por cada una de las 64 fases de la
+    /// rejilla de 8x8, y cada desplazamiento solo reindexa.
+    pub fn explorar(
+        &self,
+        copia: &PlanoY,
+        original: &PlanoY,
+        pesos: &[Reparto],
+        desplazamientos: &[(usize, usize)],
+    ) -> Vec<f64> {
+        let nf = self.bases.len();
+        let (bw, bh) = (original.ancho / 8, original.alto / 8);
+        let ventana = |lo: usize, hi: usize, largo: usize, tope: usize| {
+            let centro = ((lo + hi) / 2 + largo / 2) / 8;
+            let a = centro.saturating_sub(VENTANA_BLOQUES / 2);
+            (a, (a + VENTANA_BLOQUES).min(tope))
+        };
+        let rango = |f: fn(&(usize, usize)) -> usize| {
+            let it = desplazamientos.iter().map(f);
+            (it.clone().min().unwrap_or(0), it.max().unwrap_or(0))
+        };
+        let (dx0, dx1) = rango(|d| d.0);
+        let (dy0, dy1) = rango(|d| d.1);
+        let (bx0, bx1) = ventana(dx0, dx1, copia.ancho, bw);
+        let (by0, by1) = ventana(dy0, dy1, copia.alto, bh);
+        if bx0 >= bx1 || by0 >= by1 {
+            return vec![0.0; desplazamientos.len()];
+        }
+        let (vx, vy) = (bx1 - bx0, by1 - by0);
+        let ref_ = self.coeficientes(original, bx0 * 8, by0 * 8, vx, vy);
+        let mut por_fase: Vec<Vec<usize>> = vec![Vec::new(); 64];
+        for (i, d) in desplazamientos.iter().enumerate() {
+            por_fase[((8 - d.1 % 8) % 8) * 8 + (8 - d.0 % 8) % 8].push(i);
+        }
+        let mut out = vec![0f64; desplazamientos.len()];
+        for (fase, lista) in por_fase.iter().enumerate() {
+            let (px, py) = (fase % 8, fase / 8);
+            if lista.is_empty() || copia.ancho < px + 8 || copia.alto < py + 8 {
+                continue;
+            }
+            // Bloques de la copia que algún desplazamiento de la lista puede necesitar.
+            let tramo = |b0: usize, b1: usize, d0: usize, d1: usize, p: usize, largo: usize| {
+                let a = (b0 * 8).saturating_sub(d1).saturating_sub(p) / 8;
+                let z = ((b1 * 8).saturating_sub(d0) / 8 + 1).min((largo - p) / 8);
+                (a, z.max(a))
+            };
+            let (cx0, cx1) = tramo(bx0, bx1, dx0, dx1, px, copia.ancho);
+            let (cy0, cy1) = tramo(by0, by1, dy0, dy1, py, copia.alto);
+            let (nx, ny) = (cx1 - cx0, cy1 - cy0);
+            let t = self.coeficientes(copia, px + 8 * cx0, py + 8 * cy0, nx, ny);
+            for &i in lista {
+                let (dx, dy) = desplazamientos[i];
+                let mut r = vec![0f32; self.ens.n_bits];
+                for by in by0.max(dy.div_ceil(8))..by1 {
+                    let j = (by * 8 - dy) / 8;
+                    if j < cy0 || j >= cy1 {
+                        continue;
+                    }
+                    for bx in bx0.max(dx.div_ceil(8))..bx1 {
+                        let k = (bx * 8 - dx) / 8;
+                        if k < cx0 || k >= cx1 {
+                            continue;
+                        }
+                        let c = &t[((j - cy0) * nx + k - cx0) * nf..][..nf];
+                        let o = &ref_[((by - by0) * vx + bx - bx0) * nf..][..nf];
+                        let rep = pesos[by * bw + bx];
+                        let tb = indice_mosaico(bx, by);
+                        for f in mascara::activos(tb, rep.activos) {
+                            let s = tb * nf + f;
+                            r[self.ens.chip[s] as usize] +=
+                                self.ens.signo[s] * rep.amplitud * (c[f] - o[f]);
+                        }
+                    }
+                }
+                out[i] = ecc::decodificar_ml(&r).map_or(0.0, |d| d.puntaje_sigma);
+            }
+        }
+        out
+    }
 }
 
 #[cfg(test)]
 mod pruebas {
     use super::*;
-    use crate::rng::Rng;
 
-    fn llave(s: u64) -> LlaveCliente {
-        let mut r = Rng::con_semilla(s);
-        let mut b = [0u8; 32];
-        for v in b.iter_mut() {
-            *v = r.siguiente() as u8;
-        }
-        LlaveCliente::desde_bytes(b)
+    fn ens(s: u64) -> Ensanchado {
+        Ensanchado::nuevo(Rng::con_semilla(s), 512)
     }
 
     fn plano_ruido(w: usize, h: usize, s: u64) -> PlanoY {
@@ -259,39 +349,51 @@ mod pruebas {
         };
         let pesos = pesos_bloque(&y, 1.0);
         assert!(pesos.iter().all(|r| r.activos == 1));
-        let bits = vec![1i8; 512];
-        let d = senal(&y, &bits, &llave(12), 1.0);
-        let c = correlar_ponderado(&d, Some(&pesos), 512, &llave(12));
+        let d = senal(&y, &[1i8; 512], &ens(12), 1.0);
+        let c = Correlador::nuevo(ens(12)).suaves(&d, 0, 0, &pesos, 256);
         assert!(c.iter().all(|v| *v > 0.0));
     }
 
     #[test]
-    fn ranuras_equilibradas() {
-        let e = Ensanchado::desde_llave(&llave(1), 512);
+    fn ranuras_equilibradas_y_orden_por_llave() {
+        let e = ens(1);
         let mut cuenta = vec![0; 512];
         for &c in &e.chip {
             cuenta[c as usize] += 1;
         }
         assert!(cuenta.iter().all(|&c| c == cuenta[0]));
+        assert_ne!(e.chip, ens(2).chip);
+    }
+
+    #[test]
+    fn mosaico_se_repite_cada_32_bloques() {
+        let y = PlanoY {
+            ancho: 520,
+            alto: 264,
+            datos: vec![128.0; 520 * 264],
+        };
+        let d = senal(&y, &ecc::codificar_valor(77), &ens(3), 1.0);
+        for i in 0..8 * 520 {
+            if i % 520 < 264 {
+                assert_eq!(d.datos[i], d.datos[i + 256]);
+                assert_eq!(d.datos[i], d.datos[i + 256 * 520]);
+            }
+        }
     }
 
     #[test]
     fn senal_igual_a_embebido_en_dct() {
         let y = plano_ruido(32, 16, 2);
-        let k = llave(3);
         let bits: Vec<i8> = (0..512).map(|i| if i % 3 == 0 { 1 } else { -1 }).collect();
-        let d = senal(&y, &bits, &k, 1.0);
-        let ens = Ensanchado::desde_llave(&k, 512);
+        let ens = ens(3);
+        let d = senal(&y, &bits, &ens, 1.0);
         let g = pesos_bloque(&y, 1.0);
         let nf = dct::FRECUENCIAS_MEDIAS.len();
         for by in 0..2 {
             for bx in 0..4 {
                 let tb = indice_mosaico(bx, by);
                 let mut co = [0f32; 64];
-                let yb: Vec<f32> = (0..64)
-                    .map(|i| y.datos[(by * 8 + i / 8) * 32 + bx * 8 + i % 8])
-                    .collect();
-                let gan = mascara::ganancias(&dct::directa(&yb.try_into().unwrap()), tb);
+                let gan = mascara::ganancias(&dct::directa(&leer_bloque(&y, bx * 8, by * 8)), tb);
                 let rep = g[by * 4 + bx];
                 for (f, &kk) in dct::FRECUENCIAS_MEDIAS.iter().enumerate() {
                     let s = tb * nf + f;
@@ -300,11 +402,8 @@ mod pruebas {
                     co[kk] = a * ens.signo[s] * bits[ens.chip[s] as usize] as f32;
                 }
                 let px = dct::inversa(&co);
-                for fy in 0..8 {
-                    for fx in 0..8 {
-                        let a = d.datos[(by * 8 + fy) * 32 + bx * 8 + fx];
-                        assert!((a - px[fy * 8 + fx]).abs() < 1e-3);
-                    }
+                for (a, b) in leer_bloque(&d, bx * 8, by * 8).iter().zip(&px) {
+                    assert!((a - b).abs() < 1e-3);
                 }
             }
         }
@@ -313,24 +412,51 @@ mod pruebas {
     #[test]
     fn correlacion_recupera_signos() {
         let y = plano_ruido(256, 256, 4);
-        let k = llave(5);
         let mut r = Rng::con_semilla(6);
         let bits: Vec<i8> = (0..512).map(|_| r.signo() as i8).collect();
-        let d = senal(&y, &bits, &k, 1.0);
-        let c = correlar_ponderado(&d, Some(&pesos_bloque(&y, 1.0)), 512, &k);
-        for (b, v) in bits.iter().zip(&c) {
-            assert_eq!(*b as f32 * v.signum(), 1.0);
-        }
+        let d = senal(&y, &bits, &ens(5), 1.0);
+        let p = pesos_bloque(&y, 1.0);
+        let c = Correlador::nuevo(ens(5)).suaves(&d, 0, 0, &p, 256);
+        assert!(bits.iter().zip(&c).all(|(b, v)| *b as f32 * v > 0.0));
+        let otra = Correlador::nuevo(ens(9)).suaves(&d, 0, 0, &p, 256);
+        let n = bits
+            .iter()
+            .zip(&otra)
+            .filter(|(b, v)| **b as f32 * **v > 0.0)
+            .count();
+        assert!((180..=332).contains(&n), "{n}");
     }
 
+    /// La búsqueda rápida por fases da lo mismo que restar y correlacionar en píxeles.
     #[test]
-    fn otra_llave_no_correla() {
-        let y = plano_ruido(128, 128, 7);
-        let bits = vec![1i8; 512];
-        let d = senal(&y, &bits, &llave(8), 1.0);
-        let c = correlar(&d, 512, &llave(9));
-        let positivos = c.iter().filter(|v| **v > 0.0).count();
-        assert!((180..=332).contains(&positivos), "{positivos}");
+    fn explorar_igual_a_suaves() {
+        let o = plano_ruido(120, 104, 20);
+        let mut m = o.clone();
+        let d = senal(&o, &ecc::codificar_valor(700), &ens(21), 1.0);
+        m.datos.iter_mut().zip(&d.datos).for_each(|(a, b)| *a += b);
+        let p = pesos_bloque(&o, 1.0);
+        let copia = m.recorte(11, 6, 90, 80);
+        let c = Correlador::nuevo(ens(21));
+        let des: Vec<(usize, usize)> = (0..=24)
+            .flat_map(|y| (0..=30).map(move |x| (x, y)))
+            .collect();
+        let v = c.explorar(&copia, &o, &p, &des);
+        for (d, u) in des.iter().zip(&v) {
+            let mut res = copia.clone();
+            let r = o.recorte(d.0, d.1, 90, 80);
+            res.datos
+                .iter_mut()
+                .zip(&r.datos)
+                .for_each(|(a, b)| *a -= b);
+            let e = ecc::decodificar_ml(&c.suaves(&res, d.0, d.1, &p, 120)).unwrap();
+            assert!(
+                (e.puntaje_sigma - u).abs() < 1e-2,
+                "{d:?}: {} {u}",
+                e.puntaje_sigma
+            );
+        }
+        let mejor = (0..v.len()).max_by(|a, b| v[*a].total_cmp(&v[*b])).unwrap();
+        assert_eq!(des[mejor], (11, 6));
     }
 
     #[test]
@@ -339,7 +465,7 @@ mod pruebas {
         for v in y.datos.iter_mut() {
             *v = (*v - 120.0) * 3.0 + 128.0;
         }
-        let d = senal(&y, &vec![1i8; 512], &llave(11), 10.0);
+        let d = senal(&y, &[1i8; 512], &ens(11), 10.0);
         let mse = d.datos.iter().map(|v| v * v).sum::<f32>() / d.datos.len() as f32;
         assert!(mse <= MSE_MAXIMO * 1.01, "{mse}");
     }

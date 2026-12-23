@@ -3,11 +3,19 @@
 //!
 //! H1 escribe solo la capa invisible: `texto_visible` y `con_metadatos` se ignoran hasta H6.
 
-use crate::{color, ecc, espectro, llaves::LlaveCliente, Resultado, TokenComprador};
+use crate::{
+    carga::{IdContenido, VersionAlgoritmo},
+    color, ecc,
+    espectro::{self, Ensanchado},
+    llaves::{LlaveCliente, Proposito},
+    Resultado, TokenComprador,
+};
 
 #[derive(Clone, Debug)]
 pub struct PedidoMarca {
     pub token: TokenComprador,
+    /// Identificador del archivo original. La detección necesita el mismo.
+    pub contenido: IdContenido,
     /// Texto de la marca visible (por ejemplo, el usuario del comprador). `None` la omite.
     pub texto_visible: Option<String>,
     pub con_metadatos: bool,
@@ -35,20 +43,36 @@ pub fn marcar_imagen(
     llave: &LlaveCliente,
 ) -> Resultado<image::DynamicImage> {
     let id = indice_de_token(&pedido.token)?;
-    let rgb = img.to_rgb8();
-    if rgb.width() < 8 || rgb.height() < 8 {
+    if img.width() < 8 || img.height() < 8 {
         return Err(crate::Error::Dimensiones(
             "la imagen debe medir al menos 8x8".into(),
         ));
     }
-    Ok(image::DynamicImage::ImageRgb8(marcar_rgb(&rgb, id, llave)))
+    let marcada = marcar_rgb(&img.to_rgb8(), id, llave, &pedido.contenido);
+    if !img.color().has_alpha() {
+        return Ok(image::DynamicImage::ImageRgb8(marcada));
+    }
+    // El canal alfa pasa intacto.
+    let mut rgba = img.to_rgba8();
+    for (p, m) in rgba.pixels_mut().zip(marcada.pixels()) {
+        p.0[..3].copy_from_slice(&m.0);
+    }
+    Ok(image::DynamicImage::ImageRgba8(rgba))
 }
 
-/// Núcleo del embebido sobre RGB8, sin conversiones de formato.
-pub fn marcar_rgb(rgb: &image::RgbImage, id: u16, llave: &LlaveCliente) -> image::RgbImage {
+/// Núcleo del embebido sobre RGB8, sin conversiones de formato. Siempre usa la versión actual del
+/// algoritmo (DEC-015).
+pub fn marcar_rgb(
+    rgb: &image::RgbImage,
+    id: u16,
+    llave: &LlaveCliente,
+    contenido: &IdContenido,
+) -> image::RgbImage {
+    let rng = llave.rng(VersionAlgoritmo::ACTUAL, contenido, Proposito::Espectro);
     let bits = ecc::codificar_valor(id);
+    let ens = Ensanchado::nuevo(rng, bits.len());
     let y = color::luminancia(rgb);
-    let d = espectro::senal(&y, &bits, llave, 1.0);
+    let d = espectro::senal(&y, &bits, &ens, 1.0);
     color::sumar_a_luminancia(rgb, &d)
 }
 
@@ -69,9 +93,33 @@ mod pruebas {
             image::Rgb([(x * 3) as u8, (y * 3) as u8, ((x + y) * 2) as u8])
         });
         let llave = LlaveCliente::desde_bytes([7; 32]);
-        let m = marcar_rgb(&img, 5, &llave);
+        let m = marcar_rgb(&img, 5, &llave, &IdContenido([0; 32]));
         let p = crate::metricas::psnr(&color::luminancia(&img), &color::luminancia(&m));
         assert!(p > 38.0, "{p}");
         assert_ne!(img, m);
+    }
+
+    #[test]
+    fn alfa_intacto_y_bordes_no_multiplos_de_8() {
+        let img = image::RgbaImage::from_fn(101, 77, |x, y| {
+            image::Rgba([x as u8, y as u8, 90, (x * y) as u8])
+        });
+        let pedido = PedidoMarca {
+            token: TokenComprador("9".into()),
+            contenido: IdContenido([0; 32]),
+            texto_visible: None,
+            con_metadatos: false,
+        };
+        let llave = LlaveCliente::desde_bytes([7; 32]);
+        let m = marcar_imagen(
+            &image::DynamicImage::ImageRgba8(img.clone()),
+            &pedido,
+            &llave,
+        )
+        .unwrap()
+        .to_rgba8();
+        assert_eq!(m.dimensions(), (101, 77));
+        assert!(m.pixels().zip(img.pixels()).all(|(a, b)| a[3] == b[3]));
+        assert!(m.pixels().zip(img.pixels()).any(|(a, b)| a != b));
     }
 }

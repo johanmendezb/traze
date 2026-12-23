@@ -1,0 +1,93 @@
+//! Regresión dorada (DEC-020): SHA-256 de salidas deterministas generadas por semilla, nunca
+//! medios. Todo el camino usa `core::mate` en vez de las funciones de la biblioteca del sistema,
+//! así que los hashes valen igual en macOS ARM y en Linux x86. Ningún caso pasa por JPEG: el
+//! decodificador del crate `image` tiene caminos SIMD propios de cada arquitectura.
+//!
+//! Para cambiarlas a propósito: `TRAZE_ACTUALIZAR_DORADAS=1 cargo test -p traze-core --test
+//! doradas`, con el motivo en el commit.
+
+use traze_core::{
+    capas, imagen, rng::Rng, sha256, IdContenido, IdLlave, LlaveCliente, VersionAlgoritmo,
+};
+use traze_synth::Escena;
+
+const ANCHO: u32 = 264;
+const ALTO: u32 = 200;
+
+fn hash(img: &image::RgbImage) -> String {
+    sha256::hex(&sha256::sha256(img.as_raw()))
+}
+
+fn comparar(archivo: &str, lineas: &[String]) {
+    let ruta = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/doradas")
+        .join(archivo);
+    let texto = lineas.join("\n") + "\n";
+    if std::env::var("TRAZE_ACTUALIZAR_DORADAS").is_ok_and(|v| v == "1") {
+        std::fs::write(&ruta, texto).unwrap();
+        return;
+    }
+    let guardado = std::fs::read_to_string(&ruta).unwrap_or_default();
+    assert_eq!(
+        guardado, texto,
+        "cambió una salida determinista ({archivo})"
+    );
+}
+
+fn original(i: usize) -> image::RgbImage {
+    traze_synth::imagen(
+        Escena::TODAS[i],
+        ANCHO,
+        ALTO,
+        &mut Rng::con_semilla(1000 + i as u64),
+    )
+}
+
+fn marcada(
+    i: usize,
+) -> (
+    image::RgbImage,
+    image::RgbImage,
+    LlaveCliente,
+    IdContenido,
+    u16,
+) {
+    let o = original(i);
+    let mut b = [0u8; 32];
+    let mut r = Rng::con_semilla(2000 + i as u64);
+    b.iter_mut().for_each(|v| *v = r.siguiente() as u8);
+    let llave = LlaveCliente::nueva(IdLlave(i as u8), b);
+    let contenido = IdContenido::de_bytes(o.as_raw());
+    let id = 100 + 150 * i as u16;
+    let m = capas::marcar_rgb(&o, id, &llave, &contenido);
+    (o, m, llave, contenido, id)
+}
+
+#[test]
+fn escenas() {
+    let v: Vec<String> = (0..6)
+        .map(|i| format!("{} {}", Escena::TODAS[i].nombre(), hash(&original(i))))
+        .collect();
+    comparar("escenas.txt", &v);
+}
+
+#[test]
+fn embebido_v1() {
+    let v: Vec<String> = (0..6)
+        .map(|i| format!("{} {}", Escena::TODAS[i].nombre(), hash(&marcada(i).1)))
+        .collect();
+    comparar("embebido-v1.txt", &v);
+}
+
+/// Los archivos v1, regenerados por semilla, se detectan con el código de hoy.
+#[test]
+fn deteccion_v1() {
+    for i in 0..6 {
+        let (o, m, llave, contenido, id) = marcada(i);
+        let d = imagen::detectar_informado_rgb(&m, &o, &contenido, &[llave]);
+        assert_eq!(d.acusados.len(), 1);
+        assert_eq!(d.acusados[0].token.0, id.to_string());
+        assert_eq!(d.acusados[0].version, VersionAlgoritmo::V1);
+        assert_eq!(d.acusados[0].id_llave, IdLlave(i as u8));
+    }
+}

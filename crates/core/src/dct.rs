@@ -20,8 +20,9 @@ pub fn tabla() -> &'static [[f32; 8]; 8] {
                 (2.0f64 / 8.0).sqrt()
             };
             for (n, c) in fila.iter_mut().enumerate() {
-                *c = (a * (((2 * n + 1) as f64) * k as f64 * std::f64::consts::PI / 16.0).cos())
-                    as f32;
+                *c = (a * crate::mate::coseno(
+                    ((2 * n + 1) as f64) * k as f64 * std::f64::consts::PI / 16.0,
+                )) as f32;
             }
         }
         t
@@ -118,38 +119,76 @@ pub const FRECUENCIAS_MEDIAS: &[usize] = &[
 #[cfg(test)]
 mod pruebas {
     use super::*;
-    use crate::rng::Rng;
+    use crate::{propiedad, prueba::exigir};
 
-    #[test]
-    fn ida_y_vuelta_propiedad() {
-        let mut r = Rng::con_semilla(0xD0C7);
-        for _ in 0..2000 {
-            let mut b = [0f32; 64];
-            let escala = (r.uniforme() * 255.0) as f32;
-            for v in b.iter_mut() {
-                *v = (r.uniforme() as f32 * 2.0 - 1.0) * escala;
-            }
-            let c = inversa(&directa(&b));
-            for i in 0..64 {
-                let tol = 1e-4 * (1.0 + escala);
-                assert!((c[i] - b[i]).abs() < tol, "error {}", (c[i] - b[i]).abs());
-            }
-        }
+    fn bloque(v: &[f32]) -> Option<Bloque> {
+        v.try_into().ok()
     }
 
     #[test]
-    fn ida_y_vuelta_rango_unitario() {
-        let mut r = Rng::con_semilla(3);
-        for _ in 0..2000 {
-            let mut b = [0f32; 64];
-            for v in b.iter_mut() {
-                *v = r.uniforme() as f32;
+    fn ida_y_vuelta_propiedad() {
+        propiedad!(
+            "dct ida y vuelta",
+            10_000,
+            |g| g.reales(64, -128.0, 127.0),
+            |v: &Vec<f32>| {
+                let Some(b) = bloque(v) else {
+                    return Ok(());
+                };
+                let c = inversa(&directa(&b));
+                let e = b
+                    .iter()
+                    .zip(&c)
+                    .map(|(x, y)| (x - y).abs())
+                    .fold(0.0, f32::max);
+                exigir(e < 1e-4, &format!("error {e}"))
             }
-            let c = inversa(&directa(&b));
-            for i in 0..64 {
-                assert!((c[i] - b[i]).abs() < 1e-4);
+        );
+    }
+
+    #[test]
+    fn parseval() {
+        propiedad!(
+            "dct parseval",
+            10_000,
+            |g| g.reales(64, -128.0, 127.0),
+            |v: &Vec<f32>| {
+                let Some(b) = bloque(v) else {
+                    return Ok(());
+                };
+                let en = |x: &Bloque| x.iter().map(|c| *c as f64 * *c as f64).sum::<f64>();
+                let (a, c) = (en(&b), en(&directa(&b)));
+                exigir((a - c).abs() <= 1e-5 * a, &format!("energía {a} y {c}"))
             }
-        }
+        );
+    }
+
+    #[test]
+    fn igual_a_la_definicion() {
+        propiedad!(
+            "dct definición",
+            1000,
+            |g| g.reales(64, -1.0, 1.0),
+            |v: &Vec<f32>| {
+                let Some(b) = bloque(v) else {
+                    return Ok(());
+                };
+                let d = directa(&b);
+                let a = |k: usize| if k == 0 { (1.0f64 / 8.0).sqrt() } else { 0.5 };
+                let co = |n: usize, k: usize| {
+                    ((2 * n + 1) as f64 * k as f64 * std::f64::consts::PI / 16.0).cos()
+                };
+                for k in 0..64 {
+                    let (u, w) = (k % 8, k / 8);
+                    let s: f64 = (0..64)
+                        .map(|i| b[i] as f64 * co(i % 8, u) * co(i / 8, w))
+                        .sum();
+                    let e = (a(u) * a(w) * s - d[k] as f64).abs();
+                    exigir(e < 1e-5, &format!("coeficiente {k}: error {e}"))?;
+                }
+                Ok(())
+            }
+        );
     }
 
     #[test]

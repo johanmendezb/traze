@@ -65,22 +65,34 @@ pub fn sumar_a_luminancia(rgb: &image::RgbImage, delta_y: &PlanoY) -> image::Rgb
 #[cfg(test)]
 mod pruebas {
     use super::*;
-    use crate::rng::Rng;
+    use crate::{propiedad, prueba::exigir, rng::Rng};
 
     #[test]
     fn ida_y_vuelta_propiedad() {
-        let mut r = Rng::con_semilla(0xC0108);
-        let mut img = image::RgbImage::new(64, 64);
-        for _ in 0..20 {
-            for p in img.pixels_mut() {
-                for c in 0..3 {
-                    p[c] = (r.siguiente() & 0xFF) as u8;
-                }
-            }
-            let (y, cb, cr) = separar(&img);
-            let back = unir(&y, &cb, &cr);
-            for (a, b) in img.as_raw().iter().zip(back.as_raw()) {
-                assert!((*a as i32 - *b as i32).abs() <= 1);
+        propiedad!("color ida y vuelta", 10_000, |g| g.bytes(3), |p: &Vec<
+            u8,
+        >| {
+            let Ok(p) = <[u8; 3]>::try_from(p.as_slice()) else {
+                return Ok(());
+            };
+            let (y, cb, cr) = separar(&image::RgbImage::from_pixel(1, 1, image::Rgb(p)));
+            let v = unir(&y, &cb, &cr).into_raw();
+            exigir(
+                p.iter().zip(&v).all(|(a, b)| a.abs_diff(*b) <= 1),
+                &format!("{p:?} vuelve como {v:?}"),
+            )
+        });
+    }
+
+    #[test]
+    fn extremos_saturan_sin_desborde() {
+        for c in [0u8, 255] {
+            let img = image::RgbImage::from_pixel(2, 2, image::Rgb([c; 3]));
+            for d in [-300f32, 300.0] {
+                let mut p = PlanoY::nuevo(2, 2);
+                p.datos.fill(d);
+                let r = sumar_a_luminancia(&img, &p);
+                assert!(r.iter().all(|v| *v == if d < 0.0 { 0 } else { 255 }));
             }
         }
     }

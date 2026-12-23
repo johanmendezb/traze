@@ -2,6 +2,8 @@
 //! log-polar y la correlación de fase. Las dimensiones deben ser potencias de 2; quien llama
 //! rellena con ceros.
 
+use crate::mate;
+
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Complejo {
     pub re: f32,
@@ -26,71 +28,105 @@ impl Complejo {
     }
 }
 
-/// FFT 1D en el lugar (Cooley-Tukey iterativa). La inversa divide por `n`.
-pub fn fft1d(d: &mut [Complejo], inversa: bool) {
-    let n = d.len();
-    assert!(
-        n.is_power_of_two(),
-        "la FFT necesita longitud potencia de 2"
-    );
-    if n <= 1 {
-        return;
-    }
-    // Permutación por inversión de bits.
-    let bits = n.trailing_zeros();
-    for i in 0..n {
-        let j = i.reverse_bits() >> (usize::BITS - bits);
-        if j > i {
-            d.swap(i, j);
-        }
-    }
-    let signo = if inversa { 1.0 } else { -1.0 };
-    let mut largo = 2;
-    while largo <= n {
-        let ang = signo * 2.0 * std::f64::consts::PI / largo as f64;
-        let mitad = largo / 2;
-        // Giros calculados en f64 para no acumular error.
-        let giros: Vec<Complejo> = (0..mitad)
-            .map(|k| {
-                let a = ang * k as f64;
-                Complejo::nuevo(a.cos() as f32, a.sin() as f32)
-            })
-            .collect();
-        for i in (0..n).step_by(largo) {
+/// Giros de todas las etapas para una longitud y un sentido, calculados una sola vez en f64.
+struct Plan {
+    n: usize,
+    giros: Vec<Complejo>,
+    inversa: bool,
+}
+
+impl Plan {
+    fn nuevo(n: usize, inversa: bool) -> Self {
+        assert!(
+            n.is_power_of_two(),
+            "la FFT necesita longitud potencia de 2"
+        );
+        let signo = if inversa { 1.0 } else { -1.0 };
+        let mut giros = Vec::with_capacity(n);
+        let mut mitad = 1;
+        while mitad < n {
             for k in 0..mitad {
-                let u = d[i + k];
-                let v = d[i + k + mitad].por(giros[k]);
-                d[i + k] = Complejo::nuevo(u.re + v.re, u.im + v.im);
-                d[i + k + mitad] = Complejo::nuevo(u.re - v.re, u.im - v.im);
+                let (s, c) =
+                    mate::seno_coseno(signo * std::f64::consts::PI * k as f64 / mitad as f64);
+                giros.push(Complejo::nuevo(c as f32, s as f32));
+            }
+            mitad *= 2;
+        }
+        Self { n, giros, inversa }
+    }
+
+    /// Cooley-Tukey iterativa en el lugar. La inversa divide por `n`.
+    fn aplicar(&self, d: &mut [Complejo]) {
+        let n = self.n;
+        assert_eq!(d.len(), n);
+        if n == 1 {
+            return;
+        }
+        let bits = n.trailing_zeros();
+        for i in 0..n {
+            let j = i.reverse_bits() >> (usize::BITS - bits);
+            if j > i {
+                d.swap(i, j);
             }
         }
-        largo *= 2;
-    }
-    if inversa {
-        let f = 1.0 / n as f32;
-        for c in d.iter_mut() {
-            c.re *= f;
-            c.im *= f;
+        let mut mitad = 1;
+        while mitad < n {
+            let giros = &self.giros[mitad - 1..2 * mitad - 1];
+            for tramo in d.chunks_exact_mut(2 * mitad) {
+                let (a, b) = tramo.split_at_mut(mitad);
+                for ((x, y), g) in a.iter_mut().zip(b).zip(giros) {
+                    let v = y.por(*g);
+                    let u = *x;
+                    *x = Complejo::nuevo(u.re + v.re, u.im + v.im);
+                    *y = Complejo::nuevo(u.re - v.re, u.im - v.im);
+                }
+            }
+            mitad *= 2;
+        }
+        if self.inversa {
+            let f = 1.0 / n as f32;
+            for c in d.iter_mut() {
+                c.re *= f;
+                c.im *= f;
+            }
         }
     }
+}
+
+/// FFT 1D en el lugar. La inversa divide por `n`.
+pub fn fft1d(d: &mut [Complejo], inversa: bool) {
+    Plan::nuevo(d.len(), inversa).aplicar(d);
+}
+
+/// Transpuesta por baldosas, para no recorrer columnas saltando de línea de caché.
+fn transponer(d: &[Complejo], ancho: usize, alto: usize) -> Vec<Complejo> {
+    const B: usize = 32;
+    let mut t = vec![Complejo::default(); d.len()];
+    for y0 in (0..alto).step_by(B) {
+        for x0 in (0..ancho).step_by(B) {
+            for y in y0..(y0 + B).min(alto) {
+                for x in x0..(x0 + B).min(ancho) {
+                    t[x * alto + y] = d[y * ancho + x];
+                }
+            }
+        }
+    }
+    t
 }
 
 /// FFT 2D por filas y columnas sobre datos en orden de fila.
 pub fn fft2d(datos: &mut [Complejo], ancho: usize, alto: usize, inversa: bool) {
     assert_eq!(datos.len(), ancho * alto);
+    let p = Plan::nuevo(ancho, inversa);
     for fila in datos.chunks_exact_mut(ancho) {
-        fft1d(fila, inversa);
+        p.aplicar(fila);
     }
-    let mut col = vec![Complejo::default(); alto];
-    for x in 0..ancho {
-        for y in 0..alto {
-            col[y] = datos[y * ancho + x];
-        }
-        fft1d(&mut col, inversa);
-        for y in 0..alto {
-            datos[y * ancho + x] = col[y];
-        }
+    let mut t = transponer(datos, ancho, alto);
+    let p = Plan::nuevo(alto, inversa);
+    for fila in t.chunks_exact_mut(alto) {
+        p.aplicar(fila);
     }
+    datos.copy_from_slice(&transponer(&t, alto, ancho));
 }
 
 #[cfg(test)]

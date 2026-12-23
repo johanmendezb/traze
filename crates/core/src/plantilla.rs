@@ -1,16 +1,7 @@
 //! Plantilla de sincronización: picos fijos en la magnitud de la DFT, sembrados por la llave.
 //! Sobreviven a escala y rotación; al buscarlos se recupera la transformación geométrica.
 
-use crate::{llaves::LlaveCliente, PlanoY};
-
-/// Transformación estimada que se deshace antes de decodificar.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Geometria {
-    pub escala: f32,
-    pub rotacion_grados: f32,
-    pub dx: f32,
-    pub dy: f32,
-}
+use crate::{llaves::LlaveCliente, registro::Geometria, PlanoY};
 
 pub fn insertar(_y: &mut PlanoY, _llave: &LlaveCliente) {
     unimplemented!("E2: insertar plantilla en la DFT")
