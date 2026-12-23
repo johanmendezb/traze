@@ -49,10 +49,6 @@ pub enum Ataque {
     /// Recorta o difumina la marca visible y borra los metadatos.
     QuitarVisibleYMetadatos,
     CapturaPantalla,
-    /// Mezcla de k copias (promedio por píxel o por regiones).
-    Mezcla {
-        copias: usize,
-    },
     /// Varios ataques seguidos, en orden.
     Cadena(Vec<Ataque>),
 }
@@ -139,7 +135,7 @@ pub fn aplicar_con_verdad(
                 let (c, p) = aplicar_con_verdad(&i, a, rng);
                 (c, p.tras(&t))
             }),
-        otro => unimplemented!("ataque fuera de H2: {otro:?}"),
+        otro => unimplemented!("ataque sin implementar: {otro:?}"),
     }
 }
 
@@ -255,6 +251,75 @@ pub fn jpeg(img: &image::RgbImage, calidad: u8) -> image::RgbImage {
     image::load_from_memory_with_format(&buf, image::ImageFormat::Jpeg)
         .expect("el JPEG recién escrito se puede leer")
         .to_rgb8()
+}
+
+/// Mezcla de varias copias del mismo archivo, cada una de un comprador (DEC-002: solo para medir cuánto
+/// resiste el código; no intenta estimar ni restar la huella).
+#[derive(Clone, Debug, PartialEq)]
+pub enum Mezcla {
+    /// Promedio por píxel con el mismo peso.
+    Promedio,
+    /// Promedio por píxel con un peso por copia. Los pesos suman 1.
+    Ponderada(Vec<f32>),
+    /// Cada píxel sale de una sola copia. La semilla elige entre rejilla de rectángulos y franjas, su
+    /// tamaño y qué copia va en cada una, con partes iguales: es el reparto que menos evidencia deja
+    /// de cada coludido.
+    Regiones,
+}
+
+/// Mezcla copias de las mismas dimensiones.
+pub fn mezclar(copias: &[image::RgbImage], mezcla: &Mezcla, rng: &mut Rng) -> image::RgbImage {
+    let (w, h) = copias[0].dimensions();
+    assert!(copias.iter().all(|c| c.dimensions() == (w, h)));
+    let pesos = match mezcla {
+        Mezcla::Promedio => vec![1.0 / copias.len() as f32; copias.len()],
+        Mezcla::Ponderada(p) => {
+            assert_eq!(p.len(), copias.len(), "un peso por copia");
+            assert!(
+                (p.iter().sum::<f32>() - 1.0).abs() < 1e-4,
+                "los pesos suman 1"
+            );
+            p.clone()
+        }
+        Mezcla::Regiones => {
+            let mapa = regiones(w, h, copias.len(), rng);
+            return image::RgbImage::from_fn(w, h, |x, y| {
+                *copias[mapa[(y * w + x) as usize] as usize].get_pixel(x, y)
+            });
+        }
+    };
+    let mut suma = vec![0f32; copias[0].as_raw().len()];
+    for (c, p) in copias.iter().zip(&pesos) {
+        for (s, v) in suma.iter_mut().zip(c.as_raw()) {
+            *s += p * *v as f32;
+        }
+    }
+    let datos = suma.iter().map(|v| v.round().clamp(0.0, 255.0) as u8);
+    image::RgbImage::from_raw(w, h, datos.collect()).expect("mismas dimensiones")
+}
+
+/// De qué copia sale cada píxel.
+fn regiones(w: u32, h: u32, copias: usize, rng: &mut Rng) -> Vec<u8> {
+    let mut entre = |a: u32, b: u32| a + (rng.siguiente() % (b - a + 1) as u64) as u32;
+    let franjas = copias as u32 * entre(1, 4);
+    let (cw, ch) = match entre(0, 2) {
+        0 => (w, h.div_ceil(franjas).max(1)),
+        1 => (w.div_ceil(franjas).max(1), h),
+        // Rectángulos de entre un treintaidosavo y un cuarto del lado.
+        _ => (
+            entre((w / 32).max(1), (w / 4).max(1)),
+            entre((h / 32).max(1), (h / 4).max(1)),
+        ),
+    };
+    let (nx, ny) = (w.div_ceil(cw), h.div_ceil(ch));
+    let mut de: Vec<u8> = (0..nx * ny).map(|i| (i % copias as u32) as u8).collect();
+    for i in (1..de.len()).rev() {
+        de.swap(i, (rng.siguiente() % (i as u64 + 1)) as usize);
+    }
+    (0..h)
+        .flat_map(|y| (0..w).map(move |x| (y / ch * nx + x / cw) as usize))
+        .map(|k| de[k])
+        .collect()
 }
 
 /// Ataques solo de video (E7).
@@ -455,6 +520,52 @@ mod pruebas {
             }
             assert!(n > 1000.0 && e / n < 4.0, "{a:?}: {}", e / n);
         }
+    }
+
+    #[test]
+    fn mezclar_copias_iguales_da_la_misma_imagen() {
+        let o = escena(3);
+        for m in [
+            Mezcla::Promedio,
+            Mezcla::Regiones,
+            Mezcla::Ponderada(vec![0.6, 0.3, 0.1]),
+        ] {
+            let c = [o.clone(), o.clone(), o.clone()];
+            assert_eq!(mezclar(&c, &m, &mut Rng::con_semilla(1)), o, "{m:?}");
+        }
+    }
+
+    #[test]
+    fn el_promedio_pesa_como_se_pide() {
+        let c = [0u8, 100, 200].map(|v| image::RgbImage::from_pixel(9, 7, image::Rgb([v; 3])));
+        let v = |m| mezclar(&c, &m, &mut Rng::con_semilla(1)).get_pixel(4, 4)[0];
+        assert_eq!(v(Mezcla::Promedio), 100);
+        assert_eq!(v(Mezcla::Ponderada(vec![0.6, 0.3, 0.1])), 50);
+    }
+
+    /// Cada píxel sale de una sola copia y las partes son parecidas.
+    #[test]
+    fn regiones_de_una_sola_copia_y_parejas() {
+        propiedad!(
+            "regiones",
+            300,
+            |g| (g.entero(2, 3) as usize, g.entero(0, 1 << 40)),
+            |&(k, s): &(usize, u64)| {
+                if !(2..=3).contains(&k) {
+                    return Ok(());
+                }
+                let c: Vec<_> = (0..k)
+                    .map(|i| image::RgbImage::from_pixel(256, 200, image::Rgb([i as u8; 3])))
+                    .collect();
+                let m = mezclar(&c, &Mezcla::Regiones, &mut Rng::con_semilla(s));
+                for i in 0..k {
+                    let n = m.pixels().filter(|p| p.0 == [i as u8; 3]).count() as f64;
+                    let parte = n / (256.0 * 200.0) * k as f64;
+                    exigir((0.5..1.6).contains(&parte), "partes muy desiguales")?;
+                }
+                exigir(m.pixels().all(|p| (p[0] as usize) < k), "píxel mezclado")
+            }
+        );
     }
 
     #[test]

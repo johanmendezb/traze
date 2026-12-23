@@ -15,6 +15,7 @@
 //! sumar y antitransformar, y mucho más rápido.
 
 use crate::{
+    acusar::{self, Decodificador},
     carga::{IdContenido, VersionAlgoritmo},
     dct, ecc,
     llaves::{LlaveCliente, Proposito},
@@ -36,7 +37,8 @@ pub struct Ensanchado {
     pub chip: Vec<u32>,
     /// Por ranura: signo ±1.
     pub signo: Vec<f32>,
-    version: VersionAlgoritmo,
+    /// Lleva plantilla y activa las frecuencias en el orden de la versión 2.
+    con_plantilla: bool,
 }
 
 impl Ensanchado {
@@ -48,6 +50,9 @@ impl Ensanchado {
             VersionAlgoritmo::V2 => {
                 Self::con_plantilla(rng, ecc::LONGITUD, &Plantilla::de_llave(llave))
             }
+            VersionAlgoritmo::V3 => {
+                Self::con_plantilla(rng, acusar::LONGITUD, &Plantilla::de_llave(llave))
+            }
         }
     }
 
@@ -56,7 +61,7 @@ impl Ensanchado {
         Self::armar(rng, n_bits, None)
     }
 
-    /// Versión 2: los bloques de la plantilla llevan sus signos fijos y no gastan carga.
+    /// Versiones 2 y 3: los bloques de la plantilla llevan sus signos fijos y no gastan carga.
     pub fn con_plantilla(rng: Rng, n_bits: usize, p: &Plantilla) -> Self {
         Self::armar(rng, n_bits, Some(p))
     }
@@ -106,18 +111,14 @@ impl Ensanchado {
             n_bits,
             chip,
             signo,
-            version: if plantilla.is_some() {
-                VersionAlgoritmo::V2
-            } else {
-                VersionAlgoritmo::V1
-            },
+            con_plantilla: plantilla.is_some(),
         }
     }
 
     /// Frecuencias activas del bloque `tb` del mosaico cuando la máscara pide `n`.
     #[inline]
     pub fn activos(&self, tb: usize, n: usize) -> impl Iterator<Item = usize> {
-        let v2 = self.version == VersionAlgoritmo::V2;
+        let v2 = self.con_plantilla;
         let t = if v2 { indice_tesela(tb) } else { tb };
         (0..n).map(move |j| {
             if v2 {
@@ -327,6 +328,7 @@ impl Correlador {
         original: &PlanoY,
         pesos: &[Reparto],
         desplazamientos: &[(usize, usize)],
+        codigo: &Decodificador,
     ) -> Vec<f64> {
         let nf = self.bases.len();
         let (bw, bh) = (original.ancho / 8, original.alto / 8);
@@ -394,7 +396,9 @@ impl Correlador {
                         }
                     }
                 }
-                out[i] = ecc::decodificar_ml(&r).map_or(0.0, |d| d.puntaje_sigma);
+                out[i] = codigo
+                    .puntajes(&r)
+                    .map_or(0.0, |p| p.into_iter().fold(0.0, f64::max));
             }
         }
         out
@@ -518,7 +522,7 @@ mod pruebas {
         let des: Vec<(usize, usize)> = (0..=24)
             .flat_map(|y| (0..=30).map(move |x| (x, y)))
             .collect();
-        let v = c.explorar(&copia, &o, &p, &des);
+        let v = c.explorar(&copia, &o, &p, &des, &Decodificador::Corrector);
         for (d, u) in des.iter().zip(&v) {
             let mut res = copia.clone();
             let r = o.recorte(d.0, d.1, 90, 80);

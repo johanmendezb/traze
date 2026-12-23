@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
-use traze_attacks::{aplicar_imagen, Ataque};
+use traze_attacks::{aplicar_imagen, mezclar, Ataque, Mezcla};
 use traze_core::rng::Rng;
 use traze_synth::Escena;
 
@@ -98,7 +98,7 @@ fn embed_ataque_y_detect() {
     );
     let t = texto(&r);
     assert!(r.status.success() && t.contains("comprador: 731 "), "{t}");
-    assert!(t.contains("llave 1, versión 2"), "{t}");
+    assert!(t.contains("llave 1, versión 3"), "{t}");
 
     // Por variable de entorno, sin la llave que marcó.
     let t = texto(&traze(&[&"detect", &s, &"--original", &o], Some(&k)));
@@ -110,6 +110,32 @@ fn embed_ataque_y_detect() {
         None,
     ));
     assert!(t.contains("sin marca"), "{t}");
+}
+
+/// Dos copias promediadas: salen los dos compradores y nadie más.
+#[test]
+fn detect_mezcla() {
+    let c = Carpeta::nueva("mezcla");
+    let k = c.llave("a.key", 0, 31, 0o600);
+    let o = c.original("o.png", 32);
+    let copias = ["15", "907"].map(|t| {
+        let m = c.ruta(&format!("{t}.png"));
+        let r = traze(&[&"embed", &o, &m, &"--token", &t, &"--llave", &k], None);
+        assert!(r.status.success(), "{}", texto(&r));
+        image::open(&m).unwrap().to_rgb8()
+    });
+    let s = c.ruta("s.png");
+    mezclar(&copias, &Mezcla::Promedio, &mut Rng::con_semilla(33))
+        .save(&s)
+        .unwrap();
+    let r = traze(&[&"detect", &s, &"--original", &o, &"--llave", &k], None);
+    let t = texto(&r);
+    assert_eq!(t.matches("comprador: ").count(), 2, "{t}");
+    assert!(t.contains("mezcla de copias de 2 compradores"), "{t}");
+    assert!(
+        t.contains("comprador: 15 ") && t.contains("comprador: 907 "),
+        "{t}"
+    );
 }
 
 /// Sin el original: basta el identificador que imprimió `embed`, entre varios candidatos.

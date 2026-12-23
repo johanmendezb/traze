@@ -5,7 +5,7 @@ use std::time::Instant;
 
 use traze_attacks::{aplicar_imagen, Ataque};
 use traze_core::{
-    capas, color, ecc, espectro, imagen, rng::Rng, IdContenido, TokenComprador, VersionAlgoritmo,
+    acusar, capas, color, espectro, imagen, rng::Rng, IdContenido, TokenComprador, VersionAlgoritmo,
 };
 use traze_synth::Escena;
 
@@ -48,13 +48,16 @@ pub fn medir_12mp(semilla: u64, rapido: bool) -> Tiempos {
     let embebido_ms = medir(9, || capas::marcar_imagen(&din, &pedido, &llave));
 
     let y = color::luminancia(&rgb);
-    let bits = ecc::codificar_valor(7);
-    let nuevo = || espectro::Ensanchado::de_llave(VersionAlgoritmo::ACTUAL, &llave, &contenido);
+    let version = VersionAlgoritmo::ACTUAL;
+    let palabra = || acusar::palabra_de(version, &llave, &contenido, 7);
+    let bits = palabra();
+    let nuevo = || espectro::Ensanchado::de_llave(version, &llave, &contenido);
     let ens = nuevo();
     let d = espectro::senal(&y, &bits, &ens, 1.0);
     let etapas = vec![
         ("RGB a luminancia", medir(9, || color::luminancia(&rgb))),
         ("derivación HMAC y tabla de ensanchado", medir(9, nuevo)),
+        ("palabra de Tardos del comprador", medir(9, palabra)),
         (
             "máscara por bloque",
             medir(9, || espectro::pesos_bloque(&y, 1.0)),

@@ -2,9 +2,10 @@
 
 use super::{Hallazgo, Prueba};
 use crate::{
+    acusar::Decodificador,
     afin::Afin,
     carga::VersionAlgoritmo,
-    ciego::{self, Blanqueada, Estimador, Parametros},
+    ciego::{self, Blanqueada, Estimador, Parametros, Suma},
     color, ecc,
     espectro::Ensanchado,
     plantilla::{Plantilla, TESELA},
@@ -20,6 +21,9 @@ const FASES: usize = 16;
 /// corrige siempre por este máximo.
 pub const GEOMETRIAS_CIEGAS: usize = VENTANAS * OCTAVAS * ciego::FINALISTAS * FASES;
 
+/// Contenidos cuyas tablas se tienen en memoria a la vez.
+const TANDA: usize = 128;
+
 /// Contenidos candidatos que admite una detección.
 pub const CONTENIDOS_MAXIMOS: usize = 10_000;
 
@@ -29,7 +33,7 @@ pub fn umbral_ciego(llaves: usize, contenidos: usize) -> f64 {
 }
 
 fn hipotesis(llaves: usize, contenidos: usize) -> usize {
-    GEOMETRIAS_CIEGAS * llaves * contenidos
+    GEOMETRIAS_CIEGAS * VersionAlgoritmo::CIEGAS.len() * llaves * contenidos
 }
 
 /// Una ventana de la copia ya blanqueada, con la transformación de copia a ventana.
@@ -96,62 +100,103 @@ impl Ventanas {
     }
 }
 
-/// Lo que cambia con la llave: su plantilla y las tablas de cada contenido.
+/// Una geometría ya aplicada: los coeficientes de la ventana sumados por ranura del mosaico.
+struct Leida {
+    suma: Suma,
+    /// Del original, módulo la tesela, a la copia.
+    afin: Afin,
+}
+
+/// Tablas de un contenido con una versión del formato.
+struct Tabla<'a> {
+    version: VersionAlgoritmo,
+    contenido: &'a IdContenido,
+    ens: Ensanchado,
+    codigo: Decodificador,
+}
+
+/// Lo que cambia con la llave: su plantilla. Es la misma en todas las versiones que la tienen, así que
+/// la geometría se busca una sola vez.
 pub(super) struct Lector<'a> {
     est: Estimador,
-    ens: Vec<Ensanchado>,
     llave: &'a LlaveCliente,
-    contenidos: &'a [IdContenido],
 }
 
 impl<'a> Lector<'a> {
-    pub(super) fn nuevo(llave: &'a LlaveCliente, contenidos: &'a [IdContenido]) -> Self {
-        let v = VersionAlgoritmo::V2;
+    pub(super) fn nuevo(llave: &'a LlaveCliente) -> Self {
         Self {
             est: Estimador::nuevo(&Plantilla::de_llave(llave), Parametros::default()),
-            ens: contenidos
-                .iter()
-                .map(|c| Ensanchado::de_llave(v, llave, c))
-                .collect(),
             llave,
-            contenidos,
         }
     }
 
-    /// Prueba una geometría con todos los contenidos y posiciones del mosaico. `a` va del original,
-    /// módulo la tesela, a la ventana.
-    fn probar(&self, v: &Ventana, a: &Afin, mejor: &mut Option<Hallazgo>) {
-        let Some(s) = ciego::acumular(&v.b, a) else {
-            return;
-        };
-        for (e, contenido) in self.ens.iter().zip(self.contenidos) {
+    fn tablas<'b>(&self, contenidos: &'b [IdContenido]) -> Vec<Tabla<'b>> {
+        contenidos
+            .iter()
+            .flat_map(|c| VersionAlgoritmo::CIEGAS.iter().map(move |v| (*v, c)))
+            .map(|(version, contenido)| Tabla {
+                version,
+                contenido,
+                ens: Ensanchado::de_llave(version, self.llave, contenido),
+                codigo: Decodificador::de_llave(version, self.llave, contenido),
+            })
+            .collect()
+    }
+
+    fn leer(v: &Ventana, a: &Afin) -> Option<Leida> {
+        Some(Leida {
+            suma: ciego::acumular(&v.b, a)?,
+            afin: v.a_copia.tras(a),
+        })
+    }
+
+    /// Prueba una geometría con todas las tablas y posiciones del mosaico.
+    fn probar(&self, g: &Leida, tablas: &[Tabla], mejor: &mut Option<Hallazgo>) {
+        for t in tablas {
             for k in 0..FASES {
                 let (px, py) = (k % 4, k / 4);
-                let Some(p) = ecc::puntajes(&s.suaves(e, px, py)) else {
+                let suaves = g.suma.suaves(&t.ens, px, py);
+                let Some(p) = t.codigo.puntajes(&suaves) else {
                     continue;
                 };
                 Hallazgo::proponer(mejor, p, || Prueba {
-                    version: VersionAlgoritmo::V2,
-                    llave: self.llave.id(),
-                    contenido: *contenido,
+                    version: t.version,
+                    llave: self.llave.clone(),
+                    contenido: *t.contenido,
                     geometria: None,
-                    afin: v.a_copia.tras(&a.tras(&Afin {
+                    afin: g.afin.tras(&Afin {
                         t: [-((px * TESELA) as f64), -((py * TESELA) as f64)],
                         ..Afin::IDENTIDAD
-                    })),
+                    }),
+                    suaves,
                 });
             }
         }
     }
 
-    /// Recorre las ventanas hasta que alguna palabra llegue al umbral.
-    pub(super) fn buscar(&self, v: &Ventanas, umbral: f64, mejor: &mut Option<Hallazgo>) -> bool {
-        for i in 0..v.sitios.len() {
-            let v = v.ventana(i);
-            for g in self.est.estimar(&v.b, v.primera_octava) {
-                self.probar(&v, &g.afin, mejor);
-                if mejor.as_ref().is_some_and(|m| m.maximo >= umbral) {
-                    return true;
+    /// Recorre las ventanas hasta que alguna palabra llegue al umbral. Cada ventana se analiza una sola
+    /// vez aunque los contenidos vayan por tandas.
+    pub(super) fn buscar(
+        &self,
+        v: &Ventanas,
+        contenidos: &[IdContenido],
+        umbral: f64,
+        mejor: &mut Option<Hallazgo>,
+    ) -> bool {
+        let mut leidas: Vec<Vec<Leida>> = Vec::new();
+        for tanda in contenidos.chunks(TANDA) {
+            let tablas = self.tablas(tanda);
+            for i in 0..v.sitios.len() {
+                if i == leidas.len() {
+                    let v = v.ventana(i);
+                    let g = self.est.estimar(&v.b, v.primera_octava);
+                    leidas.push(g.iter().filter_map(|g| Self::leer(&v, &g.afin)).collect());
+                }
+                for g in &leidas[i] {
+                    self.probar(g, &tablas, mejor);
+                    if mejor.as_ref().is_some_and(|m| m.maximo >= umbral) {
+                        return true;
+                    }
                 }
             }
         }
@@ -171,7 +216,7 @@ pub fn detectar_ciego_rgb(
     let ventanas = Ventanas::nuevas(color::luminancia(sospechosa));
     let mut mejor = None;
     for llave in llaves {
-        if Lector::nuevo(llave, contenidos).buscar(&ventanas, umbral, &mut mejor) {
+        if Lector::nuevo(llave).buscar(&ventanas, contenidos, umbral, &mut mejor) {
             break;
         }
     }
@@ -190,28 +235,31 @@ pub fn detectar_ciego_forzado(
     let ventanas = Ventanas::nuevas(color::luminancia(sospechosa));
     let mut mejor = None;
     if !ventanas.sitios.is_empty() {
-        let (lector, v) = (Lector::nuevo(llave, contenidos), ventanas.ventana(0));
+        let (lector, v) = (Lector::nuevo(llave), ventanas.ventana(0));
+        let tablas = lector.tablas(contenidos);
         let a_ventana = v.a_copia.inversa().unwrap_or(Afin::IDENTIDAD);
         for g in geometrias {
-            lector.probar(&v, &a_ventana.tras(g), &mut mejor);
+            if let Some(g) = Lector::leer(&v, &a_ventana.tras(g)) {
+                lector.probar(&g, &tablas, &mut mejor);
+            }
         }
     }
     Hallazgo::terminar(mejor, ecc::umbral(hip), hip)
 }
 
-/// Puntaje de las 1.024 palabras en la geometría más probable según la plantilla, con la primera
+/// Correlaciones de la versión actual en la geometría más probable según la plantilla, con la primera
 /// posición del mosaico. No hay máximo sobre hipótesis: sirve para comprobar el sigma en inocentes.
-pub fn puntajes_ciegos_sin_busqueda(
+pub fn suaves_ciegos_sin_busqueda(
     sospechosa: &image::RgbImage,
     contenido: &IdContenido,
     llave: &LlaveCliente,
-) -> Option<Vec<f64>> {
+) -> Option<Vec<f32>> {
     let ventanas = Ventanas::nuevas(color::luminancia(sospechosa));
     if ventanas.sitios.is_empty() {
         return None;
     }
     let v = ventanas.ventana(0);
-    let lector = Lector::nuevo(llave, std::slice::from_ref(contenido));
-    let g = lector.est.estimar(&v.b, true).first()?.afin;
-    ecc::puntajes(&ciego::acumular(&v.b, &g)?.suaves(&lector.ens[0], 0, 0))
+    let g = Lector::nuevo(llave).est.estimar(&v.b, true).first()?.afin;
+    let ens = Ensanchado::de_llave(VersionAlgoritmo::ACTUAL, llave, contenido);
+    Some(ciego::acumular(&v.b, &g)?.suaves(&ens, 0, 0))
 }

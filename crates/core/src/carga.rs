@@ -15,18 +15,24 @@ pub enum VersionAlgoritmo {
     /// H2: la de H1 con una cuarta parte de los bloques dedicada a la plantilla de sincronización y
     /// frecuencias activas anidadas.
     V2,
+    /// H3: la de H2 con una palabra de Tardos de 600 posiciones en lugar del código corrector.
+    V3,
 }
 
 impl VersionAlgoritmo {
     /// Con la que se marca hoy.
-    pub const ACTUAL: Self = Self::V2;
+    pub const ACTUAL: Self = Self::V3;
     /// Las que el detector prueba, en orden.
-    pub const SOPORTADAS: &'static [Self] = &[Self::V2, Self::V1];
+    pub const SOPORTADAS: &'static [Self] = &[Self::V3, Self::V2, Self::V1];
+    /// Las que tienen plantilla y se detectan sin el original. Comparten la misma, así que la geometría
+    /// se busca una sola vez.
+    pub const CIEGAS: &'static [Self] = &[Self::V3, Self::V2];
 
     pub fn numero(self) -> u16 {
         match self {
             Self::V1 => 1,
             Self::V2 => 2,
+            Self::V3 => 3,
         }
     }
 }
@@ -89,7 +95,8 @@ mod pruebas {
     fn version_desconocida_da_error_tipado() {
         assert_eq!(VersionAlgoritmo::try_from(1).unwrap(), VersionAlgoritmo::V1);
         assert_eq!(VersionAlgoritmo::try_from(2).unwrap(), VersionAlgoritmo::V2);
-        for n in [0u16, 3, 999] {
+        assert_eq!(VersionAlgoritmo::try_from(3).unwrap(), VersionAlgoritmo::V3);
+        for n in [0u16, 4, 999] {
             assert!(matches!(
                 VersionAlgoritmo::try_from(n),
                 Err(Error::VersionDesconocida(m)) if m == n

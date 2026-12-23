@@ -3,15 +3,16 @@
 mod ciega;
 
 pub use ciega::{
-    detectar_ciego_forzado, detectar_ciego_rgb, puntajes_ciegos_sin_busqueda, umbral_ciego,
+    detectar_ciego_forzado, detectar_ciego_rgb, suaves_ciegos_sin_busqueda, umbral_ciego,
     CONTENIDOS_MAXIMOS, GEOMETRIAS_CIEGAS,
 };
 
 use ciega::{Lector, Ventanas};
 
 use crate::{
+    acusar::{self, Codigo, Decodificador},
     afin::Afin,
-    carga::{IdContenido, IdLlave, VersionAlgoritmo},
+    carga::{IdContenido, VersionAlgoritmo},
     color, ecc, espectro,
     espectro::{Correlador, Ensanchado},
     llaves::LlaveCliente,
@@ -34,7 +35,8 @@ pub fn umbral(llaves: usize) -> f64 {
 
 /// El modo informado también prueba las geometrías que encuentra la plantilla sin el original.
 fn hipotesis(llaves: usize) -> usize {
-    llaves * (VersionAlgoritmo::SOPORTADAS.len() * GEOMETRIAS_MAXIMAS + GEOMETRIAS_CIEGAS)
+    let ciegas = VersionAlgoritmo::CIEGAS.len() * GEOMETRIAS_CIEGAS;
+    llaves * (VersionAlgoritmo::SOPORTADAS.len() * GEOMETRIAS_MAXIMAS + ciegas)
 }
 
 /// Detecta sobre imágenes decodificadas. `llaves` son la activa y las anteriores del cliente.
@@ -79,11 +81,13 @@ pub fn detectar(
 /// Con qué hipótesis se obtuvo un puntaje.
 struct Prueba {
     version: VersionAlgoritmo,
-    llave: IdLlave,
+    llave: LlaveCliente,
     contenido: IdContenido,
     geometria: Option<Geometria>,
     /// Del original a la copia. En una detección ciega, módulo el mosaico.
     afin: Afin,
+    /// Correlación por posición de la palabra.
+    suaves: Vec<f32>,
 }
 
 /// La mejor hipótesis vista, con el puntaje de las 1.024 palabras.
@@ -113,6 +117,7 @@ impl Hallazgo {
             umbral,
             alineacion: None,
             transformacion: None,
+            puntajes: Vec::new(),
         };
         let Some(m) = mejor else {
             return d;
@@ -120,22 +125,42 @@ impl Hallazgo {
         d.puntaje_maximo = m.maximo;
         d.alineacion = m.prueba.geometria;
         d.transformacion = Some(m.prueba.afin);
-        for (valor, &u) in m.puntajes.iter().enumerate() {
-            if u >= umbral {
-                d.acusados.push(Acusado {
-                    token: TokenComprador(valor.to_string()),
-                    puntaje_sigma: u,
-                    prob_falsa: ecc::cota_falsa(u, hipotesis),
-                    version: m.prueba.version,
-                    id_llave: m.prueba.llave,
-                    contenido: m.prueba.contenido,
-                });
+        let q = &m.prueba;
+        let mut acusar = |valor: usize, puntaje_sigma: f64, prob_falsa: f64| {
+            d.acusados.push(Acusado {
+                token: TokenComprador(valor.to_string()),
+                puntaje_sigma,
+                prob_falsa,
+                version: q.version,
+                id_llave: q.llave.id(),
+                contenido: q.contenido,
+            });
+        };
+        let mut v: Vec<(usize, f64)> = m.puntajes.iter().copied().enumerate().collect();
+        v.retain(|(_, u)| *u >= umbral);
+        v.sort_by(|a, b| b.1.total_cmp(&a.1));
+        for (j, u) in &v {
+            acusar(*j, *u, ecc::cota_falsa(*u, hipotesis));
+        }
+        // El código corrector es de una sola copia; el de Tardos admite más culpables.
+        if q.version == VersionAlgoritmo::V3 && !v.is_empty() {
+            let culpables: Vec<usize> = v.iter().map(|x| x.0).collect();
+            let codigo = Codigo::de_llave(&q.llave, &q.contenido);
+            for (j, u) in codigo.siguientes(&q.suaves, &culpables, hipotesis) {
+                acusar(j, u, acusar::cota_falsa_siguiente(u, hipotesis));
             }
         }
-        d.acusados
-            .sort_by(|a, b| b.puntaje_sigma.total_cmp(&a.puntaje_sigma));
+        d.puntajes = m.puntajes;
         d
     }
+}
+
+/// Tablas de una hipótesis de versión y llave.
+struct LectorInformado<'a> {
+    version: VersionAlgoritmo,
+    llave: &'a LlaveCliente,
+    correlador: Correlador,
+    codigo: Decodificador,
 }
 
 /// Lo que comparte toda la detección: el original, su máscara y un correlador por hipótesis de
@@ -144,7 +169,7 @@ struct Detector<'a> {
     copia: PlanoY,
     original: PlanoY,
     pesos: Vec<Reparto>,
-    correladores: Vec<(VersionAlgoritmo, &'a LlaveCliente, Correlador)>,
+    lectores: Vec<LectorInformado<'a>>,
     llaves: &'a [LlaveCliente],
     contenido: &'a IdContenido,
     hipotesis: usize,
@@ -167,22 +192,21 @@ impl<'a> Detector<'a> {
         llaves: &'a [LlaveCliente],
     ) -> Self {
         let original = color::luminancia(original);
-        let correladores = VersionAlgoritmo::SOPORTADAS
+        let lectores = VersionAlgoritmo::SOPORTADAS
             .iter()
             .flat_map(|v| llaves.iter().map(move |k| (*v, k)))
-            .map(|(v, k)| {
-                (
-                    v,
-                    k,
-                    Correlador::nuevo(Ensanchado::de_llave(v, k, contenido)),
-                )
+            .map(|(version, llave)| LectorInformado {
+                version,
+                llave,
+                correlador: Correlador::nuevo(Ensanchado::de_llave(version, llave, contenido)),
+                codigo: Decodificador::de_llave(version, llave, contenido),
             })
             .collect();
         Self {
             copia: color::luminancia(sospechosa),
             pesos: espectro::pesos_bloque(&original, 1.0),
             original,
-            correladores,
+            lectores,
             llaves,
             contenido,
             hipotesis: hipotesis(llaves.len()),
@@ -202,25 +226,26 @@ impl<'a> Detector<'a> {
     }
 
     fn suaves(&self, residuo: &PlanoY, g: Geometria, c: usize) -> Vec<f32> {
-        let c = &self.correladores[c].2;
+        let c = &self.lectores[c].correlador;
         c.suaves(residuo, g.dx, g.dy, &self.pesos, self.original.ancho)
     }
 
     /// Prueba una geometría con todas las llaves. Cierto si alguna palabra llega al umbral.
     fn probar(&mut self, g: Geometria) -> bool {
         let residuo = self.residuo(g);
-        for i in 0..self.correladores.len() {
-            let Some(p) = ecc::puntajes(&self.suaves(&residuo, g, i)) else {
+        for i in 0..self.lectores.len() {
+            let suaves = self.suaves(&residuo, g, i);
+            let l = &self.lectores[i];
+            let Some(p) = l.codigo.puntajes(&suaves) else {
                 continue;
             };
-            let (version, llave, _) = &self.correladores[i];
             let (sx, sy) = (
                 self.copia.ancho as f64 / g.ancho as f64,
                 self.copia.alto as f64 / g.alto as f64,
             );
             Hallazgo::proponer(&mut self.mejor, p, || Prueba {
-                version: *version,
-                llave: llave.id(),
+                version: l.version,
+                llave: l.llave.clone(),
                 contenido: *self.contenido,
                 geometria: Some(g),
                 afin: Afin {
@@ -230,6 +255,7 @@ impl<'a> Detector<'a> {
                         (0.5 - g.dy as f64) * sy - 0.5,
                     ],
                 },
+                suaves,
             });
         }
         self.mejor.as_ref().is_some_and(|m| m.maximo >= self.umbral)
@@ -273,8 +299,8 @@ impl<'a> Detector<'a> {
         let ventanas = Ventanas::nuevas(self.copia.clone());
         let contenidos = std::slice::from_ref(self.contenido);
         for llave in self.llaves {
-            let lector = Lector::nuevo(llave, contenidos);
-            if lector.buscar(&ventanas, self.umbral, &mut self.mejor) {
+            let lector = Lector::nuevo(llave);
+            if lector.buscar(&ventanas, contenidos, self.umbral, &mut self.mejor) {
                 return;
             }
         }
@@ -283,8 +309,9 @@ impl<'a> Detector<'a> {
         if mapa.len() > 3 {
             let des: Vec<_> = mapa.iter().map(|(_, d)| *d).collect();
             let mut v: Vec<(f64, (usize, usize))> = Vec::new();
-            for (_, _, c) in &self.correladores {
-                let p = c.explorar(&self.copia, &self.original, &self.pesos, &des);
+            for l in &self.lectores {
+                let (c, o) = (&self.copia, &self.original);
+                let p = l.correlador.explorar(c, o, &self.pesos, &des, &l.codigo);
                 v.extend(p.into_iter().zip(des.iter().copied()));
             }
             v.sort_by(|a, b| b.0.total_cmp(&a.0));
@@ -376,25 +403,24 @@ pub fn detectar_informado_forzado(
     d.terminar()
 }
 
-/// Puntaje de las 1.024 palabras en la geometría que elige el registro sin mirar la llave. Sirve
-/// para comprobar que el sigma está normalizado sobre inocentes: aquí no hay máximo sobre
-/// geometrías que sesgue la muestra.
-pub fn puntajes_sin_busqueda(
+/// Correlaciones de la versión actual en la geometría que elige el registro sin mirar la llave. Sirve
+/// para comprobar que el sigma está normalizado sobre inocentes: aquí no hay máximo sobre geometrías
+/// que sesgue la muestra.
+pub fn suaves_sin_busqueda(
     sospechosa: &image::RgbImage,
     original: &image::RgbImage,
     contenido: &IdContenido,
     llave: &LlaveCliente,
-) -> Option<Vec<f64>> {
-    let llaves = std::slice::from_ref(llave);
-    let d = Detector::nuevo(sospechosa, original, contenido, llaves);
-    let (_, (dx, dy)) = *registro::mapa_error(&d.original, &d.copia, 1).first()?;
-    let g = Geometria {
-        dx,
-        dy,
-        ancho: d.copia.ancho,
-        alto: d.copia.alto,
-    };
-    ecc::puntajes(&d.suaves(&d.residuo(g), g, 0))
+) -> Option<Vec<f32>> {
+    let (copia, original) = (color::luminancia(sospechosa), color::luminancia(original));
+    let (_, (dx, dy)) = *registro::mapa_error(&original, &copia, 1).first()?;
+    let residuo = restar(
+        copia.clone(),
+        &original.recorte(dx, dy, copia.ancho, copia.alto),
+    );
+    let ens = Ensanchado::de_llave(VersionAlgoritmo::ACTUAL, llave, contenido);
+    let pesos = espectro::pesos_bloque(&original, 1.0);
+    Some(Correlador::nuevo(ens).suaves(&residuo, dx, dy, &pesos, original.ancho))
 }
 
 #[cfg(test)]
@@ -452,7 +478,7 @@ mod pruebas {
         let d = detectar_informado_rgb(&m, &o, &C, &[activa.clone(), vieja]);
         assert_eq!(d.acusados[0].token.0, "12");
         assert_eq!(d.acusados[0].id_llave, IdLlave(1));
-        assert_eq!(d.acusados[0].version, VersionAlgoritmo::V2);
+        assert_eq!(d.acusados[0].version, VersionAlgoritmo::ACTUAL);
         assert!(d.umbral > umbral(1));
         assert!(detectar_informado_rgb(&m, &o, &C, &[activa])
             .acusados

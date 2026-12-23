@@ -7,7 +7,7 @@
 //! doradas`, con el motivo en el commit.
 
 use traze_core::{
-    capas, imagen, rng::Rng, sha256, IdContenido, IdLlave, LlaveCliente, VersionAlgoritmo,
+    acusar, capas, imagen, rng::Rng, sha256, IdContenido, IdLlave, LlaveCliente, VersionAlgoritmo,
 };
 use traze_synth::Escena;
 
@@ -89,15 +89,41 @@ fn embebido_v2() {
     embebido(VersionAlgoritmo::V2, "embebido-v2.txt");
 }
 
+#[test]
+fn embebido_v3() {
+    embebido(VersionAlgoritmo::V3, "embebido-v3.txt");
+}
+
+/// Las 1.024 palabras de Tardos de una llave: si cambia un bit, se pierde lo ya entregado.
+#[test]
+fn palabras_de_tardos() {
+    let l: Vec<String> = (0..4u8)
+        .map(|i| {
+            let k = LlaveCliente::nueva(IdLlave(i), [10 + i; 32]);
+            let c = IdContenido([20 + i; 32]);
+            let bits: Vec<u8> = (0..1024)
+                .flat_map(|j| acusar::palabra(&k, &c, j))
+                .map(|v| v as u8)
+                .collect();
+            format!("{i} {}", sha256::hex(&sha256::sha256(&bits)))
+        })
+        .collect();
+    comparar("tardos.txt", &l);
+}
+
 /// Los archivos de cada versión, regenerados por semilla, se detectan con el código de hoy.
 #[test]
 fn deteccion_de_todas_las_versiones() {
-    for v in [VersionAlgoritmo::V1, VersionAlgoritmo::V2] {
+    for v in [
+        VersionAlgoritmo::V1,
+        VersionAlgoritmo::V2,
+        VersionAlgoritmo::V3,
+    ] {
         for i in 0..6 {
             let (o, m, llave, contenido, id) = marcada(i, v);
             let llaves = [llave];
             let mut ds = vec![imagen::detectar_informado_rgb(&m, &o, &contenido, &llaves)];
-            if v == VersionAlgoritmo::V2 {
+            if VersionAlgoritmo::CIEGAS.contains(&v) {
                 ds.push(imagen::detectar_ciego_rgb(&m, &[contenido], &llaves));
             }
             for d in ds {

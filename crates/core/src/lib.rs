@@ -91,6 +91,9 @@ pub struct Deteccion {
     /// Transformación del original a la copia en la mejor hipótesis. En el modo ciego la posición se
     /// conoce módulo un mosaico (256 píxeles).
     pub transformacion: Option<afin::Afin>,
+    /// Puntaje de cada índice de comprador en la mejor hipótesis, antes de buscar más coludidos. Vacío
+    /// si no se pudo comparar nada.
+    pub puntajes: Vec<f64>,
 }
 
 #[derive(Clone, Debug)]

@@ -1,6 +1,8 @@
 //! Tabla declarativa de filas del benchmark y corrida de una prueba.
 
-use traze_attacks::{aplicar_con_verdad, Ataque};
+use traze_attacks::{
+    aplicar_con_verdad, jpeg as recomprimir, mezclar as mezclar_copias, Ataque, Mezcla,
+};
 use traze_core::{
     afin::Afin, capas, imagen, registro::Geometria, rng::Rng, Deteccion, IdContenido, LlaveCliente,
     Modo, TokenComprador,
@@ -8,6 +10,9 @@ use traze_core::{
 use traze_synth::Escena;
 
 pub const COMPRADORES: u64 = 1000;
+/// Aciertos con una sola copia, y con dos o tres mezcladas.
+pub const META_ACIERTOS: f64 = 0.95;
+pub const META_MEZCLAS: f64 = 0.8;
 
 /// Qué se le da al detector.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -38,6 +43,17 @@ pub struct Fila {
     pub escena: Option<Escena>,
     /// Contenidos candidatos que recibe el modo ciego.
     pub candidatos: usize,
+    /// Copias de compradores distintos que se mezclan antes del ataque, y cómo.
+    pub copias: usize,
+    pub mezcla: Combina,
+}
+
+/// Cómo se combinan las copias de una fila.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Combina {
+    Con(Mezcla),
+    /// En cada prueba, promedio, ponderada o regiones.
+    AlAzar,
 }
 
 impl Fila {
@@ -50,6 +66,8 @@ impl Fila {
             que,
             escena: None,
             candidatos: 1,
+            copias: 1,
+            mezcla: Combina::AlAzar,
         }
     }
     fn caso(mut self, c: Caso) -> Self {
@@ -63,6 +81,19 @@ impl Fila {
     fn con_candidatos(mut self, n: usize) -> Self {
         self.candidatos = n;
         self
+    }
+    fn mezclando(mut self, copias: usize, m: Combina) -> Self {
+        self.copias = copias;
+        self.mezcla = m;
+        self
+    }
+    /// Meta de aciertos de la fila.
+    pub fn meta(&self) -> f64 {
+        if self.copias > 1 {
+            META_MEZCLAS
+        } else {
+            META_ACIERTOS
+        }
     }
     /// Las filas con muchos candidatos solo tienen sentido sin el original.
     pub fn en_modo(&self, m: Modo) -> bool {
@@ -195,6 +226,7 @@ pub fn filas() -> Vec<Fila> {
     let plana = |id, p, q| f(id, "Escena plana", p, q).en(Escena::Plana);
     v.push(plana("plana-ninguno", "sin ataque", Ataque::Ninguno));
     v.push(plana("plana-jpeg-75", "JPEG 75", jpeg(75)));
+    v.extend(filas_de_mezcla());
     // `None` sortea en cada prueba un ataque de la lista.
     let sin = |id: &str, a, p: &str, q, c| Fila::nueva(id.into(), a, p.into(), q).caso(c);
     let (nada, q75) = (Some(Ataque::Ninguno), Some(jpeg(75)));
@@ -239,11 +271,105 @@ pub fn filas() -> Vec<Fila> {
             "cien-equivocados",
             "100 contenidos equivocados",
             "sin ataque",
-            nada,
+            nada.clone(),
             Caso::OriginalEquivocado,
         )),
     ]);
+    // Lo mismo sobre mezclas de tres copias, con el tipo de mezcla al azar.
+    let de_tres =
+        |id: &str, a, p: &str, c| sin(id, a, p, nada.clone(), c).mezclando(3, Combina::AlAzar);
+    v.extend([
+        de_tres(
+            "mezcla-limpia",
+            "Archivo limpio",
+            "3 limpios mezclados",
+            Caso::Limpia,
+        ),
+        de_tres(
+            "mezcla-llave",
+            "Mezcla con llave equivocada",
+            "3 copias",
+            Caso::LlaveEquivocada,
+        ),
+        de_tres(
+            "mezcla-contenido",
+            "Mezcla con contenido equivocado",
+            "3 copias",
+            Caso::OriginalEquivocado,
+        ),
+        de_tres(
+            "mezcla-registro",
+            "Mezcla con registro forzado a fallar",
+            "3 copias",
+            Caso::RegistroForzado,
+        ),
+    ]);
     v
+}
+
+fn filas_de_mezcla() -> Vec<Fila> {
+    let f = |id: &str, a, p: &str, q, k, m| {
+        Fila::nueva(id.into(), a, p.into(), Some(q)).mezclando(k, Combina::Con(m))
+    };
+    let nada = Ataque::Ninguno;
+    vec![
+        f(
+            "mezcla-promedio-2",
+            "Mezcla promedio",
+            "2 copias",
+            nada.clone(),
+            2,
+            Mezcla::Promedio,
+        ),
+        f(
+            "mezcla-promedio-3",
+            "Mezcla promedio",
+            "3 copias",
+            nada.clone(),
+            3,
+            Mezcla::Promedio,
+        ),
+        f(
+            "mezcla-regiones-2",
+            "Mezcla por regiones",
+            "2 copias",
+            nada.clone(),
+            2,
+            Mezcla::Regiones,
+        ),
+        f(
+            "mezcla-regiones-3",
+            "Mezcla por regiones",
+            "3 copias",
+            nada.clone(),
+            3,
+            Mezcla::Regiones,
+        ),
+        f(
+            "mezcla-ponderada-3",
+            "Mezcla ponderada",
+            "3 copias, pesos 0,6 / 0,3 / 0,1",
+            nada,
+            3,
+            Mezcla::Ponderada(vec![0.6, 0.3, 0.1]),
+        ),
+        f(
+            "mezcla-jpeg",
+            "Mezcla + JPEG",
+            "3 copias y calidad 75",
+            jpeg(75),
+            3,
+            Mezcla::Promedio,
+        ),
+        f(
+            "mezcla-escala",
+            "Mezcla + escala",
+            "2 copias y 0,75×",
+            escala(0.75),
+            2,
+            Mezcla::Promedio,
+        ),
+    ]
 }
 
 fn rotacion(g: u32) -> Ataque {
@@ -255,7 +381,9 @@ fn rotacion(g: u32) -> Ataque {
 pub fn con_residuo(filas: &[Fila]) -> Vec<Ataque> {
     filas
         .iter()
-        .filter(|f| f.caso == Caso::Marcada && f.escena.is_none() && f.candidatos == 1)
+        .filter(|f| {
+            f.caso == Caso::Marcada && f.copias == 1 && f.escena.is_none() && f.candidatos == 1
+        })
         .filter_map(|f| f.que.clone())
         .filter(|a| {
             !matches!(
@@ -296,7 +424,11 @@ pub struct Prueba {
     pub escena: usize,
     pub acierto: bool,
     pub falsa: bool,
+    /// Compradores reales acusados.
+    pub identificados: usize,
     pub puntaje: f64,
+    /// Puntaje más alto de un inocente en la hipótesis elegida.
+    pub inocente: f64,
     pub umbral: f64,
     /// Error de escala (relativo) y de rotación (grados) de la geometría elegida.
     pub error: Option<(f64, f64)>,
@@ -308,7 +440,8 @@ pub struct Material {
     pub original: image::RgbImage,
     pub contenido: IdContenido,
     pub llave: LlaveCliente,
-    comprador: u64,
+    /// Quiénes recibieron las copias. El primero es el de más peso en una mezcla ponderada.
+    pub compradores: Vec<u64>,
     escena: usize,
     verdad: Afin,
 }
@@ -329,11 +462,37 @@ pub fn material(
     let mut original = traze_synth::imagen(escena, lados.0, lados.1, &mut rng);
     let mut contenido = IdContenido::de_bytes(original.as_raw());
     let mut llave = llave_prueba(&mut rng);
-    let comprador = rng.siguiente() % COMPRADORES;
-    let copia = match fila.caso {
-        Caso::Limpia => original.clone(),
-        Caso::PlantillaAjena => capas::solo_plantilla(&original, &llave),
-        _ => capas::marcar_rgb(&original, comprador as u16, &llave, &contenido),
+    let mut compradores = vec![rng.siguiente() % COMPRADORES];
+    while compradores.len() < fila.copias {
+        let c = rng.siguiente() % COMPRADORES;
+        if !compradores.contains(&c) {
+            compradores.push(c);
+        }
+    }
+    let mut copias: Vec<image::RgbImage> = compradores
+        .iter()
+        .map(|c| match fila.caso {
+            // Tres limpios idénticos mezclados darían el original: cada uno pasa antes por JPEG.
+            Caso::Limpia if fila.copias > 1 => {
+                recomprimir(&original, 50 + (rng.siguiente() % 46) as u8)
+            }
+            Caso::Limpia => original.clone(),
+            Caso::PlantillaAjena => capas::solo_plantilla(&original, &llave),
+            _ => capas::marcar_rgb(&original, *c as u16, &llave, &contenido),
+        })
+        .collect();
+    let copia = if copias.len() == 1 {
+        copias.remove(0)
+    } else {
+        let mezcla = match &fila.mezcla {
+            Combina::Con(m) => m.clone(),
+            Combina::AlAzar => match rng.siguiente() % 3 {
+                0 => Mezcla::Promedio,
+                1 => Mezcla::Ponderada(vec![0.6, 0.3, 0.1]),
+                _ => Mezcla::Regiones,
+            },
+        };
+        mezclar_copias(&copias, &mezcla, &mut rng)
     };
     let ataque = fila
         .que
@@ -353,7 +512,7 @@ pub fn material(
         original,
         contenido,
         llave,
-        comprador,
+        compradores,
         escena: ie,
         verdad,
     }
@@ -422,8 +581,13 @@ pub fn una_prueba(
 ) -> Prueba {
     let m = material(fila, base, indice, lados, ataques);
     let d = detectar(fila, &m, modo, semilla_prueba(base, "candidatos", indice));
-    let comprador = TokenComprador(m.comprador.to_string());
-    let es_verdad = |a: &traze_core::Acusado| a.token == comprador && a.contenido == m.contenido;
+    let reales: Vec<TokenComprador> = m
+        .compradores
+        .iter()
+        .map(|c| TokenComprador(c.to_string()))
+        .collect();
+    let es_verdad =
+        |a: &traze_core::Acusado| reales.contains(&a.token) && a.contenido == m.contenido;
     let culpable = !fila.sin_culpable();
     let con_huella = culpable || fila.caso == Caso::RegistroForzado;
     let error = d.transformacion.filter(|_| culpable).map(|t| {
@@ -433,10 +597,25 @@ pub fn una_prueba(
             giro.min(360.0 - giro),
         )
     });
+    let falsa = d.acusados.iter().any(|a| !con_huella || !es_verdad(a));
+    // En una mezcla no basta con dar con un coludido: además no se puede acusar a ningún inocente.
+    let acierto =
+        culpable && d.acusados.first().is_some_and(es_verdad) && !(falsa && fila.copias > 1);
+    let es_inocente = |j: usize| !con_huella || !m.compradores.contains(&(j as u64));
+    let inocente = (d.puntajes.iter().enumerate())
+        .filter(|(j, _)| es_inocente(*j))
+        .map(|(_, u)| *u)
+        .fold(0.0, f64::max);
     Prueba {
         escena: m.escena,
-        acierto: culpable && d.acusados.first().is_some_and(es_verdad),
-        falsa: d.acusados.iter().any(|a| !con_huella || !es_verdad(a)),
+        acierto,
+        falsa,
+        identificados: d
+            .acusados
+            .iter()
+            .filter(|a| culpable && es_verdad(a))
+            .count(),
+        inocente,
         puntaje: d.puntaje_maximo,
         umbral: d.umbral,
         error,

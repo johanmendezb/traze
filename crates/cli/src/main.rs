@@ -173,9 +173,18 @@ fn correr(cli: Cli) -> Result<(), String> {
             };
             let d = imagen::detectar(&s, o.as_ref(), modo, &contenidos, &llaves)
                 .map_err(|e| e.to_string())?;
-            match d.acusados.first() {
-                Some(a) => {
-                    println!(
+            let Some(primero) = d.acusados.first() else {
+                println!(
+                    "sin marca (puntaje máximo {:.1} sigma, umbral {:.1})",
+                    d.puntaje_maximo, d.umbral
+                );
+                return Ok(());
+            };
+            if d.acusados.len() > 1 {
+                println!("mezcla de copias de {} compradores", d.acusados.len());
+            }
+            for a in &d.acusados {
+                println!(
                     "comprador: {} (puntaje {:.1} sigma, umbral {:.1}, probabilidad de acusar por error menor que {:.0e}, llave {}, versión {})",
                     a.token.0,
                     a.puntaje_sigma,
@@ -184,13 +193,8 @@ fn correr(cli: Cli) -> Result<(), String> {
                     a.id_llave.0,
                     a.version.numero()
                 );
-                    println!("contenido: {}", a.contenido.a_hex());
-                }
-                None => println!(
-                    "sin marca (puntaje máximo {:.1} sigma, umbral {:.1})",
-                    d.puntaje_maximo, d.umbral
-                ),
             }
+            println!("contenido: {}", primero.contenido.a_hex());
             Ok(())
         }
     }

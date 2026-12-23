@@ -4,6 +4,7 @@
 //! H1 escribe solo la capa invisible: `texto_visible` y `con_metadatos` se ignoran hasta H6.
 
 use crate::{
+    acusar,
     carga::{IdContenido, VersionAlgoritmo},
     color, ecc,
     espectro::{self, Ensanchado},
@@ -21,8 +22,8 @@ pub struct PedidoMarca {
     pub con_metadatos: bool,
 }
 
-/// Carga de H1: el token es el índice del comprador en el archivo (0 a 1023), que la plataforma
-/// traduce a su comprador real. Con Tardos (H3) el token pasará a elegir una palabra de código.
+/// El token es el índice del comprador en el archivo (0 a 1023), que la plataforma
+/// traduce a su comprador real. El índice elige la palabra de código.
 pub fn indice_de_token(t: &TokenComprador) -> Resultado<u16> {
     t.0.trim()
         .parse::<u16>()
@@ -30,7 +31,7 @@ pub fn indice_de_token(t: &TokenComprador) -> Resultado<u16> {
         .filter(|v| (*v as usize) < (1 << ecc::BITS_DATOS))
         .ok_or_else(|| {
             crate::Error::FormatoInvalido(format!(
-                "en H1 el token debe ser un índice de comprador entre 0 y {}",
+                "el token debe ser un índice de comprador entre 0 y {}",
                 (1 << ecc::BITS_DATOS) - 1
             ))
         })
@@ -79,7 +80,7 @@ pub fn marcar_con_version(
     contenido: &IdContenido,
     version: VersionAlgoritmo,
 ) -> image::RgbImage {
-    let bits = ecc::codificar_valor(id);
+    let bits = acusar::palabra_de(version, llave, contenido, id);
     let ens = Ensanchado::de_llave(version, llave, contenido);
     let y = color::luminancia(rgb);
     let d = espectro::senal(&y, &bits, &ens, 1.0);
