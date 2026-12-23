@@ -1,7 +1,8 @@
 //! Ataques del benchmark. Existen solo para medir; no se publica un pipeline para quitar marcas
 //! (DEC-002). Cada ataque es determinista dada su semilla.
 
-use traze_core::{remuestreo, rng::Rng};
+use image::imageops::FilterType;
+use traze_core::rng::Rng;
 
 /// Un ataque parametrizado. El nombre y los parámetros salen tal cual en la fila del benchmark.
 #[derive(Clone, Debug, PartialEq)]
@@ -11,7 +12,7 @@ pub enum Ataque {
     Recorte {
         fraccion: f32,
     },
-    /// Factor de escala (0,5 a 2,0) con remuestreo bilineal o bicúbico propio.
+    /// Factor de escala (0,5 a 2,0) con el remuestreo del crate `image`; la semilla elige el filtro.
     Escala {
         factor: f32,
     },
@@ -31,6 +32,8 @@ pub enum Ataque {
     Mezcla {
         copias: usize,
     },
+    /// Varios ataques seguidos, en orden.
+    Cadena(Vec<Ataque>),
 }
 
 impl Ataque {
@@ -43,8 +46,11 @@ pub fn aplicar_imagen(img: &image::RgbImage, ataque: &Ataque, rng: &mut Rng) -> 
     match ataque {
         Ataque::Ninguno => img.clone(),
         Ataque::Recorte { fraccion } => recortar(img, *fraccion, rng),
-        Ataque::Escala { factor } => escalar(img, *factor),
+        Ataque::Escala { factor } => escalar(img, *factor, rng),
         Ataque::Jpeg { calidad } => jpeg(img, *calidad),
+        Ataque::Cadena(pasos) => pasos
+            .iter()
+            .fold(img.clone(), |i, a| aplicar_imagen(&i, a, rng)),
         otro => unimplemented!("ataque fuera de H1: {otro:?}"),
     }
 }
@@ -61,12 +67,18 @@ pub fn recortar(img: &image::RgbImage, fraccion: f32, rng: &mut Rng) -> image::R
     image::imageops::crop_imm(img, x0, y0, nw, nh).to_image()
 }
 
-/// Escala uniforme con el remuestreo propio de `traze-core` (bilineal con antialias al reducir).
-pub fn escalar(img: &image::RgbImage, factor: f32) -> image::RgbImage {
+/// Escala uniforme con el remuestreo del crate `image`, con filtro bilineal, bicúbico o Lanczos-3
+/// al azar. A propósito no es el del detector: medir con el mismo remuestreo lo favorecería (R-11).
+pub fn escalar(img: &image::RgbImage, factor: f32, rng: &mut Rng) -> image::RgbImage {
     let (w, h) = img.dimensions();
     let nw = ((w as f32 * factor).round() as u32).max(1);
     let nh = ((h as f32 * factor).round() as u32).max(1);
-    remuestreo::redimensionar_rgb(img, nw, nh)
+    let filtro = [
+        FilterType::Triangle,
+        FilterType::CatmullRom,
+        FilterType::Lanczos3,
+    ][(rng.siguiente() % 3) as usize];
+    image::imageops::resize(img, nw, nh, filtro)
 }
 
 /// Codifica y decodifica en JPEG con el codificador del crate `image`.
@@ -93,11 +105,67 @@ pub enum AtaqueVideo {
 #[cfg(test)]
 mod pruebas {
     use super::*;
+    use traze_core::{propiedad, prueba::exigir};
 
     fn img() -> image::RgbImage {
         image::RgbImage::from_fn(100, 80, |x, y| {
             image::Rgb([x as u8, y as u8, (x ^ y) as u8])
         })
+    }
+
+    #[test]
+    fn dimensiones_en_mil_casos() {
+        propiedad!(
+            "dimensiones de ataques",
+            1000,
+            |g| (
+                (g.entero(16, 90) as u32, g.entero(16, 90) as u32),
+                (g.real(0.0, 0.9), g.entero(0, 1 << 30))
+            ),
+            |&((w, h), (f, s)): &((u32, u32), (f64, u64))| {
+                if w == 0 || h == 0 {
+                    return Ok(());
+                }
+                let o = image::RgbImage::new(w, h);
+                let mut r = Rng::con_semilla(s);
+                let f = f as f32;
+                let c = recortar(&o, f, &mut r);
+                let l = (1.0 - f).sqrt();
+                let red = |v: u32, k: f32| ((v as f32 * k).round() as u32).max(1);
+                exigir(c.dimensions() == (red(w, l), red(h, l)), "recorte")?;
+                let e = escalar(&o, 0.5 + f, &mut r);
+                exigir(
+                    e.dimensions() == (red(w, 0.5 + f), red(h, 0.5 + f)),
+                    "escala",
+                )
+            }
+        );
+    }
+
+    #[test]
+    fn jpeg_pesa_menos_con_menos_calidad() {
+        let o = image::RgbImage::from_fn(64, 64, |x, y| {
+            image::Rgb([(x * y) as u8, (x * 4) as u8, y as u8])
+        });
+        let peso = |q| {
+            let mut b = Vec::new();
+            image::codecs::jpeg::JpegEncoder::new_with_quality(&mut b, q)
+                .encode_image(&o)
+                .unwrap();
+            b.len()
+        };
+        let v = [95, 85, 75, 50].map(peso);
+        assert!(v.windows(2).all(|p| p[0] > p[1]), "{v:?}");
+    }
+
+    #[test]
+    fn cadena_aplica_en_orden() {
+        let a = Ataque::Cadena(vec![
+            Ataque::Recorte { fraccion: 0.25 },
+            Ataque::Escala { factor: 0.5 },
+        ]);
+        let c = aplicar_imagen(&img(), &a, &mut Rng::con_semilla(7));
+        assert_eq!(c.dimensions(), (44, 35));
     }
 
     #[test]

@@ -2,7 +2,7 @@
 //! ruido con espectro 1/f, figuras con bordes, texturas finas y zonas planas, para cubrir los
 //! casos donde la máscara perceptual sube o baja la fuerza.
 
-use traze_core::rng::Rng;
+use traze_core::{mate, rng::Rng};
 
 /// Tipos de escena sintética. Cada uno estresa una parte distinta del embebedor.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -73,9 +73,14 @@ fn color(rng: &mut Rng, lo: f32, hi: f32) -> [f32; 3] {
 }
 
 fn gauss(rng: &mut Rng) -> f32 {
-    let u1 = rng.uniforme().max(1e-300);
-    let u2 = rng.uniforme();
-    ((-2.0 * u1.ln()).sqrt() * (2.0 * std::f64::consts::PI * u2).cos()) as f32
+    mate::gauss(rng) as f32
+}
+
+/// Seno y coseno portables: con los de la biblioteca del sistema, la misma semilla daría imágenes
+/// distintas en macOS y en Linux.
+fn seno_coseno(x: f32) -> (f32, f32) {
+    let (s, c) = mate::seno_coseno(x as f64);
+    (s as f32, c as f32)
 }
 
 /// Ruido de valor por octavas con amplitud proporcional al tamaño de celda: aproxima un espectro
@@ -122,7 +127,7 @@ fn degradado(l: &mut Lienzo, rng: &mut Rng) {
     let a = color(rng, 20.0, 235.0);
     let b = color(rng, 20.0, 235.0);
     let ang = rng.uniforme() as f32 * std::f32::consts::TAU;
-    let (c, s) = (ang.cos(), ang.sin());
+    let (s, c) = seno_coseno(ang);
     let diag = ((l.w * l.w + l.h * l.h) as f32).sqrt();
     for y in 0..l.h {
         for x in 0..l.w {
@@ -173,21 +178,22 @@ fn figuras(l: &mut Lienzo, rng: &mut Rng) {
 
 fn textura(l: &mut Lienzo, rng: &mut Rng) {
     let base = color(rng, 70.0, 180.0);
-    let ondas: Vec<(f32, f32, f32, f32)> = (0..4)
+    let ondas: Vec<(f32, f32, f32, f32, f32)> = (0..4)
         .map(|_| {
             let ang = rng.uniforme() as f32 * std::f32::consts::PI;
             let periodo = 2.5 + rng.uniforme() as f32 * 9.0;
             let amp = 10.0 + rng.uniforme() as f32 * 25.0;
             let fase = rng.uniforme() as f32 * std::f32::consts::TAU;
-            (ang, periodo, amp, fase)
+            let (s, c) = seno_coseno(ang);
+            (c, s, periodo, amp, fase)
         })
         .collect();
     for y in 0..l.h {
         for x in 0..l.w {
             let mut v = 0.0;
-            for &(ang, per, amp, fase) in &ondas {
-                let t = x as f32 * ang.cos() + y as f32 * ang.sin();
-                v += amp * (t * std::f32::consts::TAU / per + fase).sin();
+            for &(c, s, per, amp, fase) in &ondas {
+                let t = x as f32 * c + y as f32 * s;
+                v += amp * seno_coseno(t * std::f32::consts::TAU / per + fase).0;
             }
             let g = 8.0 * gauss(rng);
             let p = &mut l.d[y * l.w + x];

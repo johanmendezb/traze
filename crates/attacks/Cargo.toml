@@ -16,3 +16,6 @@ av1 = ["dep:rav1e"]
 traze-core = { workspace = true }
 image = { workspace = true }
 rav1e = { workspace = true, optional = true }
+
+[dev-dependencies]
+traze-core = { workspace = true, features = ["arnes"] }
