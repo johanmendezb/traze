@@ -1,0 +1,11 @@
+[package]
+name = "traze-core"
+description = "Núcleo de Traze: embebedor, detector y acusación. Sin E/S de red."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+image = { workspace = true }

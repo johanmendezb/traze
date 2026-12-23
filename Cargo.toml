@@ -1,0 +1,29 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/core",
+    "crates/synth",
+    "crates/attacks",
+    "crates/bench",
+    "crates/cli",
+    "crates/service",
+]
+
+[workspace.package]
+version = "0.0.0"
+edition = "2021"
+license = "MIT"
+rust-version = "1.80"
+publish = false
+
+[workspace.dependencies]
+traze-core = { path = "crates/core" }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
+clap = { version = "4", features = ["derive"] }
+axum = "0.7"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net"] }
+rav1e = { version = "0.7", default-features = false }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1

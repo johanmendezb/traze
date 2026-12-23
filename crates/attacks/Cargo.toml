@@ -1,0 +1,18 @@
+[package]
+name = "traze-attacks"
+description = "Suite de ataques para medir cuánto sobrevive la marca. No es un removedor."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[features]
+default = []
+# AV1 con rav1e, solo como ataque. Apagado por defecto porque alarga la compilación.
+av1 = ["dep:rav1e"]
+
+[dependencies]
+traze-core = { workspace = true }
+image = { workspace = true }
+rav1e = { workspace = true, optional = true }

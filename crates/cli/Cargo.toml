@@ -1,0 +1,15 @@
+[package]
+name = "traze-cli"
+description = "CLI de Traze: embed, detect y bench sobre archivos locales."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "traze"
+path = "src/main.rs"
+
+[dependencies]
+clap = { workspace = true }

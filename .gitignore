@@ -1,0 +1,7 @@
+/target
+/salidas
+*.y4m
+*.png
+!docs/**/*.png
+.env
+*.key
