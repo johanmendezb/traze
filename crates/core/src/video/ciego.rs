@@ -13,7 +13,7 @@
 //! la suma. La cota de `acusar` solo pide que esas 600 sumas no dependan de la palabra del inocente, y
 //! eso se cumple con cualquier dependencia entre cuadros.
 
-use super::Clip;
+use super::{Clip, Parejo};
 use crate::{
     acusar::Decodificador,
     afin::Afin,
@@ -89,13 +89,6 @@ impl<'a> Lectura<'a> {
     fn cuadro(&mut self, k: usize) -> Resultado<&PlanoY> {
         while self.planos.len() <= k {
             let p = self.clip.luma(self.orden[self.planos.len()])?;
-            if let Some(a) = self.planos.first() {
-                if (a.ancho, a.alto) != (p.ancho, p.alto) {
-                    return Err(Error::Dimensiones(
-                        "los cuadros del clip no miden lo mismo".into(),
-                    ));
-                }
-            }
             self.planos.push(p);
         }
         Ok(&self.planos[k])
@@ -324,6 +317,7 @@ pub fn detectar(
     llaves: &[LlaveCliente],
 ) -> Resultado<Deteccion> {
     comprobar(contenidos, llaves)?;
+    let copia = &mut Parejo::nuevo(copia);
     let hip = HIPOTESIS * llaves.len() * contenidos.len();
     let t = ecc::umbral(hip);
     let mut mejor = None;

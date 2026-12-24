@@ -1,6 +1,7 @@
 //! CLI delgada sobre traze-core. Las llaves se leen de un archivo fuera del repositorio o de una
 //! variable de entorno, nunca de argumentos que queden en el historial.
 
+use std::io::{BufReader, BufWriter, Read};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -8,7 +9,16 @@ use clap::{Parser, Subcommand};
 use traze_core::{
     capas,
     entrada::{decodificar, Limites},
-    imagen, IdContenido, LlaveCliente, Modo, TokenComprador,
+    imagen,
+    sha256::Sha256,
+    video::{
+        self,
+        marcar::{en_orden, marcar_y4m},
+        png::Secuencia,
+        y4m::{Escritor, Indexado, Lector},
+        Clip, Marcador,
+    },
+    Deteccion, IdContenido, LlaveCliente, Modo, TokenComprador,
 };
 
 /// Variable de entorno con la ruta del archivo de llave, si no se pasa `--llave`.
@@ -27,9 +37,10 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Orden {
-    /// Marca una imagen para un comprador.
+    /// Marca una imagen, un video Y4M o una carpeta de cuadros PNG numerados para un comprador.
     Embed {
         entrada: PathBuf,
+        /// Archivo de salida, o carpeta si la entrada es una carpeta.
         salida: PathBuf,
         /// Token opaco del comprador (su índice entre 0 y 1023).
         #[arg(long)]
@@ -38,8 +49,11 @@ enum Orden {
         /// la ruta de TRAZE_LLAVE_ARCHIVO.
         #[arg(long)]
         llave: Option<PathBuf>,
+        /// Hilos para marcar video (por defecto, todos los núcleos).
+        #[arg(long)]
+        hilos: Option<usize>,
     },
-    /// Detecta qué comprador corresponde a una copia sospechosa.
+    /// Detecta qué comprador corresponde a una copia sospechosa, de imagen o de video.
     Detect {
         sospechosa: PathBuf,
         /// El mismo archivo original que se marcó, byte a byte (modo informado).
@@ -99,6 +113,143 @@ fn abrir(ruta: &Path) -> Result<(image::DynamicImage, IdContenido), String> {
     Ok((img, IdContenido::de_bytes(&bytes)))
 }
 
+fn es_y4m(ruta: &Path) -> bool {
+    (ruta.extension()).is_some_and(|e| e.eq_ignore_ascii_case("y4m"))
+}
+
+fn es_video(ruta: &Path) -> bool {
+    ruta.is_dir() || es_y4m(ruta)
+}
+
+/// Identificador de un clip: resumen del archivo Y4M entero o de los PNG de la carpeta.
+fn contenido_de_video(ruta: &Path) -> traze_core::Resultado<IdContenido> {
+    if ruta.is_dir() {
+        return Secuencia::abrir(ruta, Limites::default())?.contenido();
+    }
+    let mut f = std::fs::File::open(ruta)?;
+    let (mut h, mut b) = (Sha256::default(), vec![0u8; 1 << 20]);
+    loop {
+        match f.read(&mut b)? {
+            0 => return Ok(IdContenido(h.terminar())),
+            n => h.agregar(&b[..n]),
+        }
+    }
+}
+
+fn abrir_clip(ruta: &Path) -> traze_core::Resultado<Box<dyn Clip>> {
+    if ruta.is_dir() {
+        return Ok(Box::new(Secuencia::abrir(ruta, Limites::default())?));
+    }
+    let f = BufReader::new(std::fs::File::open(ruta)?);
+    Ok(Box::new(Indexado::nuevo(f, Limites::default())?))
+}
+
+/// Marca un clip en streaming. Devuelve el identificador de contenido y el número de cuadros.
+fn marcar_video(
+    entrada: &Path,
+    salida: &Path,
+    token: &TokenComprador,
+    llave: &LlaveCliente,
+    hilos: usize,
+) -> Result<(IdContenido, usize), String> {
+    let mal = |e: traze_core::Error| format!("no se pudo marcar {}: {e}", entrada.display());
+    let id = capas::indice_de_token(token).map_err(|e| e.to_string())?;
+    // Escribir sobre la entrada la destruiría antes de leerla.
+    if let (Ok(a), Ok(b)) = (entrada.canonicalize(), salida.canonicalize()) {
+        if a == b {
+            return Err("la salida no puede ser la misma que la entrada".into());
+        }
+    }
+    let contenido = contenido_de_video(entrada).map_err(mal)?;
+    let m = Marcador::nuevo(id, llave, &contenido);
+    let n = if entrada.is_dir() {
+        marcar_carpeta(entrada, salida, &m, hilos)
+    } else {
+        marcar_archivo(entrada, salida, &m, hilos)
+    };
+    Ok((contenido, n.map_err(mal)?))
+}
+
+fn marcar_archivo(
+    entrada: &Path,
+    salida: &Path,
+    m: &Marcador,
+    hilos: usize,
+) -> traze_core::Resultado<usize> {
+    let e = BufReader::with_capacity(1 << 20, std::fs::File::open(entrada)?);
+    let mut l = Lector::nuevo(e, Limites::default())?;
+    let s = BufWriter::with_capacity(1 << 20, std::fs::File::create(salida)?);
+    let mut e = Escritor::nuevo(s, &l.cabecera().clone())?;
+    let n = marcar_y4m(&mut l, &mut e, m, hilos)?;
+    e.terminar()?;
+    Ok(n)
+}
+
+fn marcar_carpeta(
+    entrada: &Path,
+    salida: &Path,
+    m: &Marcador,
+    hilos: usize,
+) -> traze_core::Resultado<usize> {
+    let s = Secuencia::abrir(entrada, Limites::default())?;
+    std::fs::create_dir_all(salida)?;
+    let mut siguiente = 0;
+    en_orden(
+        hilos,
+        |i: &mut usize| {
+            *i = siguiente;
+            siguiente += 1;
+            Ok(*i < s.archivos().len())
+        },
+        |i| {
+            let nombre = s.archivos()[*i].file_name().unwrap_or_default();
+            let img = s.cuadro(*i)?;
+            let mut rgb = img.to_rgb8();
+            m.marcar_rgb(&mut rgb);
+            if !img.color().has_alpha() {
+                rgb.save(salida.join(nombre))?;
+                return Ok(());
+            }
+            // El canal alfa pasa intacto.
+            let mut rgba = img.to_rgba8();
+            for (p, m) in rgba.pixels_mut().zip(rgb.pixels()) {
+                p.0[..3].copy_from_slice(&m.0);
+            }
+            rgba.save(salida.join(nombre))?;
+            Ok(())
+        },
+        |_| Ok(()),
+    )
+}
+
+fn detectar_video(
+    copia: &Path,
+    original: Option<&Path>,
+    contenido: &[String],
+    llaves: &[LlaveCliente],
+) -> Result<Deteccion, String> {
+    let mal = |e: traze_core::Error| e.to_string();
+    let abrir =
+        |r: &Path| abrir_clip(r).map_err(|e| format!("no se pudo abrir {}: {e}", r.display()));
+    let mut s = abrir(copia)?;
+    if let Some(r) = original {
+        let mut o = abrir(r)?;
+        let c = contenido_de_video(r).map_err(mal)?;
+        return video::informado::detectar(&mut *s, &mut *o, &c, llaves)
+            .map(|d| d.0)
+            .map_err(mal);
+    }
+    video::ciego::detectar(&mut *s, &leer_contenidos(contenido)?, llaves).map_err(mal)
+}
+
+fn leer_contenidos(v: &[String]) -> Result<Vec<IdContenido>, String> {
+    if v.is_empty() {
+        return Err("falta --original o al menos un --contenido".into());
+    }
+    let c = v.iter().map(|c| IdContenido::desde_hex(c));
+    c.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())
+}
+
 fn guardar(img: &image::DynamicImage, ruta: &Path) -> Result<(), String> {
     let ext = ruta
         .extension()
@@ -119,6 +270,23 @@ fn guardar(img: &image::DynamicImage, ruta: &Path) -> Result<(), String> {
     r.map_err(|e| format!("no se pudo guardar {}: {e}", ruta.display()))
 }
 
+fn detectar_imagen(
+    copia: &Path,
+    original: Option<&Path>,
+    contenido: &[String],
+    llaves: &[LlaveCliente],
+) -> Result<Deteccion, String> {
+    let (s, _) = abrir(copia)?;
+    let (o, contenidos, modo) = match original {
+        Some(r) => {
+            let (o, c) = abrir(r)?;
+            (Some(o), vec![c], Modo::Informado)
+        }
+        None => (None, leer_contenidos(contenido)?, Modo::Ciego),
+    };
+    imagen::detectar(&s, o.as_ref(), modo, &contenidos, llaves).map_err(|e| e.to_string())
+}
+
 fn correr(cli: Cli) -> Result<(), String> {
     match cli.orden {
         Orden::Embed {
@@ -126,8 +294,18 @@ fn correr(cli: Cli) -> Result<(), String> {
             salida,
             token,
             llave,
+            hilos,
         } => {
             let llave = leer_llave(&llave.map_or_else(ruta_del_entorno, Ok)?)?;
+            if es_video(&entrada) {
+                let hilos = hilos
+                    .unwrap_or_else(|| std::thread::available_parallelism().map_or(1, |v| v.get()));
+                let token = TokenComprador(token);
+                let (contenido, n) = marcar_video(&entrada, &salida, &token, &llave, hilos)?;
+                println!("marcada: {} ({n} cuadros)", salida.display());
+                println!("contenido: {}", contenido.a_hex());
+                return Ok(());
+            }
             let (img, contenido) = abrir(&entrada)?;
             let pedido = capas::PedidoMarca {
                 token: TokenComprador(token),
@@ -156,23 +334,11 @@ fn correr(cli: Cli) -> Result<(), String> {
                 .iter()
                 .map(|r| leer_llave(r))
                 .collect::<Result<Vec<_>, _>>()?;
-            let (s, _) = abrir(&sospechosa)?;
-            let (o, contenidos, modo) = match original {
-                Some(r) => {
-                    let (o, c) = abrir(&r)?;
-                    (Some(o), vec![c], Modo::Informado)
-                }
-                None if contenido.is_empty() => {
-                    return Err("falta --original o al menos un --contenido".into())
-                }
-                None => {
-                    let c = contenido.iter().map(|c| IdContenido::desde_hex(c));
-                    let c = c.collect::<Result<Vec<_>, _>>();
-                    (None, c.map_err(|e| e.to_string())?, Modo::Ciego)
-                }
+            let d = if es_video(&sospechosa) {
+                detectar_video(&sospechosa, original.as_deref(), &contenido, &llaves)?
+            } else {
+                detectar_imagen(&sospechosa, original.as_deref(), &contenido, &llaves)?
             };
-            let d = imagen::detectar(&s, o.as_ref(), modo, &contenidos, &llaves)
-                .map_err(|e| e.to_string())?;
             if d.mezcla_ambigua {
                 println!("mezcla de tres o más copias de un formato anterior: no se acusa a nadie porque podría señalar a un inocente");
                 return Ok(());

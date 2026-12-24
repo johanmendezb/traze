@@ -12,7 +12,7 @@
 use super::{
     ciego::{self, Lectura},
     sincronia::{distancia, emparejar, Miniatura, Rasgo},
-    Clip,
+    Clip, Parejo,
 };
 use crate::{
     acusar::Decodificador,
@@ -286,6 +286,7 @@ pub fn detectar(
 ) -> Resultado<(Deteccion, Informe)> {
     let contenidos = std::slice::from_ref(contenido);
     ciego::comprobar(contenidos, llaves)?;
+    let (copia, original) = (&mut Parejo::nuevo(copia), &mut Parejo::nuevo(original));
     let hip = HIPOTESIS * llaves.len();
     let t = ecc::umbral(hip);
     let (mut mejor, mut informe) = (None, Informe::default());

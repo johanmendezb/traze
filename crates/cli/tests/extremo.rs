@@ -194,3 +194,65 @@ fn errores_claros() {
     }
     assert!(!m.exists());
 }
+
+/// Un clip Y4M y una carpeta PNG: marcar, detectar en los dos modos y no acusar al limpio.
+#[test]
+fn video_y4m_y_carpeta_png() {
+    use traze_core::video::y4m::Escritor;
+    let c = Carpeta::nueva("video");
+    let k = c.llave("a.key", 1, 21, 0o600);
+    let v = traze_synth::Video::nuevo(320, 192, 40, 1, &mut Rng::con_semilla(8));
+    let y4m = c.ruta("o.y4m");
+    let mut e = Escritor::nuevo(std::fs::File::create(&y4m).unwrap(), v.cabecera()).unwrap();
+    (0..40).for_each(|i| e.escribir(&v.cuadro(i)).unwrap());
+    let carpeta = c.ruta("cuadros");
+    std::fs::create_dir_all(&carpeta).unwrap();
+    for i in 0..12 {
+        let mut y = Vec::new();
+        v.y(i, &mut y);
+        image::GrayImage::from_raw(320, 192, y)
+            .unwrap()
+            .save(carpeta.join(format!("c{i}.png")))
+            .unwrap();
+    }
+    for (o, m) in [(&y4m, "m.y4m"), (&carpeta, "marcados")] {
+        let mut salidas = Vec::new();
+        for (hilos, m) in [("1", format!("1{m}")), ("5", m.to_string())] {
+            let m = c.ruta(&m);
+            let r = traze(
+                &[
+                    &"embed", o, &m, &"--token", &"512", &"--llave", &k, &"--hilos", &hilos,
+                ],
+                None,
+            );
+            assert!(r.status.success(), "{}", texto(&r));
+            salidas.push((m, texto(&r)));
+        }
+        let (m, t) = &salidas[1];
+        if m.is_file() {
+            assert!(std::fs::read(m).unwrap() == std::fs::read(&salidas[0].0).unwrap());
+        }
+        let id = t.split("contenido: ").nth(1).unwrap().trim().to_string();
+        for (s, extra, valor, hallado) in [
+            (m, "--original", o.as_path(), true),
+            (m, "--contenido", Path::new(&id), true),
+            (o, "--original", o.as_path(), false),
+            (o, "--contenido", Path::new(&id), false),
+        ] {
+            let r = texto(&traze(
+                &[&"detect", s, &extra, &valor, &"--llave", &k],
+                None,
+            ));
+            assert_eq!(r.contains("comprador: 512 "), hallado, "{r}");
+            assert_eq!(r.contains("sin marca"), !hallado, "{r}");
+        }
+    }
+    // La salida no puede pisar la entrada.
+    let antes = std::fs::read(&y4m).unwrap();
+    let r = traze(
+        &[&"embed", &y4m, &y4m, &"--token", &"1", &"--llave", &k],
+        None,
+    );
+    assert!(!r.status.success());
+    assert!(std::fs::read(&y4m).unwrap() == antes);
+}

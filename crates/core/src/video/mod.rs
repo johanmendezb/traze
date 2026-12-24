@@ -7,16 +7,45 @@
 pub mod ciego;
 pub mod informado;
 pub mod marcar;
+pub mod png;
 pub mod sincronia;
 pub mod y4m;
 
 pub use marcar::Marcador;
 
-use crate::{PlanoY, Resultado};
+use crate::{Error, PlanoY, Resultado};
 
 /// Acceso a los cuadros de un clip en cualquier orden, sin cargarlo entero.
 pub trait Clip {
     fn cuadros(&self) -> usize;
     /// Luminancia de 0 a 255 del cuadro `i`.
     fn luma(&mut self, i: usize) -> Resultado<PlanoY>;
+}
+
+/// Un clip cuyos cuadros miden todos lo mismo. Una carpeta de PNG no lo garantiza.
+struct Parejo<'a> {
+    clip: &'a mut dyn Clip,
+    lados: Option<(usize, usize)>,
+}
+
+impl<'a> Parejo<'a> {
+    fn nuevo(clip: &'a mut dyn Clip) -> Self {
+        Self { clip, lados: None }
+    }
+}
+
+impl Clip for Parejo<'_> {
+    fn cuadros(&self) -> usize {
+        self.clip.cuadros()
+    }
+
+    fn luma(&mut self, i: usize) -> Resultado<PlanoY> {
+        let p = self.clip.luma(i)?;
+        if *self.lados.get_or_insert((p.ancho, p.alto)) != (p.ancho, p.alto) {
+            return Err(Error::Dimensiones(
+                "los cuadros del clip no miden lo mismo".into(),
+            ));
+        }
+        Ok(p)
+    }
 }
