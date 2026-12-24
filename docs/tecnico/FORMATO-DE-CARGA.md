@@ -105,6 +105,11 @@ no acusa a nadie.
 Una versión publicada no se edita. Un cambio en cualquiera de estas columnas, en la máscara o en el
 mensaje de derivación pide un número nuevo.
 
+## Video
+
+Cada cuadro de un clip lleva la versión 3 completa, igual que una imagen. El contenido es el identificador del clip.
+En Y4M se marca el plano Y: la huella se escala al rango del archivo (219/255 en rango limitado). U y V no cambian.
+
 ## Lo que la plataforma tiene que guardar
 
 El archivo original, byte a byte. Para el modo ciego basta su identificador, que `traze embed` imprime.

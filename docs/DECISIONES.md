@@ -54,6 +54,12 @@ archivos de una llave: quien junte muchas copias del mismo cliente podría prome
 ciego. No le sirve para acusar a otro, porque la carga sí depende del contenido. Detalle en
 docs/investigacion/2026-12-23-plantilla-y-log-polar.md.
 
+**Ampliación 2026-12-24 (H4):** en video la geometría es una sola para todo el clip. A ciegas se promedian las
+ventanas ya blanqueadas de varios cuadros y la plantilla se busca en ese promedio. Con el original, el rectángulo
+se elige por parecido de miniaturas. El rasgo de un cuadro es su luminancia media en 16x9 celdas, y el
+emparejamiento es programación dinámica con un costo fijo por salto. Un clip con zoom o recorte que cambia de un
+cuadro a otro no está cubierto.
+
 ## DEC-007. Carga, código corrector y decodificación suave
 
 La detección no decide bits: produce una correlación con signo por posición. Esa salida suave
@@ -100,6 +106,12 @@ en 0. Umbral de partida unos 4,75σ sobre la distribución de inocentes, ajustad
   regiones, y tres copias reducidas y comprimidas.
 
 Detalle en docs/investigacion/2026-12-23-tardos-suave.md.
+
+**Ampliación 2026-12-24 (H4):** en video se suman las correlaciones por posición de todos los cuadros y se
+normaliza una vez, por la energía de la suma. No se suman puntajes por cuadro: los cuadros vecinos se parecen y
+esa cuenta acusaría a inocentes. La cota no supone independencia entre cuadros. El umbral es de 6,64 σ en los dos
+modos con una llave y un contenido, y cuenta intentos con distinto número de cuadros, ventanas, octavas,
+geometrías y posiciones del mosaico.
 
 ## DEC-009. Calibración separada de la medición (del plan)
 
@@ -148,6 +160,13 @@ semilla fije medios, ataques, código y benchmark.
 
 Y4M 4:2:0 de 8 bits y secuencias PNG numeradas, con lector y escritor propios. MP4, MOV y HEIC los
 convierte el cliente. Audio fuera de alcance.
+
+**Ampliación 2026-12-24 (H4):** la palabra completa va en cada cuadro, con el formato v3 y el identificador del clip
+como contenido. No se reparte en segmentos como decía el roadmap. Un prototipo mostró que repartir pierde entre 4
+y 10 σ con un solo cuadro y gana como mucho 2 σ donde ya sobraban 12
+([bitácora](investigacion/2026-12-24-reparto-temporal.md)). El identificador de un Y4M es el SHA-256 del archivo;
+el de una carpeta PNG, el de los bytes de sus archivos en orden numérico. Solo se admite video progresivo. Si la
+cabecera no dice el rango, se toma el limitado (16 a 235).
 
 ---
 
@@ -198,6 +217,10 @@ interno no publicado.
 
 **Por qué:** PLAN.md pide pruebas de propiedades escritas a mano y DEC-001 limita las dependencias.
 
+**Ampliación 2026-12-24 (H4):** el crate es `crates/fuzz-propio` y su primer objetivo es el lector Y4M. La memoria
+se comprueba por la capacidad de los búferes del lector, sin un asignador contador, que pediría `unsafe`
+(DEC-019).
+
 ## DEC-018. Rotación de llaves por identificador (adoptada por delegación del dueño el 2026-12-23, reversible)
 
 Cada llave de cliente tiene un identificador corto no secreto que viaja en la carga. Un cliente tiene
@@ -235,6 +258,9 @@ respecto al CSV de referencia del último hito cerrado. La CI lo verifica.
 Se valida antes de decodificar: máximo 100 MP por imagen, lado máximo 20.000 px, máximo 54.000
 cuadros por clip (30 min a 30 cps), cuerpo HTTP máximo configurable con 256 MB por defecto. Valores
 ajustables por configuración, nunca ilimitados.
+
+**Ampliación 2026-12-24 (H4):** en Y4M, además, la línea de cabecera y la de cada cuadro admiten 1.024 bytes, y el
+búfer del cuadro crece con los bytes que llegan y no con los que la cabecera promete.
 
 ## DEC-025. Bitácora de investigación (adoptada por delegación del dueño el 2026-12-23, reversible)
 

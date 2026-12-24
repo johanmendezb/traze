@@ -107,6 +107,10 @@ struct Args {
     /// rotacion, geometria, volteo, cien, plana, mezcla, limpio, llave, original, registro).
     #[arg(long)]
     solo: Option<String>,
+    /// Reparte las filas de imagen entre varias máquinas: `1/2` corre la primera mitad y las tablas comunes,
+    /// `2/2` el resto.
+    #[arg(long, value_parser = leer_parte, conflicts_with_all = ["video", "tamanos", "solo"])]
+    parte: Option<(usize, usize)>,
     /// Imprime los fallos de cada fila por escena.
     #[arg(long)]
     detalle: bool,
@@ -128,6 +132,13 @@ struct Args {
     /// Número de hilos (por defecto, todos los núcleos).
     #[arg(long)]
     hilos: Option<usize>,
+}
+
+fn leer_parte(s: &str) -> Result<(usize, usize), String> {
+    s.split_once('/')
+        .and_then(|(k, n)| Some((k.parse().ok()?, n.parse().ok()?)))
+        .filter(|(k, n)| (1..=*n).contains(k))
+        .ok_or_else(|| "se espera algo como 1/2".into())
 }
 
 fn en_paralelo<T: Send>(n: usize, hilos: usize, f: impl Fn(usize) -> T + Sync) -> Vec<T> {
@@ -844,6 +855,9 @@ fn principal(a: &Args, todas: &[Fila], ataques: &[Ataque], hilos: usize) -> bool
         .iter()
         .filter(|f| a.solo.as_ref().map_or(true, |s| f.id.starts_with(s)))
         .filter(|f| !(a.rapido && CUBIERTAS_POR_OTRA.contains(&f.id.as_str())))
+        .enumerate()
+        .filter(|(i, _)| a.parte.map_or(true, |(k, n)| i % n == k - 1))
+        .map(|x| x.1)
         .collect();
     eprintln!(
         "traze-bench {VERSION}: semilla {}, {n} pruebas por fila, {} filas, {hilos} hilos",
@@ -864,8 +878,12 @@ fn principal(a: &Args, todas: &[Fila], ataques: &[Ataque], hilos: usize) -> bool
     );
     md.push_str(&tabla_coludidos(&rs));
     let _ = writeln!(md, "{}", umbrales(&rs, a.calibracion));
-    let sufijo = if a.solo.is_some() { "-parcial" } else { "" };
-    if a.solo.is_none() {
+    let sufijo = if a.solo.is_some() || a.parte.is_some() {
+        "-parcial"
+    } else {
+        ""
+    };
+    if a.solo.is_none() && a.parte.map_or(true, |p| p.0 == 1) {
         let casos = if a.rapido {
             n.min(INOCENTES_RAPIDOS)
         } else {
@@ -1230,6 +1248,14 @@ mod pruebas {
         assert!(indecisa(190, 0, 200, 0.95));
         assert!(!indecisa(189, 0, 200, 0.95)); // bajo la meta
         assert!(!indecisa(196, 1, 200, 0.95)); // con una falsa
+    }
+
+    #[test]
+    fn partes_validas() {
+        assert_eq!(leer_parte("2/3"), Ok((2, 3)));
+        for s in ["0/2", "3/2", "1", "a/b", "1/0"] {
+            assert!(leer_parte(s).is_err(), "{s}");
+        }
     }
 
     #[test]
