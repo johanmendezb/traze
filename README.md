@@ -64,7 +64,7 @@ cargo run -p traze-cli -- detect copia.jpg --original entrada.png --llave /ruta/
 cargo run -p traze-cli -- detect copia.jpg --contenido HEX --llave /ruta/fuera/del/repo
 ```
 
-Hoy funciona sobre imágenes (hitos H1 y H2): marcar, y detectar tras recorte, escala, rotación, volteo y
-JPEG. Se puede detectar con el original o sin él. Sin el original hace falta el identificador de
+Hoy funciona sobre imágenes (hitos H1 a H3): marcar, y detectar tras recorte, escala, rotación, volteo y
+JPEG. Si se mezclan 2 o 3 copias, identifica al menos a uno de los compradores que las aportaron. Se puede detectar con el original o sin él. Sin el original hace falta el identificador de
 contenido que imprime `embed`, o una lista de candidatos repitiendo `--contenido`. El resto llega por
 hitos.
