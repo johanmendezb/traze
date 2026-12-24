@@ -43,10 +43,10 @@ Fijado antes del primer embebedor (pendiente de PLAN.md).
 
 - Corrida completa: 10.000 pruebas por fila, 1.000 compradores por archivo.
 - Corrida rápida (`--rapido`, para la CI de cada commit): 200 pruebas por fila con las mismas
-  semillas; la completa corre al cerrar cada hito. Eran 1.000 en H1. Con dos modos y 47 filas,
-  1.000 no caben en 10 minutos en el equipo de GitHub. Las filas sin culpable usan 60: son las más
-  lentas, y ni con 200 demuestran un 0,1 %. Seis filas que otra más dura cubre se saltan: recorte de 10 y
-  25 %, JPEG 95 y 85, 100 candidatos sin ataque y escena plana sin ataque.
+  semillas; la completa corre al cerrar cada hito. Eran 1.000 en H1. Con dos modos y 48 filas,
+  1.000 no caben en 10 minutos en el equipo de GitHub. Las filas sin culpable usan 40: son las más
+  lentas, y ni con 200 demuestran un 0,1 %. Siete filas que otra más dura cubre se saltan: recorte de 10 y
+  25 %, JPEG 95 y 85, recorte de 25 % con JPEG, 100 candidatos sin ataque y escena plana sin ataque.
 - Si la tasa de una fila de la corrida rápida llega a la meta pero su intervalo no decide, y no hay
   falsas, la fila se mide de nuevo con 1.000 pruebas y se juzga con la misma meta. Hace falta porque una
   fila de 99 % falla 4 o más de 200 una de cada siete veces. La corrida completa no amplía nada.

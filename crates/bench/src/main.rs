@@ -43,13 +43,14 @@ const PRUEBAS_RAPIDAS: usize = 200;
 /// Pruebas rápidas de las filas sin culpable. No tienen aciertos que decidir, y ni con 200 se
 /// demuestra un 0,1 %: aquí solo se busca un defecto grueso. Son las más lentas, porque agotan la
 /// búsqueda.
-const PRUEBAS_RAPIDAS_SIN_CULPABLE: usize = 60;
+const PRUEBAS_RAPIDAS_SIN_CULPABLE: usize = 40;
 /// Filas que la corrida rápida salta: otra más dura cubre lo mismo.
-const CUBIERTAS_POR_OTRA: [&str; 6] = [
+const CUBIERTAS_POR_OTRA: [&str; 7] = [
     "recorte-10",
     "recorte-25",
     "jpeg-95",
     "jpeg-85",
+    "combo-recorte-jpeg",
     "cien-ninguno",
     "plana-ninguno",
 ];
@@ -94,7 +95,7 @@ struct Args {
     /// Usa la semilla de calibración, para probar cambios sin mirar la medición.
     #[arg(long, conflicts_with = "semilla")]
     calibracion: bool,
-    /// 200 pruebas por fila en lugar de 10.000, 60 en las que no tienen culpable. Una fila que 200 no deciden se mide con 1.000.
+    /// 200 pruebas por fila en lugar de 10.000, 40 en las que no tienen culpable. Una fila que 200 no deciden se mide con 1.000.
     #[arg(long)]
     rapido: bool,
     /// Sale con código 1 si alguna fila, la invisibilidad o la velocidad queda bajo su meta.

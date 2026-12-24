@@ -152,6 +152,12 @@ pub fn filas() -> Vec<Fila> {
         Ataque::Cadena(vec![recorte(25), jpeg(75)]),
     ));
     v.push(f(
+        RECORTE_50_JPEG,
+        "Recorte + JPEG",
+        "50 % y calidad 75",
+        Ataque::Cadena(vec![recorte(50), jpeg(75)]),
+    ));
+    v.push(f(
         "combo-escala-jpeg",
         "Escala + JPEG",
         "0,75× y calidad 75",
@@ -372,6 +378,10 @@ fn filas_de_mezcla() -> Vec<Fila> {
     ]
 }
 
+/// Se agregó después de la corrida completa de H3. Queda fuera de [`con_residuo`] para no cambiar el
+/// sorteo de la fila de archivos limpios; el recorte de 25 % con JPEG ya está en él.
+const RECORTE_50_JPEG: &str = "combo-recorte-50-jpeg";
+
 fn rotacion(g: u32) -> Ataque {
     Ataque::Rotacion { grados: g as f32 }
 }
@@ -382,7 +392,11 @@ pub fn con_residuo(filas: &[Fila]) -> Vec<Ataque> {
     filas
         .iter()
         .filter(|f| {
-            f.caso == Caso::Marcada && f.copias == 1 && f.escena.is_none() && f.candidatos == 1
+            f.caso == Caso::Marcada
+                && f.copias == 1
+                && f.escena.is_none()
+                && f.candidatos == 1
+                && f.id != RECORTE_50_JPEG
         })
         .filter_map(|f| f.que.clone())
         .filter(|a| {
