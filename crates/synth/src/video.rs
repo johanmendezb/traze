@@ -295,6 +295,16 @@ mod pruebas {
         assert_ne!(x[0], x[1]);
     }
 
+    /// Un clip de 10 s en 1080p da los mismos bytes las dos veces (E4-T012).
+    #[test]
+    fn diez_segundos_en_1080p_reproducibles() {
+        let v = || Video::nuevo(1920, 1080, 300, 3, &mut Rng::con_semilla(6));
+        let (a, b) = (v(), v());
+        for i in (0..300).step_by(23) {
+            assert!(a.cuadro(i) == b.cuadro(i), "{i}");
+        }
+    }
+
     /// Los cortes cambian la imagen mucho más que el paso de un cuadro al siguiente.
     #[test]
     fn se_mueve_poco_a_poco_y_corta_de_golpe() {

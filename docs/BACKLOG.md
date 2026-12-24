@@ -188,10 +188,10 @@ ataques sobre archivos arbitrarios, cualquier cosa pensada para quitar marcas.
 - [x] E3-T011 (S) Mezcla ponderada con pesos configurables. Hecho: pesos que suman 1, prueba.
 
 ### E3-H04. Video (H4)
-- [ ] E3-T012 (S) Cuadros perdidos al azar y en ráfaga. Hecho: número de cuadros resultante correcto.
-- [ ] E3-T013 (M) Cambio de ritmo por duplicación y eliminación de cuadros y por mezcla de vecinos. Hecho: 0,8× y 1,25× con la duración esperada ±1 cuadro.
-- [ ] E3-T014 (S) JPEG por cuadro reutilizando E3-T003. Hecho: fila corre.
-- [ ] E3-T015 (S) Recorte de duración y reordenamiento por escenas. Hecho: filas corren.
+- [x] E3-T012 (S) Cuadros perdidos al azar y en ráfaga. Hecho: número de cuadros resultante correcto.
+- [x] E3-T013 (M) Cambio de ritmo por duplicación y eliminación de cuadros y por mezcla de vecinos. Hecho: 0,8× y 1,25× con la duración esperada ±1 cuadro.
+- [x] E3-T014 (S) JPEG por cuadro reutilizando E3-T003. Hecho: fila corre.
+- [x] E3-T015 (S) Recorte de duración y reordenamiento por escenas. Hecho: filas corren.
 
 ### E3-H05. Pantalla y mensajería (H5)
 - [ ] E3-T016 (M) Perfil genérico de mensajería: lado largo a 1.600 px, JPEG ~70, submuestreo 4:2:0. Hecho: fila corre; parámetros documentados sin nombrar apps.
@@ -229,7 +229,7 @@ versiones, `--exigir-metas`.
 - [x] E4-T011 (S) Medición de PSNR, SSIM y tiempos en la misma corrida. Dep: E9-T005. Hecho: líneas de invisibilidad y velocidad llenas.
 
 ### E4-H03. Medios de video y CI (H4, H6)
-- [ ] E4-T012 (M) `synth::video` con paneo, objetos en movimiento y cortes. Hecho: clip de 10 s a 1080p reproducible.
+- [x] E4-T012 (M) `synth::video` con paneo, objetos en movimiento y cortes. Hecho: clip de 10 s a 1080p reproducible.
 - [ ] E4-T013 (S) Corrida rápida en la CI de cada PR con `--exigir-metas`. Hecho: un cambio que baja una fila hace fallar la CI (prueba con rama de ensayo).
 - [ ] E4-T014 (S) Corrida completa en la CI semanal y al etiquetar, con el CSV como artefacto. Hecho: artefacto descargable.
 - [ ] E4-T015 (S) Regla de no retroceso de 1 punto contra el CSV de referencia del último hito (DEC-023). Hecho: falla si una fila retrocede más.
@@ -250,7 +250,7 @@ legible y JSON.
 
 ### E5-H02. CLI completa (H6)
 - [ ] E5-T004 (S) `--formato json` con el esquema de E12-T005. Hecho: salida válida contra el esquema.
-- [ ] E5-T005 (M) Carpetas de cuadros PNG e Y4M como entrada y salida. Dep: E7-T002. Hecho: prueba con clip sintético.
+- [x] E5-T005 (M) Carpetas de cuadros PNG e Y4M como entrada y salida. Dep: E7-T002. Hecho: prueba con clip sintético.
 - [ ] E5-T006 (S) `traze keygen` que escribe una llave nueva con permisos 0600 desde la fuente de entropía del sistema. Dep: E11-T007. Hecho: archivo de 32 bytes más cabecera, permisos correctos.
 - [ ] E5-T007 (S) `traze inspect` que muestra versión de carga e identificador de llave sin revelar la llave. Hecho: prueba de que la salida no contiene bytes de la llave.
 - [ ] E5-T008 (S) Códigos de salida documentados (0 detectado, 1 sin marca, 2 error de entrada, 3 error interno). Hecho: prueba por código.
@@ -290,29 +290,29 @@ integraciones con productos concretos.
 ## E7. Video (H4, H5, H6)
 
 **Objetivo:** marcar y detectar video como cuadros, más rápido que el tiempo real.
-**Entra:** Y4M 4:2:0 de 8 bits y secuencias PNG con código propio, reparto temporal, sincronía de
+**Entra:** Y4M 4:2:0 de 8 bits y secuencias PNG con código propio, palabra completa en cada cuadro, sincronía de
 cuadros, velocidad 1080p.
 **No entra:** audio, MP4 o MOV, Y4M de 10 bits, HEIC.
 
 ### E7-H01. Entrada y salida (H4)
-- [ ] E7-T001 (M) `video::y4m`: lector en streaming de cabecera y cuadros 4:2:0 de 8 bits. Hecho: lee un archivo generado por synth y devuelve los mismos planos.
-- [ ] E7-T002 (S) Escritor Y4M y secuencias PNG numeradas. Dep: E7-T001. Hecho: ida y vuelta idéntica byte a byte.
-- [ ] E7-T003 (S) Validación de cabecera con límites (DEC-024). Dep: E11-T012. Hecho: cabecera con 10⁹ píxeles rechazada.
-- [ ] E7-T004 (S) Rechazo explícito de 10 bits, 4:2:2 y 4:4:4 con error tipado. Hecho: prueba por variante.
+- [x] E7-T001 (M) `video::y4m`: lector en streaming de cabecera y cuadros 4:2:0 de 8 bits. Hecho: lee un archivo generado por synth y devuelve los mismos planos.
+- [x] E7-T002 (S) Escritor Y4M y secuencias PNG numeradas. Dep: E7-T001. Hecho: ida y vuelta idéntica byte a byte.
+- [x] E7-T003 (S) Validación de cabecera con límites (DEC-024). Dep: E11-T012. Hecho: cabecera con 10⁹ píxeles rechazada.
+- [x] E7-T004 (S) Rechazo explícito de 10 bits, 4:2:2 y 4:4:4 con error tipado. Hecho: prueba por variante.
 
 ### E7-H02. Reparto temporal (H4)
-- [ ] E7-T005 (M) Palabra repartida en segmentos de cuadros con semilla por segmento. Dep: E1-T029. Hecho: 3 s de clip contienen la palabra completa al menos una vez.
-- [ ] E7-T006 (S) Máscara temporal: menos amplitud en cuadros de corte o movimiento brusco. Hecho: sin parpadeo medible (diferencia de amplitud entre cuadros vecinos <10 %).
-- [ ] E7-T007 (S) Acumulación de evidencia entre cuadros en el detector. Dep: E2-T005. Hecho: margen crece con la duración, prueba.
+- [x] E7-T005 (M) Palabra repartida en segmentos de cuadros con semilla por segmento. Dep: E1-T029. Hecho: 3 s de clip contienen la palabra completa al menos una vez. En H4 se cambió por la palabra completa en cada cuadro (DEC-014): cualquier cuadro la contiene.
+- [ ] E7-T006 (S) Máscara temporal: menos amplitud en cuadros de corte o movimiento brusco. Hecho: sin parpadeo medible (diferencia de amplitud entre cuadros vecinos <10 %). H4: la máscara de imagen cambia menos de 10 % de media entre cuadros vecinos, pero algunos bloques pasan de 10 % y no hay atenuación en los cortes. Queda abierta.
+- [x] E7-T007 (S) Acumulación de evidencia entre cuadros en el detector. Dep: E2-T005. Hecho: margen crece con la duración, prueba.
 
 ### E7-H03. Sincronía de cuadros (H4)
-- [ ] E7-T008 (M) Rasgo por cuadro (miniatura de luminancia y huella de bordes) y emparejamiento por programación dinámica contra el original. Hecho: 30 % de cuadros perdidos con emparejamiento correcto >98 %.
-- [ ] E7-T009 (S) Modo ciego por segmentos sin original. Dep: E7-T005. Hecho: columna ciega llena en H4.
-- [ ] E7-T010 (S) Manejo de cortes de escena (R-12). Hecho: fila "Reordenamiento por escenas" en meta.
+- [x] E7-T008 (M) Rasgo por cuadro (miniatura de luminancia y huella de bordes) y emparejamiento por programación dinámica contra el original. Hecho: 30 % de cuadros perdidos con emparejamiento correcto >98 %.
+- [x] E7-T009 (S) Modo ciego por segmentos sin original. Dep: E7-T005. Hecho: columna ciega llena en H4.
+- [x] E7-T010 (S) Manejo de cortes de escena (R-12). Hecho: fila "Reordenamiento por escenas" en meta.
 
 ### E7-H04. Velocidad (H4)
-- [ ] E7-T011 (M) Paralelismo por cuadro con canal acotado y orden conservado. Dep: E10-T007. Hecho: salida idéntica con 1 y N hilos.
-- [ ] E7-T012 (S) Medición de cuadros por segundo 1080p en un núcleo en el bench. Hecho: ≥30 cps.
+- [x] E7-T011 (M) Paralelismo por cuadro con canal acotado y orden conservado. Dep: E10-T007. Hecho: salida idéntica con 1 y N hilos. H4: va por lotes de cuadros en lugar de canal, con el mismo tope de memoria.
+- [x] E7-T012 (S) Medición de cuadros por segundo 1080p en un núcleo en el bench. Hecho: ≥30 cps.
 
 ---
 
@@ -342,7 +342,7 @@ qué se probó y qué falló.
 - [x] E8-T011 (S) Efecto de la salida suave degradada en la normalidad del puntaje (R-08). Dep: E8-T010. Hecho: cola de inocentes medida contra la gaussiana.
 
 ### E8-H04. Prototipos de H4 y H5
-- [ ] E8-T012 (S) Longitud del segmento temporal contra recorte de 3 s y cuadros perdidos. Hecho: longitud elegida.
+- [x] E8-T012 (S) Longitud del segmento temporal contra recorte de 3 s y cuadros perdidos. Hecho: longitud elegida.
 - [ ] E8-T013 (M) Realismo del simulador de pantalla: comparar espectro del moiré y gamma sintéticos con modelos publicados en la literatura, sin usar capturas reales. Hecho: entrada con parámetros y referencias bibliográficas.
 - [ ] E8-T014 (S) Revisión al cierre de cada hito: qué hipótesis de la bitácora resultaron falsas. Hecho: sección en la nota de cada hito.
 
@@ -373,8 +373,8 @@ HTTP, cobertura.
 - [x] E9-T011 (S) Doradas de detección: archivos marcados con versiones anteriores se regeneran por semilla y se detectan. Dep: E12-T004. Hecho: prueba de compatibilidad en verde.
 
 ### E9-H04. Fuzzing propio (H4, H7)
-- [ ] E9-T012 (M) Arnés de fuzzing en `crates/fuzz-propio/` (binario fuera de la publicación) con mutador sobre `rng`: volteo de bits, bytes interesantes, truncado, repetición. Hecho: encuentra un pánico plantado a propósito en menos de 1 min.
-- [ ] E9-T013 (S) Objetivo: lector Y4M. Dep: E9-T012, E7-T001. Hecho: 1 millón de entradas sin pánico.
+- [x] E9-T012 (M) Arnés de fuzzing en `crates/fuzz-propio/` (binario fuera de la publicación) con mutador sobre `rng`: volteo de bits, bytes interesantes, truncado, repetición. Hecho: encuentra un pánico plantado a propósito en menos de 1 min.
+- [x] E9-T013 (S) Objetivo: lector Y4M. Dep: E9-T012, E7-T001. Hecho: 1 millón de entradas sin pánico.
 - [ ] E9-T014 (S) Objetivo: decodificación de entrada PNG, JPEG y WebP vía `image` con los límites de DEC-024. Dep: E9-T012. Hecho: 1 millón de entradas sin pánico ni memoria sobre el límite.
 - [ ] E9-T015 (S) Objetivo: parser de la carga y del archivo de llave. Dep: E9-T012. Hecho: 1 millón de entradas sin pánico.
 - [ ] E9-T016 (S) Objetivo: cuerpo multipart del servicio. Dep: E6-T001. Hecho: 1 millón de entradas sin pánico.
@@ -444,7 +444,7 @@ entre clientes, auditoría de dependencias.
 - [ ] E11-T011 (M) Rotación: llave activa para embeber, llaves anteriores solo para detectar, elegidas por el identificador de llave de la carga (DEC-018). Hecho: archivo marcado con la llave anterior se detecta tras rotar.
 
 ### E11-H04. Entradas hostiles (H4, H6)
-- [ ] E11-T012 (S) Límites de DEC-024 aplicados antes de decodificar (dimensiones de la cabecera, píxeles totales, cuadros). Hecho: pruebas por límite.
+- [x] E11-T012 (S) Límites de DEC-024 aplicados antes de decodificar (dimensiones de la cabecera, píxeles totales, cuadros). Hecho: pruebas por límite.
 - [ ] E11-T013 (S) Límite de bytes de entrada y de memoria de decodificación configurado en `image`. Hecho: bomba de descompresión PNG sintética rechazada.
 - [ ] E11-T014 (S) Aislamiento entre clientes: ninguna caché ni estado compartido indexado sin el cliente. Dep: E6-T005. Hecho: prueba de integración con dos clientes concurrentes.
 

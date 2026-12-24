@@ -41,6 +41,7 @@ crates/
   synth/     medios sintéticos con semilla fija
   attacks/   suite de ataques (rav1e solo con la feature `av1`)
   bench/     benchmark reproducible, falla si una fila queda bajo su meta
+  fuzz-propio/  fuzzing de los lectores de entrada
   cli/       binario `traze` (embed, detect)
   service/   servicio HTTP delgado con axum (embed y detect, llaves por cliente)
 docs/
@@ -62,9 +63,16 @@ cargo run --release -p traze-bench -- --semilla 20261213
 cargo run -p traze-cli -- embed entrada.png salida.png --token 37 --llave /ruta/fuera/del/repo
 cargo run -p traze-cli -- detect copia.jpg --original entrada.png --llave /ruta/fuera/del/repo
 cargo run -p traze-cli -- detect copia.jpg --contenido HEX --llave /ruta/fuera/del/repo
+cargo run --release -p traze-cli -- embed clip.y4m salida.y4m --token 37 --llave /ruta/fuera/del/repo
+cargo run --release -p traze-cli -- detect copia.y4m --original clip.y4m --llave /ruta/fuera/del/repo
+cargo run --release -p traze-bench -- --video
 ```
 
-Hoy funciona sobre imágenes (hitos H1 a H3): marcar, y detectar tras recorte, escala, rotación, volteo y
+Hoy funciona sobre imágenes y video (hitos H1 a H4): marcar, y detectar tras recorte, escala, rotación, volteo y
 JPEG. Si se mezclan 2 o 3 copias, identifica al menos a uno de los compradores que las aportaron. Se puede detectar con el original o sin él. Sin el original hace falta el identificador de
 contenido que imprime `embed`, o una lista de candidatos repitiendo `--contenido`. El resto llega por
 hitos.
+
+El video entra como Y4M 4:2:0 de 8 bits o como una carpeta de cuadros PNG numerados. Resiste cuadros perdidos o en
+otro orden, cambios de ritmo, JPEG por cuadro, recorte y escala. Todavía no hay ninguna prueba con códecs de video
+como H.264 o AV1.

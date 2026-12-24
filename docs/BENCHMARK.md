@@ -54,7 +54,32 @@ Fijado antes del primer embebedor (pendiente de PLAN.md).
 - Tamaños reales (`--tamanos`): 1080x1350 con 2.000 pruebas por fila y 4000x3000 con 120. Va aparte
   porque no alcanza para afirmar 0,1 % de falsas por fila.
 - `--pruebas N` cambia el número de pruebas por fila y `--hilos N` el de hilos.
+- `--parte 1/2` corre la mitad de las filas de imagen. La CI usa dos máquinas.
 - `--calibracion` usa la semilla de calibración, para ajustar parámetros sin mirar la medición.
+
+## Video
+
+`--video` corre las filas de video, aparte de las de imagen.
+
+- Clips sintéticos de 10 s a 30 cuadros por segundo y 480x270, con tres cortes. Tienen paneo o cámara fija (una de
+  cada tres tomas), objetos que se mueven y grano distinto en cada cuadro.
+- Pruebas por fila: 10.000 a ciegas, 3.000 con el original y 3.000 en las filas sin culpable. Con 0 falsas en
+  3.000, la tasa queda bajo 0,1 % con 95 % de confianza. La regla general de 10.000 por fila solo se cumple a
+  ciegas y con culpable.
+- El clip no se guarda entero: cada cuadro se genera, marca y ataca cuando el detector lo pide.
+- El JPEG por cuadro comprime el plano Y tal como está en el archivo, en rango limitado. No pasa por color.
+- El recorte y la escala son iguales en todos los cuadros.
+- Mezcla por tramos: cada tramo de 1 a 30 cuadros sale de una copia distinta.
+- El modo informado recurre al ciego si comparar con el original no basta. La tabla de sincronía dice en cuántas
+  pruebas no hizo falta.
+- Sincronía: un cuadro cuenta como bien emparejado si se le asigna el suyo o un vecino inmediato.
+- Cola de inocentes: el puntaje acumulado de unos pocos clips con miles de llaves al azar. Prueba que, dado un clip,
+  el puntaje de un inocente está bien normalizado y su cola no pesa de más. No prueba qué pasa con otros
+  contenidos ni incluye la búsqueda de geometría. De eso se encargan las filas sin culpable.
+- Grupo de 1080p: 80 pruebas por fila y 40 sin culpable. No demuestra un 0,1 %.
+- Corrida rápida: 100 pruebas a ciegas, 75 con el original y 10 sin culpable, sin las seis filas que otra más dura
+  cubre.
+- `--video --limites` mide casos fuera de la tabla.
 
 ## Columnas por fila
 
@@ -70,6 +95,7 @@ aciertos llega a la meta y la tasa de falsas está en o bajo la meta (con 10.000
 - `salidas/bench-<version>.md` con la tabla legible, coludidos identificados, umbral empírico,
   invisibilidad, puntaje e histograma de inocentes, y tiempos.
 - `salidas/bench-<version>-tamanos.md` y un CSV por tamaño.
+- `salidas/bench-video-<version>.md` y sus CSV, con sincronía, parpadeo, cola de inocentes y cuadros por segundo.
 - `salidas/` está fuera del repositorio; la tabla de cada hito se copia a `docs/ROADMAP.md`.
 
 ## Comando
@@ -78,4 +104,6 @@ aciertos llega a la meta y la tasa de falsas está en o bajo la meta (con 10.000
 cargo run --release -p traze-bench -- --semilla 20261213 [--rapido] [--exigir-metas] [--solo <ataque>] [--detalle]
 cargo run --release -p traze-bench -- --tamanos
 cargo run --release -p traze-bench -- --velocidad
+cargo run --release -p traze-bench -- --video [--rapido] [--exigir-metas] [--solo <fila>] [--limites] [--velocidad]
+cargo run --release -p traze-fuzz -- [--entradas 1000000] [--semilla N]
 ```
