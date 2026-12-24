@@ -122,21 +122,45 @@ pub fn sha256(datos: &[u8]) -> [u8; 32] {
     s.terminar()
 }
 
+/// HMAC-SHA256 con la llave ya procesada: firmar muchos mensajes cortos cuesta la mitad.
+#[derive(Clone)]
+pub struct Hmac {
+    interior: Sha256,
+    exterior: Sha256,
+}
+
+impl Hmac {
+    /// Llave de cualquier longitud.
+    pub fn nuevo(llave: &[u8]) -> Self {
+        let mut k = [0u8; 64];
+        if llave.len() > 64 {
+            k[..32].copy_from_slice(&sha256(llave));
+        } else {
+            k[..llave.len()].copy_from_slice(llave);
+        }
+        let con = |x: u8| {
+            let mut s = Sha256::default();
+            s.agregar(&k.map(|b| b ^ x));
+            s
+        };
+        Self {
+            interior: con(0x36),
+            exterior: con(0x5c),
+        }
+    }
+
+    pub fn firmar(&self, mensaje: &[u8]) -> [u8; 32] {
+        let mut i = self.interior.clone();
+        i.agregar(mensaje);
+        let mut e = self.exterior.clone();
+        e.agregar(&i.terminar());
+        e.terminar()
+    }
+}
+
 /// HMAC-SHA256 con llave de cualquier longitud.
 pub fn hmac_sha256(llave: &[u8], mensaje: &[u8]) -> [u8; 32] {
-    let mut k = [0u8; 64];
-    if llave.len() > 64 {
-        k[..32].copy_from_slice(&sha256(llave));
-    } else {
-        k[..llave.len()].copy_from_slice(llave);
-    }
-    let mut interno = Sha256::default();
-    interno.agregar(&k.map(|b| b ^ 0x36));
-    interno.agregar(mensaje);
-    let mut externo = Sha256::default();
-    externo.agregar(&k.map(|b| b ^ 0x5c));
-    externo.agregar(&interno.terminar());
-    externo.terminar()
+    Hmac::nuevo(llave).firmar(mensaje)
 }
 
 /// Bytes en hexadecimal en minúsculas.

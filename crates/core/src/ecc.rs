@@ -52,6 +52,19 @@ pub fn cota_falsa(puntaje: f64, hipotesis: usize) -> f64 {
     (PALABRAS as f64 * hipotesis.max(1) as f64 * (-t * t / 2.0).exp()).min(1.0)
 }
 
+/// Puntaje desde el que una palabra cuenta como posible culpable al buscar mezclas.
+const SOSPECHA: f64 = 5.0;
+
+/// Cierto si hay tres o más palabras con señal: es una mezcla que este código no resuelve.
+///
+/// El código es casi lineal, así que el producto de tres palabras es otra palabra, la de un comprador que
+/// no participó. JPEG borra las posiciones donde tres copias promediadas no coinciden, y lo que queda se
+/// parece por igual a los tres coludidos y a ese inocente. No hay forma de distinguirlos: no se acusa a
+/// nadie. Con una o dos copias no pasa. Tardos (versión 3) no tiene esa estructura.
+pub fn mezcla_ambigua(puntajes: &[f64]) -> bool {
+    puntajes.iter().filter(|u| **u >= SOSPECHA).count() >= 3
+}
+
 /// Transformada rápida de Walsh-Hadamard en el lugar (longitud potencia de 2, sin normalizar).
 pub fn fwht(v: &mut [f64]) {
     let n = v.len();

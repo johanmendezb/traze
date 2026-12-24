@@ -118,6 +118,7 @@ impl Hallazgo {
             alineacion: None,
             transformacion: None,
             puntajes: Vec::new(),
+            mezcla_ambigua: false,
         };
         let Some(m) = mejor else {
             return d;
@@ -126,6 +127,12 @@ impl Hallazgo {
         d.alineacion = m.prueba.geometria;
         d.transformacion = Some(m.prueba.afin);
         let q = &m.prueba;
+        let tardos = q.version == VersionAlgoritmo::V3;
+        if !tardos && m.maximo >= umbral && ecc::mezcla_ambigua(&m.puntajes) {
+            d.mezcla_ambigua = true;
+            d.puntajes = m.puntajes;
+            return d;
+        }
         let mut acusar = |valor: usize, puntaje_sigma: f64, prob_falsa: f64| {
             d.acusados.push(Acusado {
                 token: TokenComprador(valor.to_string()),
@@ -143,7 +150,7 @@ impl Hallazgo {
             acusar(*j, *u, ecc::cota_falsa(*u, hipotesis));
         }
         // El código corrector es de una sola copia; el de Tardos admite más culpables.
-        if q.version == VersionAlgoritmo::V3 && !v.is_empty() {
+        if tardos && !v.is_empty() {
             let culpables: Vec<usize> = v.iter().map(|x| x.0).collect();
             let codigo = Codigo::de_llave(&q.llave, &q.contenido);
             for (j, u) in codigo.siguientes(&q.suaves, &culpables, hipotesis) {

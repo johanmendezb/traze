@@ -40,6 +40,12 @@ const META_MS_CIEGO_12MP: f64 = 2000.0;
 const MODOS: [Modo; 2] = [Modo::Ciego, Modo::Informado];
 /// Pruebas por fila de la corrida rápida, la de cada commit en la CI.
 const PRUEBAS_RAPIDAS: usize = 200;
+/// Pruebas rápidas de las filas sin culpable. No tienen aciertos que decidir, y con 100 o con 200 no se
+/// demuestra un 0,1 %: aquí solo se busca un defecto grueso. Son las más lentas, porque agotan la
+/// búsqueda.
+const PRUEBAS_RAPIDAS_SIN_CULPABLE: usize = 100;
+/// Archivos por caso en la tabla de inocentes de la corrida rápida.
+const INOCENTES_RAPIDOS: usize = 40;
 /// Hasta aquí se amplía en la corrida rápida una fila que 200 pruebas no deciden.
 const PRUEBAS_AMPLIADAS: usize = 1000;
 
@@ -79,7 +85,7 @@ struct Args {
     /// Usa la semilla de calibración, para probar cambios sin mirar la medición.
     #[arg(long, conflicts_with = "semilla")]
     calibracion: bool,
-    /// 200 pruebas por fila en lugar de 10.000. Una fila que 200 no deciden se mide con 1.000.
+    /// 200 pruebas por fila en lugar de 10.000, 100 en las que no tienen culpable. Una fila que 200 no deciden se mide con 1.000.
     #[arg(long)]
     rapido: bool,
     /// Sale con código 1 si alguna fila, la invisibilidad o la velocidad queda bajo su meta.
@@ -300,6 +306,11 @@ fn correr<'a>(
         .flat_map(|f| MODOS.map(|m| (*f, m)))
         .filter(|(f, m)| f.en_modo(*m))
         .map(|(f, m)| {
+            let n = if a.rapido && f.sin_culpable() {
+                n.min(PRUEBAS_RAPIDAS_SIN_CULPABLE)
+            } else {
+                n
+            };
             let r = correr_fila(a, f, m, n, lados, hilos, ataques);
             let ampliar = a.rapido
                 && a.pruebas.is_none()
@@ -832,9 +843,14 @@ fn principal(a: &Args, todas: &[Fila], ataques: &[Ataque], hilos: usize) -> bool
     let _ = writeln!(md, "{}", umbrales(&rs, a.calibracion));
     let sufijo = if a.solo.is_some() { "-parcial" } else { "" };
     if a.solo.is_none() {
+        let casos = if a.rapido {
+            n.min(INOCENTES_RAPIDOS)
+        } else {
+            n
+        };
         let (t, bien) = invisibilidad(a, if a.rapido { 20 } else { 100 }, (LADO, LADO), hilos);
         let _ = writeln!(md, "{t}");
-        let _ = writeln!(md, "{}", inocentes(a, todas, n, hilos));
+        let _ = writeln!(md, "{}", inocentes(a, todas, casos, hilos));
         let v = velocidad::medir_12mp(a.semilla, a.rapido);
         md.push_str(&texto_velocidad(&v));
         let ciega = v.deteccion.iter().filter(|d| !d.0.starts_with("limpio"));

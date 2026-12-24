@@ -173,6 +173,10 @@ fn correr(cli: Cli) -> Result<(), String> {
             };
             let d = imagen::detectar(&s, o.as_ref(), modo, &contenidos, &llaves)
                 .map_err(|e| e.to_string())?;
+            if d.mezcla_ambigua {
+                println!("mezcla de tres o más copias de un formato anterior: no se acusa a nadie porque podría señalar a un inocente");
+                return Ok(());
+            }
             let Some(primero) = d.acusados.first() else {
                 println!(
                     "sin marca (puntaje máximo {:.1} sigma, umbral {:.1})",

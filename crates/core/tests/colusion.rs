@@ -59,6 +59,69 @@ fn mezclas_de_dos_y_tres_en_todas_las_escenas() {
     }
 }
 
+/// Defecto del formato 2: tres copias promediadas y luego recortadas a las posiciones donde coinciden
+/// (lo que hace JPEG) también se parecen a un cuarto comprador. Se simula en el código corrector y no se
+/// acusa a nadie. La palabra de Tardos no tiene ese problema.
+#[test]
+fn tres_copias_del_formato_anterior_no_acusan_a_un_inocente() {
+    use traze_core::{acusar::Codigo, ecc};
+    let coincidir = |v: [Vec<i8>; 3]| -> Vec<f32> {
+        (0..v[0].len())
+            .map(|i| {
+                let s: i8 = v.iter().map(|p| p[i]).sum();
+                (s / 3) as f32
+            })
+            .collect()
+    };
+    let p = ecc::puntajes(&coincidir([3, 40, 700].map(ecc::codificar_valor))).unwrap();
+    let inocente = p[3 ^ 40 ^ 700];
+    assert!(inocente > ecc::umbral(1), "el defecto existe: {inocente}");
+    assert!(ecc::mezcla_ambigua(&p));
+    // Con dos copias no hay ambigüedad.
+    let (a, b) = (ecc::codificar_valor(3), ecc::codificar_valor(40));
+    let z: Vec<f32> = a.iter().zip(&b).map(|(x, y)| (x + y) as f32).collect();
+    assert!(!ecc::mezcla_ambigua(&ecc::puntajes(&z).unwrap()));
+
+    let (k, c) = (LlaveCliente::desde_bytes([8; 32]), IdContenido([8; 32]));
+    let palabra = |j| traze_core::acusar::palabra(&k, &c, j);
+    let z = coincidir([palabra(3), palabra(40), palabra(700)]);
+    let p = Codigo::de_llave(&k, &c).puntajes(&z).unwrap();
+    for (j, u) in p.iter().enumerate() {
+        assert_eq!(*u > ecc::umbral(1), [3, 40, 700].contains(&j), "{j}: {u}");
+    }
+}
+
+/// Lo mismo de punta a punta, con JPEG de verdad.
+#[test]
+fn mezcla_de_copias_v2_con_jpeg() {
+    let mut ambiguas = 0;
+    for s in 0..12u64 {
+        let mut r = Rng::con_semilla(740 + s);
+        let o = traze_synth::imagen(Escena::TODAS[s as usize % 6], 256, 256, &mut r);
+        let k = LlaveCliente::desde_bytes([60 + s as u8; 32]);
+        let c = IdContenido::de_bytes(o.as_raw());
+        let ids = [11u16, 222, 877];
+        let v = ids.map(|j| capas::marcar_con_version(&o, j, &k, &c, VersionAlgoritmo::V2));
+        let mut b = Vec::new();
+        image::codecs::jpeg::JpegEncoder::new_with_quality(&mut b, 75)
+            .encode_image(&promedio(&v))
+            .unwrap();
+        let m = image::load_from_memory(&b).unwrap().to_rgb8();
+        let k = std::slice::from_ref(&k);
+        for d in [
+            detectar_ciego_rgb(&m, &[c], k),
+            detectar_informado_rgb(&m, &o, &c, k),
+        ] {
+            ambiguas += d.mezcla_ambigua as usize;
+            assert!(d.acusados.is_empty() || !d.mezcla_ambigua);
+            for a in &d.acusados {
+                assert!(ids.contains(&a.token.0.parse().unwrap()), "{s}");
+            }
+        }
+    }
+    assert!(ambiguas > 0);
+}
+
 /// Con otra llave u otro contenido, la mezcla no acusa a nadie.
 #[test]
 fn mezcla_con_datos_equivocados_no_acusa() {

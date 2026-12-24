@@ -24,7 +24,7 @@ use crate::{
     llaves::{LlaveCliente, Proposito},
     mate,
     rng::Rng,
-    sha256::hmac_sha256,
+    sha256::Hmac,
 };
 
 /// Posiciones de la palabra.
@@ -42,8 +42,8 @@ const CONJUNTOS: usize = 8;
 
 const BYTES: usize = LONGITUD / 8;
 
-fn secreto(llave: &LlaveCliente, c: &IdContenido) -> [u8; 32] {
-    llave.derivar(VersionAlgoritmo::V3, c, Proposito::Tardos)
+fn secreto(llave: &LlaveCliente, c: &IdContenido) -> Hmac {
+    Hmac::nuevo(&llave.derivar(VersionAlgoritmo::V3, c, Proposito::Tardos))
 }
 
 /// Probabilidades de un 1 por posición, en 1/65.536: arcoseno recortada.
@@ -74,21 +74,18 @@ fn arcoseno_de_raiz(p: f64) -> f64 {
     lo
 }
 
-fn probabilidades(secreto: &[u8; 32]) -> Vec<u16> {
-    sortear_probabilidades(&mut Rng::desde_bytes(hmac_sha256(
-        secreto,
-        b"probabilidades",
-    )))
+fn probabilidades(secreto: &Hmac) -> Vec<u16> {
+    sortear_probabilidades(&mut Rng::desde_bytes(secreto.firmar(b"probabilidades")))
 }
 
 /// Palabra en bits, ocho posiciones por byte.
 ///
 /// Cada comprador tiene su propia derivación HMAC. Si todas salieran de un solo generador, quien
 /// reconstruyera un tramo de su palabra podría calcular las de los demás.
-fn bits(secreto: &[u8; 32], prob: &[u16], indice: u16) -> [u8; BYTES] {
+fn bits(secreto: &Hmac, prob: &[u16], indice: u16) -> [u8; BYTES] {
     let mut m = *b"palabra..";
     m[7..].copy_from_slice(&indice.to_le_bytes());
-    let mut rng = Rng::desde_bytes(hmac_sha256(secreto, &m));
+    let mut rng = Rng::desde_bytes(secreto.firmar(&m));
     let mut out = [0u8; BYTES];
     for (k, cuatro) in prob.chunks_exact(4).enumerate() {
         let v = rng.siguiente();
