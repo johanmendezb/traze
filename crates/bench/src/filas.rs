@@ -5,7 +5,7 @@ use traze_attacks::{
 };
 use traze_core::{
     afin::Afin, capas, imagen, registro::Geometria, rng::Rng, Deteccion, IdContenido, LlaveCliente,
-    Modo, TokenComprador,
+    Modo, TokenComprador, VersionAlgoritmo,
 };
 use traze_synth::Escena;
 
@@ -592,7 +592,7 @@ fn detectar(fila: &Fila, m: &Material, modo: Modo, semilla: u64) -> Deteccion {
     let puesto = (rng.siguiente() % fila.candidatos as u64) as usize;
     contenidos.swap(0, puesto);
     if forzada {
-        let g = [geometria_mala(&mut rng)];
+        let g = [geometria_mala(&mut rng).into()];
         return imagen::detectar_ciego_forzado(&m.sospechosa, &contenidos, &m.llave, &g);
     }
     imagen::detectar_ciego_rgb(&m.sospechosa, &contenidos, std::slice::from_ref(&m.llave))
@@ -618,9 +618,16 @@ pub fn una_prueba(
     let culpable = !fila.sin_culpable();
     let con_huella = culpable || fila.caso == Caso::RegistroForzado;
     let error = d.transformacion.filter(|_| culpable).map(|t| {
+        let t = t.afin_en(0.0, 0.0);
         let giro = (t.rotacion() - m.verdad.rotacion()).rem_euclid(360.0);
+        // El modo ciego mide en unidades de la huella.
+        let u = if modo == Modo::Ciego {
+            VersionAlgoritmo::ACTUAL.celda(lados.0 as usize, lados.1 as usize)
+        } else {
+            1
+        };
         (
-            (t.escala() / m.verdad.escala() - 1.0).abs(),
+            (t.escala() / (u as f64 * m.verdad.escala()) - 1.0).abs(),
             giro.min(360.0 - giro),
         )
     });

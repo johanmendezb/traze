@@ -50,7 +50,7 @@ fn mezclas_de_dos_y_tres_en_todas_las_escenas() {
                     for a in &d.acusados {
                         let j: u16 = a.token.0.parse().unwrap();
                         assert!(ids.contains(&j), "{caso}: acusó a {j}");
-                        assert_eq!(a.version, VersionAlgoritmo::V3);
+                        assert_eq!(a.version, VersionAlgoritmo::ACTUAL);
                         assert!(a.prob_falsa <= 1e-3);
                     }
                 }

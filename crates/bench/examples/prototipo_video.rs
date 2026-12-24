@@ -127,7 +127,7 @@ fn clip(r: &Reparto, k: u64) -> Vec<f64> {
     let id = (rng.siguiente() % 1000) as usize;
     let palabra: Vec<i8> = (0..LONGITUD).map(|i| codigo.valor(id, i) as i8).collect();
     let n_bits = LONGITUD / r.partes;
-    let plantilla = Plantilla::de_llave(&llave);
+    let plantilla = Plantilla::de_llave(&llave, traze_core::VersionAlgoritmo::V3);
     let ens: Vec<Ensanchado> = (0..r.partes * r.tablas)
         .map(|_| Ensanchado::con_plantilla(Rng::con_semilla(rng.siguiente()), n_bits, &plantilla))
         .collect();
@@ -160,7 +160,9 @@ fn clip(r: &Reparto, k: u64) -> Vec<f64> {
             let b = ciego::blanquear(&dar(*i));
             let s = r.segmento(*i);
             let p = s % r.partes;
-            if let Some(a) = ciego::acumular(&b, &Afin::IDENTIDAD) {
+            if let Some(a) =
+                ciego::acumular(&b, &Afin::IDENTIDAD.into(), &traze_core::mascara::PERFIL_V2)
+            {
                 sumar(
                     &mut z[p * n_bits..][..n_bits],
                     &a.suaves(&ens[s], 0, 0),

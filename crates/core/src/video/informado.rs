@@ -20,7 +20,7 @@ use crate::{
     carga::{IdContenido, VersionAlgoritmo},
     ecc,
     espectro::{self, Correlador, Ensanchado},
-    imagen::{Hallazgo, Prueba},
+    imagen::{suaves_en_celda, Hallazgo, Prueba},
     llaves::LlaveCliente,
     plantilla::TESELA,
     registro::{self, Geometria},
@@ -37,8 +37,8 @@ const INTENTOS: [usize; 3] = [6, 20, 40];
 /// Cuadros de la copia con que se compara cada rectángulo.
 const ANCLAS: usize = 5;
 
-/// Hipótesis por llave: una geometría y tres intentos, más las del modo ciego.
-pub const HIPOTESIS: usize = INTENTOS.len() + ciego::HIPOTESIS;
+/// Hipótesis por llave: una geometría y tres intentos con cada versión, más las del modo ciego.
+pub const HIPOTESIS: usize = INTENTOS.len() * ciego::VERSIONES.len() + ciego::HIPOTESIS;
 
 pub fn umbral(llaves: usize) -> f64 {
     ecc::umbral(HIPOTESIS * llaves)
@@ -210,11 +210,13 @@ fn residuo(copia: &PlanoY, original: &PlanoY, g: Geometria) -> PlanoY {
 fn rectangulos(
     l: &mut Lectura,
     llaves: &[LlaveCliente],
+    version: VersionAlgoritmo,
     copia: (usize, usize),
     original: (usize, usize),
 ) -> Resultado<Vec<Geometria>> {
     let (cw, ch) = (copia.0 as f64, copia.1 as f64);
     let (ow, oh) = original;
+    let celda = version.celda(ow, oh);
     let mut v = Vec::new();
     if (0.95..=1.05).contains(&(cw / ch * oh as f64 / ow as f64)) {
         v.push(Geometria {
@@ -225,10 +227,16 @@ fn rectangulos(
         });
     }
     for k in llaves {
-        for a in ciego::geometrias(l, k, 20)?.into_iter().take(3) {
+        for a in ciego::geometrias(l, k, version, 20)?.into_iter().take(3) {
+            // De unidades de la huella a píxeles del original.
+            let e = celda as f64;
+            let a = a.tras(&Afin {
+                m: [1.0 / e, 0.0, 0.0, 1.0 / e],
+                t: [0.5 / e - 0.5; 2],
+            });
             let (sx, sy) = (a.m[0], a.m[3]);
             // Los giros y los volteos los resuelve el modo ciego.
-            if sx < 0.1 || sy < 0.1 || a.m[1].abs() > 0.01 * sx || a.m[2].abs() > 0.01 * sy {
+            if sx < 0.02 || sy < 0.02 || a.m[1].abs() > 0.01 * sx || a.m[2].abs() > 0.01 * sy {
                 continue;
             }
             // Pegado a 1, la copia no está escalada.
@@ -246,18 +254,19 @@ fn rectangulos(
             let (w, h) = ((w as usize).min(ow), (h as usize).min(oh));
             // Borde izquierdo de la copia en el original, módulo la tesela.
             let borde = |t: f64, s: f64| ((-0.5 - t) / s + 0.5).round();
-            let t = TESELA as f64;
+            let tesela = TESELA * celda;
+            let t = tesela as f64;
             let (x0, y0) = (
                 borde(a.t[0], sx).rem_euclid(t) as usize,
                 borde(a.t[1], sy).rem_euclid(t) as usize,
             );
             // Un borde estimado en -1 cae al final de la tesela: se admite pegado al 0.
             let sitios = |b: usize, libre: usize| {
-                let mut s: Vec<usize> = (b..=libre).step_by(TESELA).collect();
-                if b + 3 >= TESELA {
+                let mut s: Vec<usize> = (b..=libre).step_by(tesela).collect();
+                if b + 3 >= tesela {
                     s.push(0);
                 }
-                if (b + TESELA - libre % TESELA) % TESELA <= 3 {
+                if (b + tesela - libre % tesela) % tesela <= 3 {
                     s.push(libre);
                 }
                 s
@@ -291,7 +300,12 @@ pub fn detectar(
     let t = ecc::umbral(hip);
     let (mut mejor, mut informe) = (None, Informe::default());
     if copia.cuadros() > 0 && original.cuadros() > 0 {
-        informe = por_residuo(copia, original, contenido, llaves, t, &mut mejor)?;
+        for v in ciego::VERSIONES {
+            informe = por_residuo(copia, original, contenido, (llaves, v), t, &mut mejor)?;
+            if informe.por_residuo {
+                break;
+            }
+        }
         if !informe.por_residuo {
             ciego::buscar(
                 &mut Lectura::nueva(copia),
@@ -309,7 +323,7 @@ fn por_residuo(
     copia: &mut dyn Clip,
     original: &mut dyn Clip,
     contenido: &IdContenido,
-    llaves: &[LlaveCliente],
+    (llaves, version): (&[LlaveCliente], VersionAlgoritmo),
     umbral: f64,
     mejor: &mut Option<Hallazgo>,
 ) -> Resultado<Informe> {
@@ -322,6 +336,7 @@ fn por_residuo(
     let candidatos = rectangulos(
         &mut Lectura::nueva(copia),
         llaves,
+        version,
         (pc.ancho, pc.alto),
         (po.ancho, po.alto),
     )?;
@@ -355,7 +370,7 @@ fn por_residuo(
     let g = c.afinar(&copia.luma(i)?, j, g)?;
     informe.parejas = c.emparejar(&g);
 
-    let version = VersionAlgoritmo::ACTUAL;
+    let celda = version.celda(po.ancho, po.alto);
     let lectores: Vec<_> = llaves
         .iter()
         .map(|k| {
@@ -378,12 +393,13 @@ fn por_residuo(
             let s = copia.luma(i)?;
             let o = c.referencia(&s, j, g)?;
             let r = residuo(&s, &o, g);
-            let pesos = espectro::pesos_bloque(&o, 1.0);
+            let pesos =
+                espectro::pesos_bloque(&espectro::reducir_celda(&o, celda), version.perfil(), 1.0);
             // Un cuadro mal emparejado deja mucho residuo y debe pesar poco.
             let e = r.datos.iter().map(|v| (v * v) as f64).sum::<f64>() / r.datos.len() as f64;
             let peso = 1.0 / (e + 0.1) as f32;
             for ((l, _), suma) in lectores.iter().zip(&mut sumas) {
-                let z = l.suaves(&r, g.dx, g.dy, &pesos, o.ancho);
+                let z = suaves_en_celda(l, &r, g, &pesos, o.ancho, celda);
                 suma.iter_mut().zip(&z).for_each(|(s, z)| *s += peso * z);
             }
         }
@@ -401,13 +417,14 @@ fn por_residuo(
                 llave: llave.clone(),
                 contenido: *contenido,
                 geometria: Some(g),
-                afin: Afin {
+                geo: Afin {
                     m: [sx, 0.0, 0.0, sy],
                     t: [
                         (0.5 - g.dx as f64) * sx - 0.5,
                         (0.5 - g.dy as f64) * sy - 0.5,
                     ],
-                },
+                }
+                .into(),
                 suaves: suma.clone(),
             });
         }

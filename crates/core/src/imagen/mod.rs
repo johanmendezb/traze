@@ -17,6 +17,7 @@ use crate::{
     espectro::{Correlador, Ensanchado},
     llaves::LlaveCliente,
     mascara::Reparto,
+    proyectiva::Proyectiva,
     registro::{self, Geometria},
     remuestreo::{redimensionar_plano, Nucleo},
     Acusado, Deteccion, Error, Modo, PlanoY, Resultado, TokenComprador,
@@ -35,7 +36,7 @@ pub fn umbral(llaves: usize) -> f64 {
 
 /// El modo informado también prueba las geometrías que encuentra la plantilla sin el original.
 fn hipotesis(llaves: usize) -> usize {
-    let ciegas = VersionAlgoritmo::CIEGAS.len() * GEOMETRIAS_CIEGAS;
+    let ciegas = VersionAlgoritmo::NUMERO_CIEGAS * GEOMETRIAS_CIEGAS;
     llaves * (VersionAlgoritmo::SOPORTADAS.len() * GEOMETRIAS_MAXIMAS + ciegas)
 }
 
@@ -84,8 +85,8 @@ pub(crate) struct Prueba {
     pub llave: LlaveCliente,
     pub contenido: IdContenido,
     pub geometria: Option<Geometria>,
-    /// Del original a la copia. En una detección ciega, módulo el mosaico.
-    pub afin: Afin,
+    /// Del original a la copia. En una detección ciega, en unidades de la huella y módulo el mosaico.
+    pub geo: Proyectiva,
     /// Correlación por posición de la palabra.
     pub suaves: Vec<f32>,
 }
@@ -125,9 +126,9 @@ impl Hallazgo {
         };
         d.puntaje_maximo = m.maximo;
         d.alineacion = m.prueba.geometria;
-        d.transformacion = Some(m.prueba.afin);
+        d.transformacion = Some(m.prueba.geo);
         let q = &m.prueba;
-        let tardos = q.version == VersionAlgoritmo::V3;
+        let tardos = q.version >= VersionAlgoritmo::V3;
         if !tardos && m.maximo >= umbral && ecc::mezcla_ambigua(&m.puntajes) {
             d.mezcla_ambigua = true;
             d.puntajes = m.puntajes;
@@ -166,22 +167,46 @@ impl Hallazgo {
 struct LectorInformado<'a> {
     version: VersionAlgoritmo,
     llave: &'a LlaveCliente,
+    /// Píxeles del original por unidad de la huella.
+    celda: usize,
+    /// Reparto de cada bloque del original con la máscara de la versión.
+    pesos: std::rc::Rc<Vec<Reparto>>,
     correlador: Correlador,
     codigo: Decodificador,
 }
 
-/// Lo que comparte toda la detección: el original, su máscara y un correlador por hipótesis de
+/// Lo que comparte toda la detección: el original y un correlador por hipótesis de
 /// versión y llave.
 struct Detector<'a> {
     copia: PlanoY,
     original: PlanoY,
-    pesos: Vec<Reparto>,
     lectores: Vec<LectorInformado<'a>>,
     llaves: &'a [LlaveCliente],
     contenido: &'a IdContenido,
     hipotesis: usize,
     umbral: f64,
     mejor: Option<Hallazgo>,
+}
+
+/// Correlaciones de un residuo del original, alineado a la rejilla de celdas de `c` píxeles.
+pub(crate) fn suaves_en_celda(
+    l: &Correlador,
+    residuo: &PlanoY,
+    g: Geometria,
+    pesos: &[Reparto],
+    ancho: usize,
+    c: usize,
+) -> Vec<f32> {
+    if c == 1 {
+        return l.suaves(residuo, g.dx, g.dy, pesos, ancho);
+    }
+    let (dx, dy) = (g.dx.div_ceil(c), g.dy.div_ceil(c));
+    let (sx, sy) = (dx * c - g.dx, dy * c - g.dy);
+    if residuo.ancho <= sx + 8 * c || residuo.alto <= sy + 8 * c {
+        return vec![0.0; acusar::LONGITUD];
+    }
+    let r = residuo.recorte(sx, sy, residuo.ancho - sx, residuo.alto - sy);
+    l.suaves(&espectro::reducir_celda(&r, c), dx, dy, pesos, ancho / c)
 }
 
 fn restar(mut a: PlanoY, b: &PlanoY) -> PlanoY {
@@ -199,19 +224,31 @@ impl<'a> Detector<'a> {
         llaves: &'a [LlaveCliente],
     ) -> Self {
         let original = color::luminancia(original);
+        // Las tres primeras versiones comparten amplitudes; cambia el orden de las frecuencias.
+        let pesos = |v: VersionAlgoritmo| {
+            let c = v.celda(original.ancho, original.alto);
+            let o = espectro::reducir_celda(&original, c);
+            std::rc::Rc::new(espectro::pesos_bloque(&o, v.perfil(), 1.0))
+        };
+        let (viejos, nuevos) = (pesos(VersionAlgoritmo::V3), pesos(VersionAlgoritmo::V4));
         let lectores = VersionAlgoritmo::SOPORTADAS
             .iter()
             .flat_map(|v| llaves.iter().map(move |k| (*v, k)))
             .map(|(version, llave)| LectorInformado {
                 version,
                 llave,
+                celda: version.celda(original.ancho, original.alto),
+                pesos: if version == VersionAlgoritmo::V4 {
+                    nuevos.clone()
+                } else {
+                    viejos.clone()
+                },
                 correlador: Correlador::nuevo(Ensanchado::de_llave(version, llave, contenido)),
                 codigo: Decodificador::de_llave(version, llave, contenido),
             })
             .collect();
         Self {
             copia: color::luminancia(sospechosa),
-            pesos: espectro::pesos_bloque(&original, 1.0),
             original,
             lectores,
             llaves,
@@ -233,8 +270,15 @@ impl<'a> Detector<'a> {
     }
 
     fn suaves(&self, residuo: &PlanoY, g: Geometria, c: usize) -> Vec<f32> {
-        let c = &self.lectores[c].correlador;
-        c.suaves(residuo, g.dx, g.dy, &self.pesos, self.original.ancho)
+        let l = &self.lectores[c];
+        suaves_en_celda(
+            &l.correlador,
+            residuo,
+            g,
+            &l.pesos,
+            self.original.ancho,
+            l.celda,
+        )
     }
 
     /// Prueba una geometría con todas las llaves. Cierto si alguna palabra llega al umbral.
@@ -255,13 +299,14 @@ impl<'a> Detector<'a> {
                 llave: l.llave.clone(),
                 contenido: *self.contenido,
                 geometria: Some(g),
-                afin: Afin {
+                geo: Afin {
                     m: [sx, 0.0, 0.0, sy],
                     t: [
                         (0.5 - g.dx as f64) * sx - 0.5,
                         (0.5 - g.dy as f64) * sy - 0.5,
                     ],
-                },
+                }
+                .into(),
                 suaves,
             });
         }
@@ -316,9 +361,10 @@ impl<'a> Detector<'a> {
         if mapa.len() > 3 {
             let des: Vec<_> = mapa.iter().map(|(_, d)| *d).collect();
             let mut v: Vec<(f64, (usize, usize))> = Vec::new();
-            for l in &self.lectores {
+            // Con celdas de varios píxeles la copia es grande y la plantilla ya bastó o no hay señal.
+            for l in self.lectores.iter().filter(|l| l.celda == 1) {
                 let (c, o) = (&self.copia, &self.original);
-                let p = l.correlador.explorar(c, o, &self.pesos, &des, &l.codigo);
+                let p = l.correlador.explorar(c, o, &l.pesos, &des, &l.codigo);
                 v.extend(p.into_iter().zip(des.iter().copied()));
             }
             v.sort_by(|a, b| b.0.total_cmp(&a.0));
@@ -425,9 +471,18 @@ pub fn suaves_sin_busqueda(
         copia.clone(),
         &original.recorte(dx, dy, copia.ancho, copia.alto),
     );
-    let ens = Ensanchado::de_llave(VersionAlgoritmo::ACTUAL, llave, contenido);
-    let pesos = espectro::pesos_bloque(&original, 1.0);
-    Some(Correlador::nuevo(ens).suaves(&residuo, dx, dy, &pesos, original.ancho))
+    let v = VersionAlgoritmo::ACTUAL;
+    let c = v.celda(original.ancho, original.alto);
+    let l = Correlador::nuevo(Ensanchado::de_llave(v, llave, contenido));
+    let o = espectro::reducir_celda(&original, c);
+    let pesos = espectro::pesos_bloque(&o, v.perfil(), 1.0);
+    let g = Geometria {
+        dx,
+        dy,
+        ancho: copia.ancho,
+        alto: copia.alto,
+    };
+    Some(suaves_en_celda(&l, &residuo, g, &pesos, original.ancho, c))
 }
 
 #[cfg(test)]

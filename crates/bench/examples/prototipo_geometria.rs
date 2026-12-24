@@ -81,7 +81,7 @@ fn main() {
                     let (c, verdad) = aplicar_con_verdad(&m, ataque, &mut r);
                     let y = color::luminancia(&c);
                     let est = Estimador::nuevo(
-                        &Plantilla::de_llave(&llave),
+                        &Plantilla::de_llave(&llave, traze_core::VersionAlgoritmo::ACTUAL),
                         Parametros {
                             angulos,
                             paso_ln,
@@ -95,8 +95,10 @@ fn main() {
                             &traze_core::ciego::blanquear(&traze_core::ciego::reducir(&y)),
                             false,
                         ) {
-                            c.afin.m.iter_mut().for_each(|m| *m *= 2.0);
-                            c.afin.t.iter_mut().for_each(|t| *t = 2.0 * *t + 0.5);
+                            let mut a = c.geo.afin_en(0.0, 0.0);
+                            a.m.iter_mut().for_each(|m| *m *= 2.0);
+                            a.t.iter_mut().for_each(|t| *t = 2.0 * *t + 0.5);
+                            c.geo = a.into();
                             v.push(c);
                         }
                         v.sort_by(|a, b| b.fase.total_cmp(&a.fase));
@@ -104,10 +106,15 @@ fn main() {
                     };
                     let ms = t.elapsed().as_secs_f64() * 1e3;
                     let g: Candidata = v[0];
-                    let d = verdad.inversa().unwrap().tras(&g.afin);
+                    let d = verdad.inversa().unwrap().tras(&g.geo.afin_en(0.0, 0.0));
                     // Bien si, descontando teselas enteras, ningún punto del centro se corre 1,5 px.
                     let (cx, cy) = (c.width() as f64 / 2.0, c.height() as f64 / 2.0);
-                    let (ox, oy) = g.afin.inversa().unwrap_or(Afin::IDENTIDAD).aplicar(cx, cy);
+                    let (ox, oy) = g
+                        .geo
+                        .afin_en(0.0, 0.0)
+                        .inversa()
+                        .unwrap_or(Afin::IDENTIDAD)
+                        .aplicar(cx, cy);
                     let mut peor = 0f64;
                     let (px, py) = d.aplicar(ox, oy);
                     let base = (
@@ -118,8 +125,9 @@ fn main() {
                         let (qx, qy) = d.aplicar(ox + ex, oy + ey);
                         peor = peor.max((qx - ox - ex - base.0).hypot(qy - oy - ey - base.1));
                     }
-                    let es = 100.0 * (g.afin.escala() / verdad.escala() - 1.0).abs();
-                    let ro = (g.afin.rotacion() - verdad.rotacion()).abs();
+                    let es =
+                        100.0 * (g.geo.afin_en(0.0, 0.0).escala() / verdad.escala() - 1.0).abs();
+                    let ro = (g.geo.afin_en(0.0, 0.0).rotacion() - verdad.rotacion()).abs();
                     datos
                         .lock()
                         .unwrap()

@@ -94,6 +94,11 @@ fn embebido_v3() {
     embebido(VersionAlgoritmo::V3, "embebido-v3.txt");
 }
 
+#[test]
+fn embebido_v4() {
+    embebido(VersionAlgoritmo::V4, "embebido-v4.txt");
+}
+
 /// Las 1.024 palabras de Tardos de una llave: si cambia un bit, se pierde lo ya entregado.
 #[test]
 fn palabras_de_tardos() {
@@ -118,12 +123,13 @@ fn deteccion_de_todas_las_versiones() {
         VersionAlgoritmo::V1,
         VersionAlgoritmo::V2,
         VersionAlgoritmo::V3,
+        VersionAlgoritmo::V4,
     ] {
         for i in 0..6 {
             let (o, m, llave, contenido, id) = marcada(i, v);
             let llaves = [llave];
             let mut ds = vec![imagen::detectar_informado_rgb(&m, &o, &contenido, &llaves)];
-            if VersionAlgoritmo::CIEGAS.contains(&v) {
+            if v.es_ciega() {
                 ds.push(imagen::detectar_ciego_rgb(&m, &[contenido], &llaves));
             }
             for d in ds {

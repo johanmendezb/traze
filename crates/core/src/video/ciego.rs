@@ -22,11 +22,13 @@ use crate::{
     ecc,
     espectro::Ensanchado,
     imagen::{
-        ciega::{esquinas, CONTENIDOS_MAXIMOS, FASES, TANDA},
+        ciega::{a_copia, corrida, esquinas, CONTENIDOS_MAXIMOS, FASES, TANDA},
         Hallazgo, Prueba,
     },
     llaves::LlaveCliente,
-    plantilla::{Plantilla, TESELA},
+    mascara::Perfil,
+    plantilla::Plantilla,
+    proyectiva::Proyectiva,
     Deteccion, Error, PlanoY, Resultado,
 };
 
@@ -43,10 +45,16 @@ const INTENTOS: [(usize, usize); 7] = [
     (4, 10),
     (0, CUADROS),
 ];
-const OCTAVAS: usize = 2;
-
+/// Copia entera, a la mitad y a un cuarto. La última solo hace falta si la copia es más grande que la
+/// huella, y se mira en la ventana central.
+const OCTAVAS: usize = 3;
+const LADO_MINIMO_CUARTO: usize = 96;
+/// Ventanas con octava de los siete intentos: tres miran la central, y cuatro, un cuadrante.
+const SITIOS: usize = 2 * INTENTOS.len() + 3;
+/// Versiones que se prueban en video, cada una con su plantilla. La 2 nunca se escribió en un clip.
+pub(super) const VERSIONES: [VersionAlgoritmo; 2] = [VersionAlgoritmo::V4, VersionAlgoritmo::V3];
 /// Hipótesis que prueba como mucho una detección con cada llave y contenido.
-pub const HIPOTESIS: usize = INTENTOS.len() * OCTAVAS * ciego::FINALISTAS * FASES;
+pub const HIPOTESIS: usize = SITIOS * ciego::FINALISTAS * FASES * VERSIONES.len();
 
 /// Umbral del modo ciego en video.
 pub fn umbral(llaves: usize, contenidos: usize) -> f64 {
@@ -109,28 +117,24 @@ impl<'a> Lectura<'a> {
         let q = sitio * OCTAVAS + octava;
         for k in self.pilas[q].ventanas.len()..n {
             let p = self.cuadro(k)?;
-            let reducido;
-            let p = if octava == 0 {
-                p
+            let mut reducido = None;
+            for _ in 0..octava {
+                reducido = Some(ciego::reducir(reducido.as_ref().unwrap_or(p)));
+            }
+            let p = reducido.as_ref().unwrap_or(p);
+            let minimo = if octava < 2 {
+                ciego::LADO_MINIMO
             } else {
-                reducido = ciego::reducir(p);
-                &reducido
+                LADO_MINIMO_CUARTO
             };
-            if p.ancho < ciego::LADO_MINIMO || p.alto < ciego::LADO_MINIMO {
+            if p.ancho.min(p.alto) < minimo || (octava == 2 && sitio > 0) {
                 return Ok(None);
             }
             let Some(&(x0, y0, w, h)) = esquinas(p, lado).get(sitio) else {
                 return Ok(None);
             };
             let b = ciego::blanquear(&p.recorte(x0, y0, w, h));
-            let e = (1 << octava) as f64;
-            self.pilas[q].a_copia = Afin {
-                m: [e, 0.0, 0.0, e],
-                t: [
-                    e * x0 as f64 + 0.5 * (e - 1.0),
-                    e * y0 as f64 + 0.5 * (e - 1.0),
-                ],
-            };
+            self.pilas[q].a_copia = a_copia(octava, x0, y0);
             self.pilas[q].ventanas.push(b);
         }
         Ok(Some(&self.pilas[q]))
@@ -168,10 +172,10 @@ impl Pila {
     }
 
     /// Suma de los coeficientes de las primeras `n` ventanas en una geometría.
-    fn sumar(&self, a: &Afin, n: usize) -> Option<Suma> {
+    fn sumar(&self, a: &Proyectiva, n: usize, p: &Perfil) -> Option<Suma> {
         let mut total: Option<Suma> = None;
         for b in &self.ventanas[..n.min(self.ventanas.len())] {
-            let s = ciego::acumular(b, a)?;
+            let s = ciego::acumular(b, a, p)?;
             match &mut total {
                 None => total = Some(s),
                 Some(t) => (t.ranuras.iter_mut().zip(&s.ranuras)).for_each(|(t, v)| *t += v),
@@ -181,15 +185,20 @@ impl Pila {
     }
 }
 
-/// Transformaciones más probables del original a la copia según la plantilla de una llave, con los primeros
-/// `n` cuadros. No mira el contenido ni la carga.
-pub(super) fn geometrias(l: &mut Lectura, llave: &LlaveCliente, n: usize) -> Resultado<Vec<Afin>> {
-    let est = Estimador::nuevo(&Plantilla::de_llave(llave), Parametros::default());
+/// Transformaciones más probables del original a la copia según la plantilla de una llave y una versión, con
+/// los primeros `n` cuadros. No mira el contenido ni la carga.
+pub(super) fn geometrias(
+    l: &mut Lectura,
+    llave: &LlaveCliente,
+    version: VersionAlgoritmo,
+    n: usize,
+) -> Resultado<Vec<Afin>> {
+    let est = Estimador::nuevo(&Plantilla::de_llave(llave, version), Parametros::default());
     let mut v = Vec::new();
     for octava in 0..OCTAVAS {
         if let Some(p) = l.pila(0, octava, n)? {
             let c = est.estimar(&p.promedio(n), octava == 0);
-            v.extend(c.iter().map(|c| (c.fase, p.a_copia.tras(&c.afin))));
+            v.extend((c.iter()).map(|c| (c.fase, p.a_copia.tras(&c.geo.afin_en(0.0, 0.0)))));
         }
     }
     v.sort_by(|a, b| b.0.total_cmp(&a.0));
@@ -197,21 +206,22 @@ pub(super) fn geometrias(l: &mut Lectura, llave: &LlaveCliente, n: usize) -> Res
 }
 
 struct Tabla {
+    version: VersionAlgoritmo,
     ens: Ensanchado,
     codigo: Decodificador,
 }
 
 impl Tabla {
-    fn nueva(llave: &LlaveCliente, c: &IdContenido) -> Self {
-        let v = VersionAlgoritmo::ACTUAL;
+    fn nueva(v: VersionAlgoritmo, llave: &LlaveCliente, c: &IdContenido) -> Self {
         Self {
+            version: v,
             ens: Ensanchado::de_llave(v, llave, c),
             codigo: Decodificador::de_llave(v, llave, c),
         }
     }
 }
 
-/// Busca con todas las llaves y contenidos hasta que alguna palabra llegue al umbral.
+/// Busca con todas las llaves, versiones y contenidos hasta que alguna palabra llegue al umbral.
 pub(super) fn buscar(
     l: &mut Lectura,
     contenidos: &[IdContenido],
@@ -219,42 +229,56 @@ pub(super) fn buscar(
     umbral: f64,
     mejor: &mut Option<Hallazgo>,
 ) -> Resultado<bool> {
-    for llave in llaves {
-        let est = Estimador::nuevo(&Plantilla::de_llave(llave), Parametros::default());
-        let guardar = contenidos.len() <= TANDA;
-        let mut tablas: Vec<Tabla> = Vec::new();
-        let mut hechos = std::collections::HashSet::new();
-        for (sitio, n) in INTENTOS {
-            for octava in 0..OCTAVAS {
-                let Some(pila) = l.pila(sitio, octava, n)? else {
+    for (llave, version) in (llaves.iter()).flat_map(|k| VERSIONES.map(|v| (k, v))) {
+        if buscar_version(l, contenidos, llave, version, umbral, mejor)? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+fn buscar_version(
+    l: &mut Lectura,
+    contenidos: &[IdContenido],
+    llave: &LlaveCliente,
+    version: VersionAlgoritmo,
+    umbral: f64,
+    mejor: &mut Option<Hallazgo>,
+) -> Resultado<bool> {
+    let est = Estimador::nuevo(&Plantilla::de_llave(llave, version), Parametros::default());
+    let guardar = contenidos.len() <= TANDA;
+    let mut tablas: Vec<Tabla> = Vec::new();
+    let mut hechos = std::collections::HashSet::new();
+    for (sitio, n) in INTENTOS {
+        for octava in 0..OCTAVAS {
+            let Some(pila) = l.pila(sitio, octava, n)? else {
+                continue;
+            };
+            // En un clip corto varios intentos verían los mismos cuadros.
+            let n = n.min(pila.ventanas.len());
+            if n == 0 || !hechos.insert((sitio, octava, n)) {
+                continue;
+            }
+            let g = est.estimar(&pila.promedio(n), octava == 0);
+            for c in &g {
+                let Some(suma) = pila.sumar(&c.geo, n, version.perfil()) else {
                     continue;
                 };
-                // En un clip corto varios intentos verían los mismos cuadros.
-                let n = n.min(pila.ventanas.len());
-                if n == 0 || !hechos.insert((sitio, octava, n)) {
-                    continue;
-                }
-                let g = est.estimar(&pila.promedio(n), octava == 0);
-                for c in &g {
-                    let Some(suma) = pila.sumar(&c.afin, n) else {
-                        continue;
-                    };
-                    let afin = pila.a_copia.tras(&c.afin);
-                    for (i, contenido) in contenidos.iter().enumerate() {
-                        let suelta;
-                        let t = if guardar {
-                            if i == tablas.len() {
-                                tablas.push(Tabla::nueva(llave, contenido));
-                            }
-                            &tablas[i]
-                        } else {
-                            suelta = Tabla::nueva(llave, contenido);
-                            &suelta
-                        };
-                        probar(&suma, t, llave, contenido, &afin, mejor);
-                        if mejor.as_ref().is_some_and(|m| m.maximo >= umbral) {
-                            return Ok(true);
+                let geo = Proyectiva::from(pila.a_copia).tras(&c.geo);
+                for (i, contenido) in contenidos.iter().enumerate() {
+                    let suelta;
+                    let t = if guardar {
+                        if i == tablas.len() {
+                            tablas.push(Tabla::nueva(version, llave, contenido));
                         }
+                        &tablas[i]
+                    } else {
+                        suelta = Tabla::nueva(version, llave, contenido);
+                        &suelta
+                    };
+                    probar(&suma, t, llave, contenido, &geo, mejor);
+                    if mejor.as_ref().is_some_and(|m| m.maximo >= umbral) {
+                        return Ok(true);
                     }
                 }
             }
@@ -269,7 +293,7 @@ fn probar(
     t: &Tabla,
     llave: &LlaveCliente,
     contenido: &IdContenido,
-    afin: &Afin,
+    geo: &Proyectiva,
     mejor: &mut Option<Hallazgo>,
 ) {
     for k in 0..FASES {
@@ -279,14 +303,11 @@ fn probar(
             continue;
         };
         Hallazgo::proponer(mejor, p, || Prueba {
-            version: VersionAlgoritmo::ACTUAL,
+            version: t.version,
             llave: llave.clone(),
             contenido: *contenido,
             geometria: None,
-            afin: afin.tras(&Afin {
-                t: [-((px * TESELA) as f64), -((py * TESELA) as f64)],
-                ..Afin::IDENTIDAD
-            }),
+            geo: geo.tras(&corrida(px, py)),
             suaves,
         });
     }
@@ -340,7 +361,9 @@ pub fn sumas_por_cuadro(copia: &mut dyn Clip, n: usize) -> Resultado<Vec<Suma>> 
     let Some(p) = l.pila(0, 0, n)? else {
         return Ok(Vec::new());
     };
+    let g = p.a_copia.inversa().map(Proyectiva::from);
+    let perfil = VersionAlgoritmo::ACTUAL.perfil();
     Ok((p.ventanas.iter())
-        .filter_map(|b| ciego::acumular(b, &p.a_copia.inversa()?))
+        .filter_map(|b| ciego::acumular(b, &g?, perfil))
         .collect())
 }

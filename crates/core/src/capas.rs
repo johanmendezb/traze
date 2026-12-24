@@ -83,16 +83,17 @@ pub fn marcar_con_version(
     let bits = acusar::palabra_de(version, llave, contenido, id);
     let ens = Ensanchado::de_llave(version, llave, contenido);
     let y = color::luminancia(rgb);
-    let d = espectro::senal(&y, &bits, &ens, 1.0);
+    let d = espectro::senal_con_celda(&y, &bits, &ens, version.celda(y.ancho, y.alto));
     color::sumar_a_luminancia(rgb, &d)
 }
 
 /// Escribe solo la plantilla de sincronización, sin carga. El benchmark la usa para comprobar que
 /// un archivo sin comprador no acusa a nadie aunque la geometría se encuentre.
 pub fn solo_plantilla(rgb: &image::RgbImage, llave: &LlaveCliente) -> image::RgbImage {
-    let ens = Ensanchado::de_llave(VersionAlgoritmo::V2, llave, &IdContenido([0; 32]));
+    let v = VersionAlgoritmo::ACTUAL;
+    let ens = Ensanchado::de_llave(v, llave, &IdContenido([0; 32]));
     let y = color::luminancia(rgb);
-    let d = espectro::senal(&y, &[0i8; ecc::LONGITUD], &ens, 1.0);
+    let d = espectro::senal_con_celda(&y, &[0i8; acusar::LONGITUD], &ens, v.celda(y.ancho, y.alto));
     color::sumar_a_luminancia(rgb, &d)
 }
 

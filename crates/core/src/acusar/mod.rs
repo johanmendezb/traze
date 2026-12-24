@@ -42,6 +42,7 @@ const CONJUNTOS: usize = 8;
 
 const BYTES: usize = LONGITUD / 8;
 
+/// La palabra es la misma en las versiones 3 y 4: solo cambia cómo se escribe en la imagen.
 fn secreto(llave: &LlaveCliente, c: &IdContenido) -> Hmac {
     Hmac::nuevo(&llave.derivar(VersionAlgoritmo::V3, c, Proposito::Tardos))
 }
@@ -278,7 +279,7 @@ pub fn cota_falsa_siguiente(puntaje: f64, hipotesis: usize) -> f64 {
 pub fn palabra_de(v: VersionAlgoritmo, llave: &LlaveCliente, c: &IdContenido, id: u16) -> Vec<i8> {
     match v {
         VersionAlgoritmo::V1 | VersionAlgoritmo::V2 => ecc::codificar_valor(id),
-        VersionAlgoritmo::V3 => palabra(llave, c, id),
+        VersionAlgoritmo::V3 | VersionAlgoritmo::V4 => palabra(llave, c, id),
     }
 }
 
@@ -294,7 +295,7 @@ impl Decodificador {
     pub fn de_llave(v: VersionAlgoritmo, llave: &LlaveCliente, c: &IdContenido) -> Self {
         match v {
             VersionAlgoritmo::V1 | VersionAlgoritmo::V2 => Self::Corrector,
-            VersionAlgoritmo::V3 => Self::Tardos(Codigo::de_llave(llave, c)),
+            VersionAlgoritmo::V3 | VersionAlgoritmo::V4 => Self::Tardos(Codigo::de_llave(llave, c)),
         }
     }
 

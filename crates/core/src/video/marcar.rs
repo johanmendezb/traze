@@ -5,15 +5,18 @@ use crate::{
     acusar,
     carga::{IdContenido, VersionAlgoritmo},
     color, dct,
-    espectro::{self, Ensanchado, MOSAICO_BLOQUES, MSE_MAXIMO},
+    espectro::{self, Agrandado, Ensanchado, MOSAICO_BLOQUES},
     llaves::LlaveCliente,
-    mascara::{self, Reparto},
-    Resultado,
+    mascara::{Perfil, Reparto},
+    PlanoY, Resultado,
 };
 use std::io::{BufRead, Write};
 
 /// Tablas de un comprador en un clip. No guarda estado entre cuadros: se puede usar desde varios hilos.
 pub struct Marcador {
+    version: VersionAlgoritmo,
+    ens: Ensanchado,
+    bits: Vec<i8>,
     /// Patrón de 64 píxeles por bloque del mosaico y número de frecuencias activas.
     patrones: Vec<[f32; 64]>,
 }
@@ -28,10 +31,23 @@ struct Lienzo<'a> {
 impl Marcador {
     /// `id` es el índice del comprador, de 0 a 1.023.
     pub fn nuevo(id: u16, llave: &LlaveCliente, contenido: &IdContenido) -> Self {
-        let v = VersionAlgoritmo::ACTUAL;
-        let bits = acusar::palabra_de(v, llave, contenido, id);
+        Self::con_version(VersionAlgoritmo::ACTUAL, id, llave, contenido)
+    }
+
+    /// Las versiones anteriores solo sirven para probar que se siguen detectando.
+    pub fn con_version(
+        version: VersionAlgoritmo,
+        id: u16,
+        llave: &LlaveCliente,
+        contenido: &IdContenido,
+    ) -> Self {
+        let bits = acusar::palabra_de(version, llave, contenido, id);
+        let ens = Ensanchado::de_llave(version, llave, contenido);
         Self {
-            patrones: Ensanchado::de_llave(v, llave, contenido).patrones(&bits),
+            version,
+            patrones: ens.patrones(&bits),
+            ens,
+            bits,
         }
     }
 
@@ -43,14 +59,25 @@ impl Marcador {
             ancho,
             rango,
         };
-        let pesos = pesos(&l, alto);
-        self.sumar(l, &pesos);
+        let c = self.version.celda(ancho, alto);
+        let pesos = pesos(&l, alto, self.version.perfil(), c);
+        if c == 1 {
+            self.sumar(l, &pesos);
+        } else {
+            self.sumar_agrandado(l, &pesos, c);
+        }
     }
 
     /// Marca un cuadro RGB (secuencias PNG). Da lo mismo que `capas::marcar_rgb`.
     pub fn marcar_rgb(&self, rgb: &mut image::RgbImage) {
         let y = color::luminancia(rgb);
-        let pesos = espectro::pesos_bloque(&y, 1.0);
+        let c = self.version.celda(y.ancho, y.alto);
+        if c > 1 {
+            let d = espectro::senal_con_celda(&y, &self.bits, &self.ens, c);
+            *rgb = color::sumar_a_luminancia(rgb, &d);
+            return;
+        }
+        let pesos = espectro::pesos_bloque(&y, self.version.perfil(), 1.0);
         let datos: &mut [u8] = rgb;
         let nf = dct::FRECUENCIAS_MEDIAS.len();
         let (w, bw) = (y.ancho, y.ancho / 8);
@@ -72,11 +99,7 @@ impl Marcador {
     fn sumar(&self, l: Lienzo, pesos: &[Reparto]) {
         let nf = dct::FRECUENCIAS_MEDIAS.len();
         let (_, k) = l.rango.escala();
-        // Los valores fuera de rango que ya traía el original no se tocan más de lo necesario.
-        let (lo, hi) = match l.rango {
-            Rango::Limitado => (1.0, 254.0),
-            Rango::Completo => (0.0, 255.0),
-        };
+        let (lo, hi) = topes(l.rango);
         let bw = l.ancho / 8;
         for (by, fila) in pesos.chunks_exact(bw.max(1)).enumerate() {
             let franja = &mut l.datos[by * 8 * l.ancho..][..8 * l.ancho];
@@ -96,8 +119,47 @@ impl Marcador {
     }
 }
 
+impl Marcador {
+    /// Celdas de varios píxeles: los cosenos se calculan por fila de bloque.
+    fn sumar_agrandado(&self, l: Lienzo, pesos: &[Reparto], c: usize) {
+        let a = Agrandado::nuevo(&self.ens, &self.bits, c);
+        let (_, k) = l.rango.escala();
+        let (lo, hi) = topes(l.rango);
+        let bw = l.ancho / c / 8;
+        for (i, r) in pesos.iter().enumerate() {
+            let (bx, by) = (i % bw, i / bw);
+            a.bloque(&self.ens, (bx, by), *r, |j, z| {
+                let o = (by * 8 * c + j) * l.ancho + bx * 8 * c;
+                for (d, z) in l.datos[o..o + z.len()].iter_mut().zip(z) {
+                    *d = ((*d as f32 + k * z).clamp(lo, hi) + 0.5) as u8;
+                }
+            });
+        }
+    }
+}
+
+/// Los valores fuera de rango que ya traía el original no se tocan más de lo necesario.
+fn topes(r: Rango) -> (f32, f32) {
+    match r {
+        Rango::Limitado => (1.0, 254.0),
+        Rango::Completo => (0.0, 255.0),
+    }
+}
+
 /// Reparto de cada bloque completo con el mismo tope de error que en imágenes (`espectro::pesos_bloque`).
-fn pesos(l: &Lienzo, alto: usize) -> Vec<Reparto> {
+/// Con celdas de varios píxeles, la varianza es la de la imagen reducida.
+fn pesos(l: &Lienzo, alto: usize, perfil: &Perfil, celda: usize) -> Vec<Reparto> {
+    if celda > 1 {
+        let y = PlanoY {
+            ancho: l.ancho,
+            alto,
+            datos: l.datos.iter().map(|v| *v as f32).collect(),
+        };
+        let (negro, k) = l.rango.escala();
+        let mut y = espectro::reducir_celda(&y, celda);
+        y.datos.iter_mut().for_each(|v| *v = (*v - negro) / k);
+        return espectro::pesos_bloque(&y, perfil, 1.0);
+    }
     let (negro, k) = l.rango.escala();
     let f = 1.0 / k;
     let (bw, bh) = (l.ancho / 8, alto / 8);
@@ -117,18 +179,10 @@ fn pesos(l: &Lienzo, alto: usize) -> Vec<Reparto> {
         for (s, s2) in s.iter().zip(&s2) {
             let m = *s as f32 / 64.0;
             let v = (64 * *s2 - *s * *s) as f32 / 4096.0;
-            g.push(mascara::reparto(v * f * f, (m - negro) * f));
+            g.push(perfil.reparto(v * f * f, (m - negro) * f));
         }
     }
-    let e: f32 = g
-        .iter()
-        .map(|r| r.amplitud * r.amplitud * r.activos as f32)
-        .sum();
-    let mse = e / l.datos.len().max(1) as f32;
-    if mse > MSE_MAXIMO {
-        let f = (MSE_MAXIMO / mse).sqrt();
-        g.iter_mut().for_each(|r| r.amplitud *= f);
-    }
+    espectro::limitar(&mut g, l.datos.len().max(1) as f32, perfil);
     g
 }
 
@@ -139,7 +193,8 @@ pub fn pesos_y(y: &mut [u8], ancho: usize, alto: usize, rango: Rango) -> Vec<Rep
         ancho,
         rango,
     };
-    pesos(&l, alto)
+    let v = VersionAlgoritmo::ACTUAL;
+    pesos(&l, alto, v.perfil(), v.celda(ancho, alto))
 }
 
 /// Cuadros en memoria por hilo.

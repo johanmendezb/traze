@@ -17,8 +17,9 @@ use crate::{
     espectro::{indice_tesela, punto, Ensanchado, MOSAICO_BLOQUES as M},
     fft::{Complejo, Fft2d},
     logpolar::LogPolar,
-    mascara,
+    mascara::Perfil,
     plantilla::{Pico, Plantilla, TESELA, TESELA_BLOQUES},
+    proyectiva::{Proyectiva, Sistema},
     PlanoY,
 };
 
@@ -298,18 +299,22 @@ pub fn blanquear(y: &PlanoY) -> Blanqueada {
     }
 }
 
-/// Geometría candidata: `afin` va del original (módulo la tesela) a la copia.
+/// Geometría candidata: `geo` va del original (módulo la tesela) a la copia.
 #[derive(Clone, Copy, Debug)]
 pub struct Candidata {
-    pub afin: Afin,
+    pub geo: Proyectiva,
     /// Puntaje de la búsqueda en magnitud, en desviaciones.
     pub magnitud: f64,
     /// Correlación con la plantilla ya enderezada, en desviaciones.
     pub fase: f64,
 }
 
-/// Zonas por lado del pliegue.
+/// Zonas por lado del pliegue de una ventana y del de una región grande.
 const ZONAS: usize = 3;
+const ZONAS_REGION: usize = 4;
+/// Paso, en logaritmo, de la búsqueda de escalas sin giro: en los bordes de la región de 256 píxeles el
+/// error queda en medio píxel.
+const PASO_EJES: f64 = 0.008;
 
 struct Pliegue {
     /// Una tesela por zona, con su centro medio en coordenadas del original.
@@ -342,7 +347,7 @@ fn bilineal(p: &PlanoY, x: f64, y: f64) -> Option<f32> {
 }
 
 /// Rectángulo del original que cubre la copia: mínimos y máximos.
-pub fn cobertura(a: &Afin, w: usize, h: usize) -> Option<[f64; 4]> {
+pub fn cobertura(a: &Proyectiva, w: usize, h: usize) -> Option<[f64; 4]> {
     let i = a.inversa()?;
     let (x1, y1) = ((w - 1) as f64, (h - 1) as f64);
     let p = [(0.0, 0.0), (x1, 0.0), (0.0, y1), (x1, y1)].map(|(x, y)| i.aplicar(x, y));
@@ -354,7 +359,10 @@ pub fn cobertura(a: &Afin, w: usize, h: usize) -> Option<[f64; 4]> {
     };
     let (xa, xb) = f(p.map(|q| q.0));
     let (ya, yb) = f(p.map(|q| q.1));
-    Some([xa, ya, xb, yb])
+    [xa, ya, xb, yb]
+        .iter()
+        .all(|v| v.is_finite())
+        .then_some([xa, ya, xb, yb])
 }
 
 impl Estimador {
@@ -452,7 +460,7 @@ impl Estimador {
                 grados -= 180.0;
             }
             out.push(Candidata {
-                afin: Afin::de_partes(e, e * aspecto, grados, volteo),
+                geo: Afin::de_partes(e, e * aspecto, grados, volteo).into(),
                 magnitud: s as f64,
                 fase: 0.0,
             });
@@ -466,16 +474,52 @@ impl Estimador {
         LogPolar::remuestrear(&b.potencia, b.n, r0, paso, radios, self.parametros.angulos)
     }
 
-    /// Endereza `g` y suma módulo la tesela, por zonas de la ventana `lado x lado` centrada en
-    /// `centro` (coordenadas del original).
-    fn plegar(&self, g: &PlanoY, a: &Afin, region: [f64; 4]) -> Pliegue {
+    /// Endereza `g` y suma módulo la tesela, por `n x n` zonas de `region` (coordenadas del original).
+    fn plegar(&self, g: &PlanoY, geo: &Proyectiva, region: [f64; 4], n: usize) -> Pliegue {
+        const T: usize = TESELA;
+        if geo.es_afin() {
+            return self.plegar_afin(g, &geo.afin_en(0.0, 0.0), region, n);
+        }
+        let (x0, y0) = (region[0].ceil(), region[1].ceil());
+        let (w, h) = (
+            (region[2] - x0).max(1.0) as usize,
+            (region[3] - y0).max(1.0) as usize,
+        );
+        let mut zonas = vec![(vec![0f32; T * T], 0f64, 0f64, 0usize); n * n];
+        let bx = (x0 as i64).rem_euclid(T as i64) as usize;
+        let by = (y0 as i64).rem_euclid(T as i64) as usize;
+        for j in 0..h {
+            let y = y0 + j as f64;
+            for zx in 0..n {
+                let z = &mut zonas[j * n / h * n + zx];
+                let fila = &mut z.0[(by + j) % T * T..][..T];
+                for i in (zx * w).div_ceil(n)..((zx + 1) * w).div_ceil(n) {
+                    let x = x0 + i as f64;
+                    let (cx, cy) = geo.aplicar(x, y);
+                    if let Some(v) = bilineal(g, cx, cy) {
+                        fila[(bx + i) % T] += v;
+                        z.1 += x;
+                        z.2 += y;
+                        z.3 += 1;
+                    }
+                }
+            }
+        }
+        for z in zonas.iter_mut().filter(|z| z.3 > 0) {
+            z.1 /= z.3 as f64;
+            z.2 /= z.3 as f64;
+        }
+        Pliegue { zonas }
+    }
+
+    fn plegar_afin(&self, g: &PlanoY, a: &Afin, region: [f64; 4], zonas_lado: usize) -> Pliegue {
         const T: usize = TESELA;
         let (x0, y0) = (region[0].ceil(), region[1].ceil());
         let (w, h) = (
             (region[2] - x0).max(1.0) as usize,
             (region[3] - y0).max(1.0) as usize,
         );
-        let mut zonas = vec![(vec![0f32; T * T], 0f64, 0f64, 0usize); ZONAS * ZONAS];
+        let mut zonas = vec![(vec![0f32; T * T], 0f64, 0f64, 0usize); zonas_lado * zonas_lado];
         let bx = (x0 as i64).rem_euclid(T as i64) as usize;
         let by = (y0 as i64).rem_euclid(T as i64) as usize;
         // Tramo de i en que `c0 + i * m` queda dentro de [0, tope).
@@ -495,19 +539,19 @@ impl Estimador {
         };
         let (tw, th) = ((g.ancho - 1) as f64, (g.alto - 1) as f64);
         for j in 0..h {
-            let zy = j * ZONAS / h;
+            let zy = j * zonas_lado / h;
             let ty = (by + j) % T;
             let y = y0 + j as f64;
             let (cx0, cy0) = a.aplicar(x0, y);
             let (i0, i1) = tramo(cx0, a.m[0], tw, 0, w);
             let (i0, i1) = tramo(cy0, a.m[2], th, i0, i1);
-            for zx in 0..ZONAS {
-                let i0 = i0.max((zx * w).div_ceil(ZONAS));
-                let i1 = i1.min(((zx + 1) * w).div_ceil(ZONAS));
+            for zx in 0..zonas_lado {
+                let i0 = i0.max((zx * w).div_ceil(zonas_lado));
+                let i1 = i1.min(((zx + 1) * w).div_ceil(zonas_lado));
                 if i0 >= i1 {
                     continue;
                 }
-                let z = &mut zonas[zy * ZONAS + zx];
+                let z = &mut zonas[zy * zonas_lado + zx];
                 let fila = &mut z.0[ty * T..][..T];
                 for i in i0..i1 {
                     let cx = cx0 + i as f64 * a.m[0];
@@ -573,16 +617,16 @@ impl Estimador {
         })
     }
 
-    /// Verifica una candidata en las dos orientaciones que comparten magnitud.
+    /// Verifica una candidata sin perspectiva en las dos orientaciones que comparten magnitud.
     pub fn verificar(&self, g: &PlanoY, c: &Candidata, lado: usize) -> Candidata {
-        let mut a = c.afin;
+        let mut a = c.geo.afin_en(0.0, 0.0);
         // El origen en el centro de la ventana: media vuelta solo cambia el signo de la matriz.
         a.t = [(g.ancho - 1) as f64 / 2.0, (g.alto - 1) as f64 / 2.0];
         let mut mejor = Candidata { fase: 0.0, ..*c };
-        let Some(region) = region_central(&a, g, lado) else {
+        let Some(region) = region_central(&a.into(), g, lado) else {
             return mejor;
         };
-        let [directa, girada] = self.ubicar(&self.plegar(g, &a, region));
+        let [directa, girada] = self.ubicar(&self.plegar_afin(g, &a, region, 1));
         for ((z, dx, dy), signo) in [(directa, 1.0), (girada, -1.0)] {
             if z > mejor.fase {
                 let mut b = a;
@@ -590,7 +634,7 @@ impl Estimador {
                 let (tx, ty) = b.aplicar(dx, dy);
                 b.t = [tx, ty];
                 mejor = Candidata {
-                    afin: b,
+                    geo: b.into(),
                     fase: z,
                     ..*c
                 };
@@ -599,26 +643,38 @@ impl Estimador {
         mejor
     }
 
-    /// Afina los seis parámetros con el corrimiento que mide cada zona.
-    pub fn afinar(&self, g: &PlanoY, c: &Candidata, lado: usize, vueltas: usize) -> Candidata {
+    /// Afina con el corrimiento que mide cada zona de una región fija: primero los seis parámetros
+    /// afines y, con `perspectiva`, también los dos que faltan.
+    fn ajustar_region(
+        &self,
+        g: &PlanoY,
+        c: &Candidata,
+        region: impl Fn(&Proyectiva) -> Option<[f64; 4]>,
+        (zonas, vueltas, perspectiva): (usize, usize, bool),
+    ) -> Candidata {
         const T: usize = TESELA;
         let mut mejor = *c;
-        let mut a = c.afin;
+        let mut a = c.geo;
         for vuelta in 0..=vueltas {
-            let Some(region) = region_central(&a, g, lado) else {
+            let Some(region) = region(&a) else {
                 break;
             };
-            let p = self.plegar(g, &a, region);
+            let p = self.plegar(g, &a, region, zonas);
             let [(z, dx, dy), _] = self.ubicar(&p);
             // El patrón aparece corrido (dx, dy): el origen verdadero está ahí.
-            let (tx, ty) = a.aplicar(dx, dy);
-            a.t = [tx, ty];
+            a = a.tras(
+                &Afin {
+                    t: [dx, dy],
+                    ..Afin::IDENTIDAD
+                }
+                .into(),
+            );
             if vuelta > 0 && z < mejor.fase * 0.98 {
                 break;
             }
             if z >= mejor.fase || vuelta == 0 {
                 mejor = Candidata {
-                    afin: a,
+                    geo: a,
                     fase: z,
                     ..*c
                 };
@@ -641,11 +697,89 @@ impl Estimador {
                     }
                 }
             }
-            let Some(d) = ajustar(&obs) else { break };
+            let d = if perspectiva {
+                ajustar_todo(&obs)
+            } else {
+                None
+            };
+            let Some(d) = d.or_else(|| ajustar(&obs).map(Proyectiva::from)) else {
+                break;
+            };
             // El patrón aparece en x + d(x): el punto verdadero x está en a(x + d(x)).
             a = a.tras(&d);
         }
         mejor
+    }
+
+    /// Afina una geometría dentro de su ventana. La perspectiva solo se acepta si mejora claramente la
+    /// correlación: en una copia plana agrega ruido.
+    pub fn afinar(&self, g: &PlanoY, c: &Candidata, lado: usize, vueltas: usize) -> Candidata {
+        let region = |a: &Proyectiva| region_central(a, g, lado);
+        let plana = self.ajustar_region(g, c, region, (ZONAS, vueltas, false));
+        let curva = self.ajustar_region(g, &plana, region, (ZONAS, vueltas, true));
+        if curva.fase > 1.04 * plana.fase {
+            curva
+        } else {
+            plana
+        }
+    }
+
+    /// Extiende por toda la copia una geometría hallada en una ventana. La región crece de a poco y en
+    /// cada paso se vuelve a ajustar: un error que no se nota en 256 píxeles deja la huella en contrafase
+    /// a 1.000. Devuelve también la región cubierta.
+    pub fn crecer(&self, l: &mut Lienzo, c: &Candidata) -> Option<(Candidata, [f64; 4])> {
+        let (w, h) = (l.luma.ancho, l.luma.alto);
+        let i = c.geo.inversa()?;
+        let (mx, my) = l.centro;
+        let (ox, oy) = i.aplicar(mx, my);
+        let mut mejor = *c;
+        let mut cubierta = None;
+        for lado in LADOS_REGION {
+            let region = |a: &Proyectiva| -> Option<[f64; 4]> {
+                let c = cobertura(a, w, h)?;
+                let r = lado as f64 / 2.0;
+                let v = [
+                    c[0].max(ox - r),
+                    c[1].max(oy - r),
+                    c[2].min(ox + r),
+                    c[3].min(oy + r),
+                ];
+                (v[2] - v[0] >= 32.0 && v[3] - v[1] >= 32.0).then_some(v)
+            };
+            let Some(r) = region(&mejor.geo) else { break };
+            l.preparar(&mejor.geo, r);
+            let partida = Candidata { fase: 0.0, ..mejor };
+            let n = self.ajustar_region(&l.plano, &partida, region, (ZONAS_REGION, 3, true));
+            if n.fase < 0.8 * mejor.fase {
+                break;
+            }
+            mejor = n;
+            cubierta = region(&mejor.geo);
+            let todo = cobertura(&mejor.geo, w, h)?;
+            if r == todo {
+                break;
+            }
+        }
+        let r = cubierta?;
+        l.preparar(&mejor.geo, r);
+        Some((mejor, r))
+    }
+
+    /// Escalas sin giro, una por una y con fase: la suma coherente ve la plantilla donde la magnitud ya
+    /// no la distingue, y reducir sin girar es lo que hace una app.
+    fn ejes(&self, g: &PlanoY) -> Vec<Candidata> {
+        let n = ((ESCALA_MAX / ESCALA_MIN).ln() / PASO_EJES).ceil() as usize;
+        (0..=n)
+            .map(|k| {
+                let e = ESCALA_MIN * (k as f64 * PASO_EJES).exp();
+                let c = Candidata {
+                    geo: Afin::de_partes(e, e, 0.0, false).into(),
+                    magnitud: 0.0,
+                    fase: 0.0,
+                };
+                self.verificar(g, &c, 256)
+            })
+            .collect()
     }
 
     /// Geometrías más probables de una ventana, de mejor a peor.
@@ -664,7 +798,7 @@ impl Estimador {
         for volteo in [false, true] {
             if primera {
                 v.push(Candidata {
-                    afin: Afin::de_partes(1.0, 1.0, 0.0, volteo),
+                    geo: Afin::de_partes(1.0, 1.0, 0.0, volteo).into(),
                     magnitud: 99.0,
                     fase: 0.0,
                 });
@@ -681,6 +815,9 @@ impl Estimador {
             }
         }
         let mut v = vistas;
+        if v.iter().all(|c| c.fase < FASE_SEGURA) {
+            v.extend(self.ejes(g));
+        }
         v.sort_by(|a, b| b.fase.total_cmp(&a.fase));
         v.truncate(FINALISTAS);
         let mut v: Vec<Candidata> = v.iter().map(|c| self.afinar(g, c, 256, 4)).collect();
@@ -715,10 +852,25 @@ pub struct Suma {
 /// Frecuencias que la máscara llega a activar (con `RMS_MAX`, como mucho seis por bloque).
 pub const FRECUENCIAS: usize = 6;
 
-/// Acumula los coeficientes DCT de la ventana enderezada. Cada bloque pesa según la amplitud que la
-/// máscara le habría dado; la escena ya quedó normalizada al blanquear.
-pub fn acumular(b: &Blanqueada, a: &Afin) -> Option<Suma> {
+/// Acumula los coeficientes DCT de la ventana enderezada.
+pub fn acumular(b: &Blanqueada, a: &Proyectiva, p: &Perfil) -> Option<Suma> {
     let c = cobertura(a, b.plano.ancho, b.plano.alto)?;
+    acumular_region(&b.plano, &b.luma, a, c, p)
+}
+
+/// Acumula los coeficientes DCT de una región del original. Cada bloque pesa según la amplitud que la
+/// máscara le habría dado; la escena ya quedó normalizada al blanquear.
+pub fn acumular_region(
+    plano: &PlanoY,
+    luma: &PlanoY,
+    a: &Proyectiva,
+    c: [f64; 4],
+    perfil: &Perfil,
+) -> Option<Suma> {
+    // Una geometría absurda pediría recorrer un original enorme.
+    if (c[2] - c[0]) * (c[3] - c[1]) > 4e7 {
+        return None;
+    }
     let mut ranuras = vec![0f32; M * M * FRECUENCIAS];
     let bases: Vec<dct::Bloque> = dct::FRECUENCIAS_MEDIAS[..FRECUENCIAS]
         .iter()
@@ -733,8 +885,7 @@ pub fn acumular(b: &Blanqueada, a: &Afin) -> Option<Suma> {
             for k in 0..64 {
                 let (x, y) = (bx * 8 + k as i64 % 8, by * 8 + k as i64 / 8);
                 let (cx, cy) = a.aplicar(x as f64, y as f64);
-                if let (Some(v), Some(l)) = (bicubica(&b.plano, cx, cy), bilineal(&b.luma, cx, cy))
-                {
+                if let (Some(v), Some(l)) = (bicubica(plano, cx, cy), bilineal(luma, cx, cy)) {
                     px[k] = v;
                     py[k] = l;
                     dentro += 1;
@@ -746,15 +897,73 @@ pub fn acumular(b: &Blanqueada, a: &Afin) -> Option<Suma> {
             let n = dentro as f32;
             let m = py.iter().sum::<f32>() / n;
             let v = py.iter().map(|v| v * v).sum::<f32>() / n - m * m;
-            let r = mascara::reparto(v.max(0.0), m);
+            let r = perfil.reparto(v.max(0.0), m);
             let tb = by.rem_euclid(M as i64) as usize * M + bx.rem_euclid(M as i64) as usize;
             for j in 0..r.activos.min(FRECUENCIAS) {
-                let f = mascara::frecuencia_v2(indice_tesela(tb), j);
+                let f = perfil.frecuencia(indice_tesela(tb), r.activos, j);
                 ranuras[tb * FRECUENCIAS + f] += r.amplitud * punto(&px, &bases[f]);
             }
         }
     }
     Some(Suma { ranuras })
+}
+
+/// Lados de la región, en píxeles del original, en cada paso de [`Estimador::crecer`].
+const LADOS_REGION: [usize; 5] = [320, 480, 720, 1080, 1600];
+/// Lado de cada pieza del lienzo y margen con el que se blanquea para que su borde suave caiga fuera.
+const PIEZA: usize = 240;
+const MARGEN: usize = 50;
+
+/// Una copia que se blanquea por piezas, a medida que la región crece.
+pub struct Lienzo<'a> {
+    pub luma: &'a PlanoY,
+    pub plano: PlanoY,
+    /// Centro de la ventana donde se halló la geometría.
+    pub centro: (f64, f64),
+    hechas: Vec<bool>,
+}
+
+impl<'a> Lienzo<'a> {
+    pub fn nuevo(luma: &'a PlanoY) -> Self {
+        let n = luma.ancho.div_ceil(PIEZA) * luma.alto.div_ceil(PIEZA);
+        Self {
+            luma,
+            plano: PlanoY::nuevo(luma.ancho, luma.alto),
+            centro: (0.0, 0.0),
+            hechas: vec![false; n],
+        }
+    }
+
+    /// Blanquea las piezas que toca la región.
+    fn preparar(&mut self, a: &Proyectiva, r: [f64; 4]) {
+        let (w, h) = (self.luma.ancho, self.luma.alto);
+        let nx = w.div_ceil(PIEZA);
+        let p =
+            [(r[0], r[1]), (r[2], r[1]), (r[0], r[3]), (r[2], r[3])].map(|(x, y)| a.aplicar(x, y));
+        let tramo = |v: [f64; 4], n: usize| {
+            let tope = (n - 1) as f64;
+            let lo = v.iter().copied().fold(f64::MAX, f64::min).clamp(0.0, tope);
+            let hi = v.iter().copied().fold(f64::MIN, f64::max).clamp(0.0, tope);
+            lo as usize / PIEZA..=hi as usize / PIEZA
+        };
+        for j in tramo(p.map(|q| q.1), h) {
+            for i in tramo(p.map(|q| q.0), w) {
+                if std::mem::replace(&mut self.hechas[j * nx + i], true) {
+                    continue;
+                }
+                let (x, y) = (i * PIEZA, j * PIEZA);
+                let (x1, y1) = ((x + PIEZA).min(w), (y + PIEZA).min(h));
+                let (xa, ya) = (x.saturating_sub(MARGEN), y.saturating_sub(MARGEN));
+                let (xb, yb) = ((x1 + MARGEN).min(w), (y1 + MARGEN).min(h));
+                let b = blanquear(&self.luma.recorte(xa, ya, xb - xa, yb - ya));
+                for f in y..y1 {
+                    let o = (f - ya) * (xb - xa) + x - xa;
+                    self.plano.datos[f * w + x..f * w + x1]
+                        .copy_from_slice(&b.plano.datos[o..o + x1 - x]);
+                }
+            }
+        }
+    }
 }
 
 impl Suma {
@@ -780,7 +989,7 @@ impl Suma {
 }
 
 /// Región del original, de hasta `lado` por eje, alrededor del centro de la ventana.
-fn region_central(a: &Afin, g: &PlanoY, lado: usize) -> Option<[f64; 4]> {
+fn region_central(a: &Proyectiva, g: &PlanoY, lado: usize) -> Option<[f64; 4]> {
     let c = cobertura(a, g.ancho, g.alto)?;
     let eje = |lo: f64, hi: f64| {
         let (m, r) = ((lo + hi) / 2.0, ((hi - lo) / 2.0).min(lado as f64 / 2.0));
@@ -854,4 +1063,44 @@ fn ajustar(obs: &[[f64; 5]]) -> Option<Afin> {
         m: [1.0 + d[0], d[1], d[2], 1.0 + d[3]],
         t: [mdx - d[0] * mx - d[1] * my, mdy - d[2] * mx - d[3] * my],
     })
+}
+
+/// Mínimos cuadrados de las ocho incógnitas de una homografía cercana a la identidad, linealizada:
+/// `d(x) = t + D x + x (g . x)`. Pide al menos seis zonas.
+fn ajustar_todo(obs: &[[f64; 5]]) -> Option<Proyectiva> {
+    if obs.len() < 6 {
+        return None;
+    }
+    let sw: f64 = obs.iter().map(|o| o[4]).sum();
+    let media = |k: usize| obs.iter().map(|o| o[k] * o[4]).sum::<f64>() / sw;
+    // Centrado y a escala de cientos de píxeles, el sistema queda bien condicionado.
+    const L: f64 = 256.0;
+    let (mx, my) = (media(0), media(1));
+    let mut s = Sistema::nuevo();
+    for [x, y, dx, dy, p] in obs {
+        let (x, y) = ((x - mx) / L, (y - my) / L);
+        s.agregar([1.0, x, y, 0.0, 0.0, 0.0, x * x, x * y], *dx, *p);
+        s.agregar([0.0, 0.0, 0.0, 1.0, x, y, x * y, y * y], *dy, *p);
+    }
+    let v = s.resolver()?;
+    let centrar = |x: f64, y: f64| {
+        Proyectiva::from(Afin {
+            t: [x, y],
+            ..Afin::IDENTIDAD
+        })
+    };
+    let d = Proyectiva {
+        m: [
+            1.0 + v[1] / L,
+            v[2] / L,
+            v[0],
+            v[4] / L,
+            1.0 + v[5] / L,
+            v[3],
+            -v[6] / (L * L),
+            -v[7] / (L * L),
+            1.0,
+        ],
+    };
+    Some(centrar(mx, my).tras(&d).tras(&centrar(-mx, -my)))
 }

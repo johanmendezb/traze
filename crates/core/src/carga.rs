@@ -4,7 +4,10 @@
 //! van ligados a la derivación de las semillas. El detector los prueba como hipótesis y sube el
 //! umbral según cuántas prueba (Bonferroni, `ecc::umbral`).
 
-use crate::{Error, Resultado};
+use crate::{
+    mascara::{Perfil, PERFIL_V1, PERFIL_V2, PERFIL_V4},
+    Error, Resultado,
+};
 
 /// Versiones del algoritmo. Cada una fija banda, mosaico, código, máscara y derivación.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -17,22 +20,60 @@ pub enum VersionAlgoritmo {
     V2,
     /// H3: la de H2 con una palabra de Tardos de 600 posiciones en lugar del código corrector.
     V3,
+    /// H5: la de H3 con la huella a escala de la imagen (`celda`) y los bloques planos en una sola
+    /// frecuencia, para resistir reducción y compresión juntas.
+    V4,
 }
+
+/// Lado largo, en píxeles, hasta el que cada unidad de la huella mide un píxel.
+pub const LADO_DE_CELDA: usize = 1400;
+/// Lado corto mínimo de la imagen en unidades: por debajo no se agranda más la celda.
+const CORTO_MINIMO: usize = 256;
 
 impl VersionAlgoritmo {
     /// Con la que se marca hoy.
-    pub const ACTUAL: Self = Self::V3;
+    pub const ACTUAL: Self = Self::V4;
     /// Las que el detector prueba, en orden.
-    pub const SOPORTADAS: &'static [Self] = &[Self::V3, Self::V2, Self::V1];
-    /// Las que tienen plantilla y se detectan sin el original. Comparten la misma, así que la geometría
-    /// se busca una sola vez.
-    pub const CIEGAS: &'static [Self] = &[Self::V3, Self::V2];
+    pub const SOPORTADAS: &'static [Self] = &[Self::V4, Self::V3, Self::V2, Self::V1];
+    /// Las que se detectan sin el original, agrupadas por plantilla: la geometría se busca una sola vez
+    /// por grupo.
+    pub const CIEGAS: &'static [&'static [Self]] = &[&[Self::V4], &[Self::V3, Self::V2]];
+    /// Cuántas versiones prueba el modo ciego.
+    pub const NUMERO_CIEGAS: usize = 3;
+
+    pub fn es_ciega(self) -> bool {
+        Self::CIEGAS.iter().any(|g| g.contains(&self))
+    }
+
+    /// Máscara y orden de frecuencias.
+    pub fn perfil(self) -> &'static Perfil {
+        match self {
+            Self::V1 => &PERFIL_V1,
+            Self::V2 | Self::V3 => &PERFIL_V2,
+            Self::V4 => &PERFIL_V4,
+        }
+    }
+
+    /// Píxeles por unidad de la huella en una imagen de ese tamaño. Una app reduce una foto grande a un
+    /// lado largo fijo, así que la huella se escribe a la escala que tendrá la copia y no a la del
+    /// archivo. Hasta la versión 3 siempre es 1.
+    pub fn celda(self, ancho: usize, alto: usize) -> usize {
+        if self != Self::V4 {
+            return 1;
+        }
+        let (largo, corto) = (ancho.max(alto), ancho.min(alto));
+        largo
+            .div_ceil(LADO_DE_CELDA)
+            .min(corto / CORTO_MINIMO)
+            .max(1)
+    }
 
     pub fn numero(self) -> u16 {
         match self {
             Self::V1 => 1,
             Self::V2 => 2,
             Self::V3 => 3,
+            Self::V4 => 4,
         }
     }
 }
@@ -96,7 +137,8 @@ mod pruebas {
         assert_eq!(VersionAlgoritmo::try_from(1).unwrap(), VersionAlgoritmo::V1);
         assert_eq!(VersionAlgoritmo::try_from(2).unwrap(), VersionAlgoritmo::V2);
         assert_eq!(VersionAlgoritmo::try_from(3).unwrap(), VersionAlgoritmo::V3);
-        for n in [0u16, 4, 999] {
+        assert_eq!(VersionAlgoritmo::try_from(4).unwrap(), VersionAlgoritmo::V4);
+        for n in [0u16, 5, 999] {
             assert!(matches!(
                 VersionAlgoritmo::try_from(n),
                 Err(Error::VersionDesconocida(m)) if m == n
@@ -111,5 +153,17 @@ mod pruebas {
         for malo in ["", "abc", &"zz".repeat(32), &"é".repeat(32)] {
             assert!(IdContenido::desde_hex(malo).is_err(), "{malo}");
         }
+    }
+
+    #[test]
+    fn la_celda_crece_con_la_imagen() {
+        let c = |w, h| VersionAlgoritmo::V4.celda(w, h);
+        assert_eq!((c(256, 256), c(1080, 1350), c(1400, 900)), (1, 1, 1));
+        assert_eq!((c(1920, 1080), c(4000, 3000), c(3000, 4000)), (2, 3, 3));
+        // Una panorámica baja conserva 256 unidades de alto.
+        assert_eq!((c(6000, 600), c(6000, 200), c(0, 0)), (2, 1, 1));
+        assert_eq!(VersionAlgoritmo::V3.celda(4000, 3000), 1);
+        let n: usize = VersionAlgoritmo::CIEGAS.iter().map(|g| g.len()).sum();
+        assert_eq!(n, VersionAlgoritmo::NUMERO_CIEGAS);
     }
 }

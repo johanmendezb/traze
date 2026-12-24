@@ -53,18 +53,19 @@ pub fn medir_12mp(semilla: u64, rapido: bool) -> Tiempos {
     let bits = palabra();
     let nuevo = || espectro::Ensanchado::de_llave(version, &llave, &contenido);
     let ens = nuevo();
-    let d = espectro::senal(&y, &bits, &ens, 1.0);
+    let celda = version.celda(y.ancho, y.alto);
+    let d = espectro::senal_con_celda(&y, &bits, &ens, celda);
     let etapas = vec![
         ("RGB a luminancia", medir(9, || color::luminancia(&rgb))),
         ("derivación HMAC y tabla de ensanchado", medir(9, nuevo)),
         ("palabra de Tardos del comprador", medir(9, palabra)),
         (
             "máscara por bloque",
-            medir(9, || espectro::pesos_bloque(&y, 1.0)),
+            medir(9, || espectro::pesos_bloque(&y, version.perfil(), 1.0)),
         ),
         (
             "máscara y huella en píxeles",
-            medir(9, || espectro::senal(&y, &bits, &ens, 1.0)),
+            medir(9, || espectro::senal_con_celda(&y, &bits, &ens, celda)),
         ),
         (
             "suma y vuelta a RGB",

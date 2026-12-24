@@ -19,16 +19,14 @@ use crate::{
     carga::{IdContenido, VersionAlgoritmo},
     dct, ecc,
     llaves::{LlaveCliente, Proposito},
-    mascara,
-    mascara::Reparto,
+    mascara::{Perfil, Reparto, PERFIL_V1, PERFIL_V2},
+    mate,
     plantilla::{Plantilla, TESELA_BLOQUES},
     rng::Rng,
     PlanoY,
 };
 
 pub const MOSAICO_BLOQUES: usize = 32;
-/// Error cuadrático medio máximo de la huella en Y (PSNR de 41,5 dB).
-pub const MSE_MAXIMO: f32 = 65025.0 / 14125.4;
 
 /// Tabla de ensanchado de un mosaico.
 pub struct Ensanchado {
@@ -37,8 +35,8 @@ pub struct Ensanchado {
     pub chip: Vec<u32>,
     /// Por ranura: signo ±1.
     pub signo: Vec<f32>,
-    /// Lleva plantilla y activa las frecuencias en el orden de la versión 2.
     con_plantilla: bool,
+    pub perfil: &'static Perfil,
 }
 
 impl Ensanchado {
@@ -47,26 +45,38 @@ impl Ensanchado {
         let rng = llave.rng(v, c, Proposito::Espectro);
         match v {
             VersionAlgoritmo::V1 => Self::nuevo(rng, ecc::LONGITUD),
-            VersionAlgoritmo::V2 => {
-                Self::con_plantilla(rng, ecc::LONGITUD, &Plantilla::de_llave(llave))
-            }
-            VersionAlgoritmo::V3 => {
-                Self::con_plantilla(rng, acusar::LONGITUD, &Plantilla::de_llave(llave))
-            }
+            VersionAlgoritmo::V2 => Self::armar(
+                rng,
+                ecc::LONGITUD,
+                v.perfil(),
+                Some(&Plantilla::de_llave(llave, v)),
+            ),
+            VersionAlgoritmo::V3 | VersionAlgoritmo::V4 => Self::armar(
+                rng,
+                acusar::LONGITUD,
+                v.perfil(),
+                Some(&Plantilla::de_llave(llave, v)),
+            ),
         }
     }
 
     /// Versión 1. `rng` sale de `LlaveCliente::rng` con el propósito `Espectro`.
     pub fn nuevo(rng: Rng, n_bits: usize) -> Self {
-        Self::armar(rng, n_bits, None)
+        Self::armar(rng, n_bits, &PERFIL_V1, None)
     }
 
-    /// Versiones 2 y 3: los bloques de la plantilla llevan sus signos fijos y no gastan carga.
+    /// Una tabla con plantilla y la máscara de las versiones 2 y 3, para prototipos.
     pub fn con_plantilla(rng: Rng, n_bits: usize, p: &Plantilla) -> Self {
-        Self::armar(rng, n_bits, Some(p))
+        Self::armar(rng, n_bits, &PERFIL_V2, Some(p))
     }
 
-    fn armar(mut rng: Rng, n_bits: usize, plantilla: Option<&Plantilla>) -> Self {
+    /// Con plantilla (desde la versión 2), los bloques piloto llevan sus signos fijos y no gastan carga.
+    fn armar(
+        mut rng: Rng,
+        n_bits: usize,
+        perfil: &'static Perfil,
+        plantilla: Option<&Plantilla>,
+    ) -> Self {
         assert!(n_bits > 0);
         let nf = dct::FRECUENCIAS_MEDIAS.len();
         let ranuras = MOSAICO_BLOQUES * MOSAICO_BLOQUES * nf;
@@ -78,7 +88,8 @@ impl Ensanchado {
                 let rango = match plantilla {
                     None if f < 3 => (f + 3 - tb % 3) % 3,
                     None => 3,
-                    Some(_) => mascara::orden_v2(indice_tesela(tb))
+                    Some(_) => perfil
+                        .frecuencias(indice_tesela(tb))
                         .position(|g| g == f)
                         .unwrap_or(nf),
                 };
@@ -112,21 +123,19 @@ impl Ensanchado {
             chip,
             signo,
             con_plantilla: plantilla.is_some(),
+            perfil,
         }
     }
 
     /// Frecuencias activas del bloque `tb` del mosaico cuando la máscara pide `n`.
     #[inline]
-    pub fn activos(&self, tb: usize, n: usize) -> impl Iterator<Item = usize> {
-        let v2 = self.con_plantilla;
-        let t = if v2 { indice_tesela(tb) } else { tb };
-        (0..n).map(move |j| {
-            if v2 {
-                mascara::frecuencia_v2(t, j)
-            } else {
-                mascara::frecuencia_v1(t, n, j)
-            }
-        })
+    pub fn activos(&self, tb: usize, n: usize) -> impl Iterator<Item = usize> + '_ {
+        let t = if self.con_plantilla {
+            indice_tesela(tb)
+        } else {
+            tb
+        };
+        (0..n).map(move |j| self.perfil.frecuencia(t, n, j))
     }
 
     /// Patrón de píxeles de amplitud unitaria por coeficiente para cada bloque del mosaico y cada
@@ -164,7 +173,7 @@ pub fn indice_tesela(tb: usize) -> usize {
 }
 
 #[inline]
-fn indice_mosaico(bx: usize, by: usize) -> usize {
+pub(crate) fn indice_mosaico(bx: usize, by: usize) -> usize {
     (by % MOSAICO_BLOQUES) * MOSAICO_BLOQUES + (bx % MOSAICO_BLOQUES)
 }
 
@@ -183,38 +192,138 @@ pub(crate) fn estadisticas(y: &PlanoY, x0: usize, y0: usize) -> (f32, f32) {
 }
 
 /// Reparto de cada bloque completo (orden de fila de bloques), con la amplitud ya limitada para
-/// que el PSNR de la huella no baje de 41,5 dB. El detector informado lo usa como peso.
-pub fn pesos_bloque(y: &PlanoY, fuerza: f32) -> Vec<Reparto> {
+/// que el error de la huella no pase del tope de la versión. El detector informado lo usa como peso.
+pub fn pesos_bloque(y: &PlanoY, perfil: &Perfil, fuerza: f32) -> Vec<Reparto> {
     let (bw, bh) = (y.ancho / 8, y.alto / 8);
     let mut g = Vec::with_capacity(bw * bh);
     for by in 0..bh {
         for bx in 0..bw {
             let (m, v) = estadisticas(y, bx * 8, by * 8);
-            let mut r = mascara::reparto(v, m);
+            let mut r = perfil.reparto(v, m);
             r.amplitud *= fuerza;
             g.push(r);
         }
     }
     let pixeles = (y.ancho * y.alto).max(1) as f32;
+    limitar(&mut g, pixeles, perfil);
+    g
+}
+
+/// Baja todas las amplitudes si el error de la huella pasa del tope.
+pub(crate) fn limitar(g: &mut [Reparto], pixeles: f32, perfil: &Perfil) {
     let mse = g
         .iter()
         .map(|r| r.amplitud * r.amplitud * r.activos as f32)
         .sum::<f32>()
         / pixeles;
-    if mse > MSE_MAXIMO {
-        let f = (MSE_MAXIMO / mse).sqrt();
+    if mse > perfil.mse_maximo {
+        let f = (perfil.mse_maximo / mse).sqrt();
         for r in g.iter_mut() {
             r.amplitud *= f;
         }
     }
-    g
+}
+
+/// Media de cada cuadrado de `s x s` píxeles. Lo que sobra a la derecha y abajo se descarta.
+pub fn reducir_celda(y: &PlanoY, s: usize) -> PlanoY {
+    if s == 1 {
+        return y.clone();
+    }
+    let mut o = PlanoY::nuevo(y.ancho / s, y.alto / s);
+    let f = 1.0 / (s * s) as f32;
+    for (j, fila) in o.datos.chunks_exact_mut((y.ancho / s).max(1)).enumerate() {
+        for k in 0..s {
+            let d = &y.datos[(j * s + k) * y.ancho..][..y.ancho];
+            for (o, c) in fila.iter_mut().zip(d.chunks_exact(s)) {
+                *o += f * c.iter().sum::<f32>();
+            }
+        }
+    }
+    o
+}
+
+/// La huella con celdas de más de un píxel: los mismos cosenos muestreados `s` veces más fino. Repetir
+/// cada unidad `s` veces dejaría escalones.
+pub struct Agrandado {
+    s: usize,
+    /// `u * 8 s + x`, para frecuencias de 0 a 3.
+    cosenos: Vec<f32>,
+    /// Signo de cada ranura con la palabra ya puesta.
+    signos: Vec<f32>,
+}
+
+impl Agrandado {
+    pub fn nuevo(ens: &Ensanchado, bits: &[i8], s: usize) -> Self {
+        let l = 8 * s;
+        let mut cosenos = Vec::with_capacity(4 * l);
+        for u in 0..4 {
+            let a = if u == 0 { 0.125f64 } else { 0.25 }.sqrt();
+            cosenos.extend((0..l).map(|x| {
+                let f = ((2 * x + 1) * u) as f64 * std::f64::consts::PI / (2 * l) as f64;
+                (a * mate::coseno(f)) as f32
+            }));
+        }
+        let signos = (ens.chip.iter().zip(&ens.signo))
+            .map(|(c, s)| s * bits.get(*c as usize).map_or(1.0, |b| *b as f32))
+            .collect();
+        Self { s, cosenos, signos }
+    }
+
+    /// Entrega cada fila de `8 s` píxeles de la huella del bloque `(bx, by)`.
+    #[inline]
+    pub fn bloque(
+        &self,
+        ens: &Ensanchado,
+        (bx, by): (usize, usize),
+        r: Reparto,
+        mut fila: impl FnMut(usize, &[f32]),
+    ) {
+        let l = 8 * self.s;
+        let tb = indice_mosaico(bx, by);
+        let mut c = [[0f32; 4]; 4];
+        for f in ens.activos(tb, r.activos) {
+            let k = dct::FRECUENCIAS_MEDIAS[f];
+            c[k / 8][k % 8] = r.amplitud * self.signos[tb * dct::FRECUENCIAS_MEDIAS.len() + f];
+        }
+        let cos = |u: usize| &self.cosenos[u * l..][..l];
+        let mut z = vec![0f32; l];
+        for y in 0..l {
+            let q: [f32; 4] =
+                std::array::from_fn(|u| (0..4).map(|v| c[v][u] * cos(v)[y]).sum::<f32>());
+            for (((z, a), b), (d, e)) in
+                (z.iter_mut().zip(cos(0)).zip(cos(1))).zip(cos(2).iter().zip(cos(3)))
+            {
+                *z = q[0] * a + q[1] * b + q[2] * d + q[3] * e;
+            }
+            fila(y, &z);
+        }
+    }
+}
+
+/// [`senal`] con celdas de `s` píxeles. La máscara se calcula sobre la imagen reducida.
+pub fn senal_con_celda(y: &PlanoY, bits: &[i8], ens: &Ensanchado, s: usize) -> PlanoY {
+    if s == 1 {
+        return senal(y, bits, ens, 1.0);
+    }
+    let g = pesos_bloque(&reducir_celda(y, s), ens.perfil, 1.0);
+    let a = Agrandado::nuevo(ens, bits, s);
+    let bw = y.ancho / s / 8;
+    let mut d = PlanoY::nuevo(y.ancho, y.alto);
+    for (k, r) in g.iter().enumerate() {
+        let (bx, by) = (k % bw, k / bw);
+        a.bloque(ens, (bx, by), *r, |j, z| {
+            let o = (by * 8 * s + j) * y.ancho + bx * 8 * s;
+            d.datos[o..o + z.len()].copy_from_slice(z);
+        });
+    }
+    d
 }
 
 /// Señal de la huella (plano a sumar a Y), ya modulada por la máscara.
 pub fn senal(y: &PlanoY, bits: &[i8], ens: &Ensanchado, fuerza: f32) -> PlanoY {
     assert_eq!(bits.len(), ens.n_bits);
     let pat = ens.patrones(bits);
-    let g = pesos_bloque(y, fuerza);
+    let g = pesos_bloque(y, ens.perfil, fuerza);
     let bw = y.ancho / 8;
     let nf = dct::FRECUENCIAS_MEDIAS.len();
     let mut d = PlanoY::nuevo(y.ancho, y.alto);
@@ -429,7 +538,7 @@ mod pruebas {
             alto: 256,
             datos: vec![128.0; 256 * 256],
         };
-        let pesos = pesos_bloque(&y, 1.0);
+        let pesos = pesos_bloque(&y, &PERFIL_V1, 1.0);
         assert!(pesos.iter().all(|r| r.activos == 1));
         let d = senal(&y, &[1i8; 512], &ens(12), 1.0);
         let c = Correlador::nuevo(ens(12)).suaves(&d, 0, 0, &pesos, 256);
@@ -469,13 +578,14 @@ mod pruebas {
         let bits: Vec<i8> = (0..512).map(|i| if i % 3 == 0 { 1 } else { -1 }).collect();
         let ens = ens(3);
         let d = senal(&y, &bits, &ens, 1.0);
-        let g = pesos_bloque(&y, 1.0);
+        let g = pesos_bloque(&y, &PERFIL_V1, 1.0);
         let nf = dct::FRECUENCIAS_MEDIAS.len();
         for by in 0..2 {
             for bx in 0..4 {
                 let tb = indice_mosaico(bx, by);
                 let mut co = [0f32; 64];
-                let gan = mascara::ganancias(&dct::directa(&leer_bloque(&y, bx * 8, by * 8)), tb);
+                let gan =
+                    crate::mascara::ganancias(&dct::directa(&leer_bloque(&y, bx * 8, by * 8)), tb);
                 let rep = g[by * 4 + bx];
                 for (f, &kk) in dct::FRECUENCIAS_MEDIAS.iter().enumerate() {
                     let s = tb * nf + f;
@@ -497,7 +607,7 @@ mod pruebas {
         let mut r = Rng::con_semilla(6);
         let bits: Vec<i8> = (0..512).map(|_| r.signo() as i8).collect();
         let d = senal(&y, &bits, &ens(5), 1.0);
-        let p = pesos_bloque(&y, 1.0);
+        let p = pesos_bloque(&y, &PERFIL_V1, 1.0);
         let c = Correlador::nuevo(ens(5)).suaves(&d, 0, 0, &p, 256);
         assert!(bits.iter().zip(&c).all(|(b, v)| *b as f32 * v > 0.0));
         let otra = Correlador::nuevo(ens(9)).suaves(&d, 0, 0, &p, 256);
@@ -516,7 +626,7 @@ mod pruebas {
         let mut m = o.clone();
         let d = senal(&o, &ecc::codificar_valor(700), &ens(21), 1.0);
         m.datos.iter_mut().zip(&d.datos).for_each(|(a, b)| *a += b);
-        let p = pesos_bloque(&o, 1.0);
+        let p = pesos_bloque(&o, &PERFIL_V1, 1.0);
         let copia = m.recorte(11, 6, 90, 80);
         let c = Correlador::nuevo(ens(21));
         let des: Vec<(usize, usize)> = (0..=24)
@@ -549,6 +659,30 @@ mod pruebas {
         }
         let d = senal(&y, &[1i8; 512], &ens(11), 10.0);
         let mse = d.datos.iter().map(|v| v * v).sum::<f32>() / d.datos.len() as f32;
-        assert!(mse <= MSE_MAXIMO * 1.01, "{mse}");
+        assert!(mse <= PERFIL_V1.mse_maximo * 1.01, "{mse}");
+    }
+
+    /// La huella agrandada, promediada por celda, es la de siempre: el detector ve lo mismo.
+    #[test]
+    fn celda_grande_reducida_es_la_huella_normal() {
+        for s in [2, 3] {
+            let chica = plano_ruido(96, 80, 30 + s as u64);
+            let mut y = PlanoY::nuevo(96 * s + 1, 80 * s + 1);
+            for (i, v) in y.datos.iter_mut().enumerate() {
+                let (a, b) = (i % (96 * s + 1) / s, i / (96 * s + 1) / s);
+                *v = chica.datos[b.min(79) * 96 + a.min(95)];
+            }
+            let bits = [1i8; 512];
+            let d = reducir_celda(&senal_con_celda(&y, &bits, &ens(3), s), s);
+            let n = senal(&chica, &bits, &ens(3), 1.0);
+            let e = |p: &PlanoY| p.datos.iter().map(|v| v * v).sum::<f32>();
+            let dif: f32 = d
+                .datos
+                .iter()
+                .zip(&n.datos)
+                .map(|(a, b)| (a - b).powi(2))
+                .sum();
+            assert!(dif < 0.01 * e(&n), "{s}: {}", dif / e(&n));
+        }
     }
 }

@@ -50,7 +50,7 @@ fn rotacion_volteo_y_deformacion_en_los_dos_modos() {
                 // Con el original puede bastar una alineación parcial.
                 continue;
             }
-            let t = d.transformacion.unwrap();
+            let t = d.transformacion.unwrap().afin_en(0.0, 0.0);
             assert!(
                 (t.escala() / a.escala() - 1.0).abs() < 0.01,
                 "{caso}: {t:?}"
@@ -108,7 +108,7 @@ fn geometria_ciega_forzada_no_acusa_a_otro() {
             .chain([Afin::de_partes(1.0, 1.0, 180.0, false)])
             .collect();
         for g in mal {
-            let d = detectar_ciego_forzado(&m, &[C], &llave, &[g]);
+            let d = detectar_ciego_forzado(&m, &[C], &llave, &[g.into()]);
             assert!(d.acusados.iter().all(|a| a.token.0 == "77"), "{g:?}");
         }
     }
@@ -123,7 +123,7 @@ fn picos_de_la_plantilla_sobre_6_db() {
         let mut r = Rng::con_semilla(90 + i as u64);
         let o = traze_synth::imagen(*e, 256, 256, &mut r);
         let llave = LlaveCliente::desde_bytes([i as u8; 32]);
-        let picos = Plantilla::de_llave(&llave).picos(40);
+        let picos = Plantilla::de_llave(&llave, VersionAlgoritmo::ACTUAL).picos(40);
         let media = |img: &image::RgbImage| {
             let b = ciego::blanquear(&color::luminancia(img));
             let k = |f: f64| (f * b.n as f64).round().rem_euclid(b.n as f64) as usize;

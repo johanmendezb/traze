@@ -13,7 +13,7 @@ use crate::{
     dct,
     fft::{Complejo, Fft2d},
     llaves::{LlaveCliente, Proposito},
-    mascara,
+    mascara::{Orden, Perfil},
     rng::Rng,
 };
 
@@ -24,8 +24,11 @@ pub const TESELA: usize = 8 * TESELA_BLOQUES;
 /// Peso relativo de la `j`-ésima frecuencia activa de un bloque en el patrón esperado. Los bloques
 /// planos solo activan la primera; los texturizados, hasta seis.
 const PESOS: [f32; 6] = [1.0, 0.6, 0.45, 0.3, 0.2, 0.1];
+const PESOS_V4: [f32; 6] = [1.0, 0.45, 0.3, 0.15, 0.1, 0.05];
 
 pub struct Plantilla {
+    perfil: &'static Perfil,
+    pesos: [f32; 6],
     piloto: [bool; TESELA_BLOQUES * TESELA_BLOQUES],
     signos: Vec<f32>,
 }
@@ -40,16 +43,21 @@ pub struct Pico {
 
 impl Plantilla {
     /// La derivación no incluye el contenido (va en ceros): el detector ciego tiene que encontrar la
-    /// plantilla antes de saber de qué archivo se trata.
-    pub fn de_llave(llave: &LlaveCliente) -> Self {
-        Self::nueva(llave.rng(
-            VersionAlgoritmo::V2,
-            &IdContenido([0; 32]),
-            Proposito::Plantilla,
-        ))
+    /// plantilla antes de saber de qué archivo se trata. Las versiones 2 y 3 comparten plantilla.
+    pub fn de_llave(llave: &LlaveCliente, v: VersionAlgoritmo) -> Self {
+        let v = v.max(VersionAlgoritmo::V2);
+        let semilla = if v == VersionAlgoritmo::V3 {
+            VersionAlgoritmo::V2
+        } else {
+            v
+        };
+        Self::nueva(
+            llave.rng(semilla, &IdContenido([0; 32]), Proposito::Plantilla),
+            v.perfil(),
+        )
     }
 
-    pub fn nueva(mut rng: Rng) -> Self {
+    pub fn nueva(mut rng: Rng, perfil: &'static Perfil) -> Self {
         const N: usize = TESELA_BLOQUES;
         let mut piloto = [false; N * N];
         for gy in 0..N / 2 {
@@ -61,7 +69,16 @@ impl Plantilla {
         let signos = (0..N * N * dct::FRECUENCIAS_MEDIAS.len())
             .map(|_| rng.signo())
             .collect();
-        Self { piloto, signos }
+        Self {
+            perfil,
+            pesos: if perfil.orden == Orden::Diagonal {
+                PESOS_V4
+            } else {
+                PESOS
+            },
+            piloto,
+            signos,
+        }
     }
 
     /// `t` es la posición del bloque dentro de la tesela, en orden de fila.
@@ -78,8 +95,8 @@ impl Plantilla {
         let mut p = vec![0f32; TESELA * TESELA];
         for t in (0..self.piloto.len()).filter(|t| self.piloto[*t]) {
             let (bx, by) = (t % TESELA_BLOQUES, t / TESELA_BLOQUES);
-            for (j, w) in PESOS.iter().enumerate() {
-                let f = mascara::frecuencia_v2(t, j);
+            for (j, w) in self.pesos.iter().enumerate() {
+                let f = self.perfil.frecuencia(t, j + 1, j);
                 let b = dct::base(dct::FRECUENCIAS_MEDIAS[f]);
                 let w = w * self.signo(t, f);
                 for (k, v) in b.iter().enumerate() {
@@ -128,9 +145,10 @@ impl Plantilla {
 #[cfg(test)]
 mod pruebas {
     use super::*;
+    use crate::mascara::PERFIL_V2;
 
     fn de(s: u64) -> Plantilla {
-        Plantilla::nueva(Rng::con_semilla(s))
+        Plantilla::nueva(Rng::con_semilla(s), &PERFIL_V2)
     }
 
     #[test]
@@ -150,8 +168,14 @@ mod pruebas {
     #[test]
     fn dos_llaves_dan_picos_distintos_y_el_contenido_no_cuenta() {
         let k = |b| LlaveCliente::desde_bytes([b; 32]);
-        let (a, b) = (Plantilla::de_llave(&k(1)), Plantilla::de_llave(&k(2)));
-        assert_eq!(a.patron(), Plantilla::de_llave(&k(1)).patron());
+        let (a, b) = (
+            Plantilla::de_llave(&k(1), VersionAlgoritmo::V4),
+            Plantilla::de_llave(&k(2), VersionAlgoritmo::V4),
+        );
+        assert_eq!(
+            a.patron(),
+            Plantilla::de_llave(&k(1), VersionAlgoritmo::V4).patron()
+        );
         let (pa, pb) = (a.patron(), b.patron());
         let punto = |x: &[f32], y: &[f32]| x.iter().zip(y).map(|(a, b)| a * b).sum::<f32>();
         let c = punto(&pa, &pb) / (punto(&pa, &pa) * punto(&pb, &pb)).sqrt();
