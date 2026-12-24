@@ -57,3 +57,16 @@ materializados se anotan con fecha y lo que se hizo. Los IDs son fijos.
   hacen las dos cosas.
 - **R-23**: la plantilla se repite en todos los archivos de una llave. Quien junte muchos podría estimarla
   y estorbar el modo ciego. No le permite acusar a otro comprador. Medirlo en H7.
+
+## Revisión al cerrar H3 (2026-12-24)
+
+- **R-06**: se materializó en el formato 2. Tres copias mezcladas y pasadas por JPEG 75 acusaban a un inocente
+  en 106 de 600 pruebas. Corregido con la regla de mezcla ambigua: 0 de 600. En la tabla de H3, 0 falsas.
+- **R-08**: no se materializó. Los inocentes tienen media 0,000 y varianza 1,000 también en mezclas.
+- **R-09**: no se materializó. El umbral sale de una cota, no de un ajuste. El peor inocente fue 5,93 σ en
+  calibración y 6,54 σ en medición, con más del triple de detecciones, bajo el umbral de 6,69 σ.
+- **R-10**: cubierto en la fila de tres copias por regiones, con margen mediano de 2,5 σ. Con cuatro copias la
+  detección ciega baja a 79,50 %.
+- **R-23**: Tardos no lo resuelve. Sigue para H7.
+- **R-28**: se materializó en parte. La corrida completa tarda 78 min y los tamaños reales 143 min, que pasa la
+  señal de 2 h. La corrida semanal en la CI no existe todavía. La rápida llegó a 22 min en GitHub y bajó a 10 min 21 s.
