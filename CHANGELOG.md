@@ -1,5 +1,22 @@
 # Cambios
 
+## H3 (2026-12-24), sin publicar
+
+### Agregado
+- Identificación de coludidos cuando se mezclan 2 o 3 copias, con y sin el original. Se listan hasta tres.
+- Formato de carga v3 con palabras de Tardos de 600 posiciones.
+- Ataques de mezcla por promedio, con pesos y por regiones, y sus filas en el benchmark.
+- La detección entrega el puntaje de cada palabra y avisa si la mezcla es ambigua.
+
+### Cambiado
+- Se marca con la versión 3. La versión 2 se sigue detectando en los dos modos y la 1 con el original.
+- El umbral pasa de 6,59 a 6,69 σ a ciegas y de 6,97 a 7,03 σ con el original.
+- La corrida rápida del benchmark usa 40 pruebas en las filas sin culpable y salta siete que otra más dura cubre.
+
+### Corregido
+- Tres copias de la versión 2 mezcladas y pasadas por JPEG acusaban a un comprador que no participó. Ahora se
+  informan como mezcla ambigua y no se acusa a nadie.
+
 ## H2 (2026-12-23), sin publicar
 
 ### Agregado
