@@ -130,11 +130,14 @@ impl<'a> Lector<'a> {
         }
     }
 
-    fn tablas<'b>(&self, contenidos: &'b [IdContenido]) -> Vec<Tabla<'b>> {
+    fn tablas<'b>(
+        &self,
+        version: VersionAlgoritmo,
+        contenidos: &'b [IdContenido],
+    ) -> Vec<Tabla<'b>> {
         contenidos
             .iter()
-            .flat_map(|c| VersionAlgoritmo::CIEGAS.iter().map(move |v| (*v, c)))
-            .map(|(version, contenido)| Tabla {
+            .map(|contenido| Tabla {
                 version,
                 contenido,
                 ens: Ensanchado::de_llave(version, self.llave, contenido),
@@ -175,7 +178,8 @@ impl<'a> Lector<'a> {
     }
 
     /// Recorre las ventanas hasta que alguna palabra llegue al umbral. Cada ventana se analiza una sola
-    /// vez aunque los contenidos vayan por tandas.
+    /// vez aunque los contenidos vayan por tandas. Una versión anterior solo se prueba si la actual no
+    /// acusa: casi nunca hay que preparar sus tablas.
     pub(super) fn buscar(
         &self,
         v: &Ventanas,
@@ -184,8 +188,11 @@ impl<'a> Lector<'a> {
         mejor: &mut Option<Hallazgo>,
     ) -> bool {
         let mut leidas: Vec<Vec<Leida>> = Vec::new();
-        for tanda in contenidos.chunks(TANDA) {
-            let tablas = self.tablas(tanda);
+        let tandas = VersionAlgoritmo::CIEGAS
+            .iter()
+            .flat_map(|v| contenidos.chunks(TANDA).map(move |t| (*v, t)));
+        for (version, tanda) in tandas {
+            let tablas = self.tablas(version, tanda);
             for i in 0..v.sitios.len() {
                 if i == leidas.len() {
                     let v = v.ventana(i);
@@ -236,11 +243,16 @@ pub fn detectar_ciego_forzado(
     let mut mejor = None;
     if !ventanas.sitios.is_empty() {
         let (lector, v) = (Lector::nuevo(llave), ventanas.ventana(0));
-        let tablas = lector.tablas(contenidos);
+        let tablas: Vec<Vec<Tabla>> = VersionAlgoritmo::CIEGAS
+            .iter()
+            .map(|v| lector.tablas(*v, contenidos))
+            .collect();
         let a_ventana = v.a_copia.inversa().unwrap_or(Afin::IDENTIDAD);
         for g in geometrias {
             if let Some(g) = Lector::leer(&v, &a_ventana.tras(g)) {
-                lector.probar(&g, &tablas, &mut mejor);
+                for t in &tablas {
+                    lector.probar(&g, t, &mut mejor);
+                }
             }
         }
     }
