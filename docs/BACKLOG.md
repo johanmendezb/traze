@@ -108,8 +108,8 @@ de Fourier, palabra de Tardos como carga, tres capas, formato de carga versionad
 - [ ] E1-T028 (S) Número de picos y radio de la corona fijados por E8-T008. Dep: E8-T008. Hecho: constantes con rustdoc.
 
 ### E1-H09. Palabra de Tardos como carga (H3)
-- [ ] E1-T029 (M) Carga v3 (la v2 es la plantilla de H2): palabra de Tardos de ~600 bits generada por comprador desde la llave. Dep: E2-T020. Hecho: 1.000 palabras distintas reproducibles desde la semilla.
-- [ ] E1-T030 (S) Selección del formato por versión: v1 sigue disponible para pruebas de compatibilidad. Dep: E1-T029. Hecho: prueba dorada de un archivo v1 detectado con el código de H3.
+- [x] E1-T029 (M) Carga v3 (la v2 es la plantilla de H2): palabra de Tardos de ~600 bits generada por comprador desde la llave. Dep: E2-T020. Hecho: 1.000 palabras distintas reproducibles desde la semilla.
+- [x] E1-T030 (S) Selección del formato por versión: v1 sigue disponible para pruebas de compatibilidad. Dep: E1-T029. Hecho: prueba dorada de un archivo v1 detectado con el código de H3.
 
 ### E1-H10. Tres capas en una pasada (H6)
 - [ ] E1-T031 (M) `core::capas`: marca visible con el texto del comprador, rasterizador de texto propio con fuente de mapa de bits incluida en el código. Hecho: el texto aparece en la banda configurada, prueba por píxeles.
@@ -149,12 +149,12 @@ clientes, guardar originales.
 - [ ] E2-T015 (S) Modo automático: intentar ciego y caer a informado si hay original. Dep: E2-T014. Hecho: prueba de integración con y sin original.
 
 ### E2-H04. Tardos (H3)
-- [ ] E2-T016 (M) `core::acusar`: probabilidades por posición con arcoseno recortada (corte t según DEC-008). Dep: E8-T010. Hecho: histograma de 100.000 muestras con forma arcoseno, prueba de bondad de ajuste.
-- [ ] E2-T017 (M) Puntaje simétrico sobre la salida suave. Dep: E2-T016, E2-T006. Hecho: inocentes con media 0 y varianza 1 ± 0,05 en 10.000 pruebas.
-- [ ] E2-T018 (M) `acusar::calibracion`: umbral empírico con `SEMILLA_CALIBRACION`, cuantil para 1e-3 por archivo. Dep: E2-T017. Hecho: umbral escrito en la nota de H3 junto al teórico 4,75σ.
-- [ ] E2-T019 (S) Prueba de que la medición nunca usa semillas de calibración. Dep: E2-T018. Hecho: aserción en el bench que falla si los rangos se cruzan.
-- [ ] E2-T020 (S) Generador de palabras de Tardos por comprador desde la llave. Dep: E11-T004. Hecho: misma palabra para la misma (llave, contenido, comprador).
-- [ ] E2-T021 (S) Acusación de varios: todos los que superan el umbral, ordenados por puntaje. Dep: E2-T018. Hecho: en mezclas de 3 se devuelve la lista con puntajes.
+- [x] E2-T016 (M) `core::acusar`: probabilidades por posición con arcoseno recortada (corte t según DEC-008). Dep: E8-T010. Hecho: histograma de 100.000 muestras con forma arcoseno, prueba de bondad de ajuste.
+- [x] E2-T017 (M) Puntaje simétrico sobre la salida suave. Dep: E2-T016, E2-T006. Hecho: inocentes con media 0 y varianza 1 ± 0,05 en 10.000 pruebas.
+- [x] E2-T018 (M) `acusar::calibracion`: umbral empírico con `SEMILLA_CALIBRACION`, cuantil para 1e-3 por archivo. Dep: E2-T017. Hecho: umbral escrito en la nota de H3 junto al teórico 4,75σ.
+- [x] E2-T019 (S) Prueba de que la medición nunca usa semillas de calibración. Dep: E2-T018. Hecho: aserción en el bench que falla si los rangos se cruzan.
+- [x] E2-T020 (S) Generador de palabras de Tardos por comprador desde la llave. Dep: E11-T004. Hecho: misma palabra para la misma (llave, contenido, comprador).
+- [x] E2-T021 (S) Acusación de varios: todos los que superan el umbral, ordenados por puntaje. Dep: E2-T018. Hecho: en mezclas de 3 se devuelve la lista con puntajes.
 
 ### E2-H05. Respuesta del detector (H1, H3)
 - [ ] E2-T022 (S) Tipo `Deteccion { acusados: Vec<Acusado>, modo, version_carga, alineacion }` con puntaje y margen. Hecho: serializa a JSON estable (E12-T005).
@@ -183,9 +183,9 @@ ataques sobre archivos arbitrarios, cualquier cosa pensada para quitar marcas.
 - [x] E3-T008 (S) Escala anisótropa y volteo. Hecho: filas nuevas de H2 corren.
 
 ### E3-H03. Mezclas (H3)
-- [ ] E3-T009 (S) Mezcla promedio de k copias por píxel. Hecho: prueba con 2 copias idénticas que da la misma imagen.
-- [ ] E3-T010 (M) Mezcla por regiones con particiones al azar (bloques y franjas). Hecho: cada píxel viene de una sola copia, prueba.
-- [ ] E3-T011 (S) Mezcla ponderada con pesos configurables. Hecho: pesos que suman 1, prueba.
+- [x] E3-T009 (S) Mezcla promedio de k copias por píxel. Hecho: prueba con 2 copias idénticas que da la misma imagen.
+- [x] E3-T010 (M) Mezcla por regiones con particiones al azar (bloques y franjas). Hecho: cada píxel viene de una sola copia, prueba.
+- [x] E3-T011 (S) Mezcla ponderada con pesos configurables. Hecho: pesos que suman 1, prueba.
 
 ### E3-H04. Video (H4)
 - [ ] E3-T012 (S) Cuadros perdidos al azar y en ráfaga. Hecho: número de cuadros resultante correcto.
@@ -338,8 +338,8 @@ qué se probó y qué falló.
 ### E8-H03. Prototipos de H2 y H3
 - [ ] E8-T008 (M) Plantilla: número de picos, radio y amplitud contra JPEG 50 y escala 0,5×. Hecho: elección con tasa de detección.
 - [x] E8-T009 (S) Resolución del log-polar contra error de rotación y tiempo. Hecho: tamaño elegido.
-- [ ] E8-T010 (M) Tardos sin imagen: simular salida suave con ruido gaussiano y medir aciertos y falsas en mezclas de 2 y 3 para longitudes 400 a 800. Hecho: curva y confirmación de ~600 bits.
-- [ ] E8-T011 (S) Efecto de la salida suave degradada en la normalidad del puntaje (R-08). Dep: E8-T010. Hecho: cola de inocentes medida contra la gaussiana.
+- [x] E8-T010 (M) Tardos sin imagen: simular salida suave con ruido gaussiano y medir aciertos y falsas en mezclas de 2 y 3 para longitudes 400 a 800. Hecho: curva y confirmación de ~600 bits.
+- [x] E8-T011 (S) Efecto de la salida suave degradada en la normalidad del puntaje (R-08). Dep: E8-T010. Hecho: cola de inocentes medida contra la gaussiana.
 
 ### E8-H04. Prototipos de H4 y H5
 - [ ] E8-T012 (S) Longitud del segmento temporal contra recorte de 3 s y cuadros perdidos. Hecho: longitud elegida.
@@ -369,7 +369,7 @@ HTTP, cobertura.
 - [x] E9-T007 (M) Directorio `crates/core/tests/doradas/` con hashes SHA-256 de salidas para semillas fijas, nunca medios (DEC-020). Hecho: prueba que regenera y compara.
 - [x] E9-T008 (S) Comando para actualizar los hashes a propósito con motivo en el commit. Dep: E9-T007. Hecho: `TRAZE_ACTUALIZAR_DORADAS=1` documentado.
 - [x] E9-T009 (S) Doradas de synth por tipo de escena. Dep: E4-T001. Hecho: prueba en verde.
-- [ ] E9-T010 (S) Doradas de embebido v1, v2 y, desde H3, v3. Dep: E1-T024. Hecho: prueba en verde.
+- [x] E9-T010 (S) Doradas de embebido v1, v2 y, desde H3, v3. Dep: E1-T024. Hecho: prueba en verde.
 - [x] E9-T011 (S) Doradas de detección: archivos marcados con versiones anteriores se regeneran por semilla y se detectan. Dep: E12-T004. Hecho: prueba de compatibilidad en verde.
 
 ### E9-H04. Fuzzing propio (H4, H7)
@@ -466,7 +466,7 @@ entre clientes, auditoría de dependencias.
 - [x] E12-T001 (S) Escribir la especificación del formato de carga en `docs/tecnico/FORMATO-DE-CARGA.md`. Hecho: documento con campos, tamaños y versiones.
 - [x] E12-T002 (S) Registro de versiones del algoritmo: cada versión fija parámetros (banda, período, código, plantilla). Hecho: tabla en el documento.
 - [x] E12-T003 (S) Tipo `VersionAlgoritmo` con las versiones soportadas por el detector. Hecho: prueba de que una versión desconocida da error tipado.
-- [ ] E12-T004 (S) Detector que prueba las versiones soportadas en orden y corrige el umbral por el número de hipótesis. Dep: E2-T014. Hecho: archivo v1 detectado con el código de H3.
+- [x] E12-T004 (S) Detector que prueba las versiones soportadas en orden y corrige el umbral por el número de hipótesis. Dep: E2-T014. Hecho: archivo v1 detectado con el código de H3.
 
 ### E12-H02. API de la librería (H6, H8)
 - [ ] E12-T005 (S) Esquema JSON de la respuesta de detección en `docs/tecnico/esquema-deteccion.json`. Hecho: prueba que valida la salida contra el esquema con un validador propio mínimo.
