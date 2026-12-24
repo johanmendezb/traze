@@ -2,6 +2,10 @@
 //! ruido con espectro 1/f, figuras con bordes, texturas finas y zonas planas, para cubrir los
 //! casos donde la máscara perceptual sube o baja la fuerza.
 
+mod video;
+
+pub use video::Video;
+
 use traze_core::{mate, rng::Rng};
 
 /// Tipos de escena sintética. Cada uno estresa una parte distinta del embebedor.
@@ -268,11 +272,6 @@ fn generar(escena: Escena, w: usize, h: usize, rng: &mut Rng) -> Lienzo {
 
 pub fn imagen(escena: Escena, ancho: u32, alto: u32, rng: &mut Rng) -> image::RgbImage {
     generar(escena, ancho as usize, alto as usize, rng).a_imagen()
-}
-
-/// Secuencia de cuadros con movimiento sintético (paneo, objetos que se mueven, cortes).
-pub fn video(_ancho: u32, _alto: u32, _cuadros: usize, _rng: &mut Rng) -> Vec<image::RgbImage> {
-    unimplemented!("E7: generador de video sintético")
 }
 
 #[cfg(test)]

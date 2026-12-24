@@ -131,7 +131,7 @@ impl Ensanchado {
 
     /// Patrón de píxeles de amplitud unitaria por coeficiente para cada bloque del mosaico y cada
     /// número de activos: índice `tb * nf + (activos - 1)`.
-    fn patrones(&self, bits: &[i8]) -> Vec<[f32; 64]> {
+    pub(crate) fn patrones(&self, bits: &[i8]) -> Vec<[f32; 64]> {
         let nf = dct::FRECUENCIAS_MEDIAS.len();
         let bases: Vec<dct::Bloque> = dct::FRECUENCIAS_MEDIAS
             .iter()

@@ -1,17 +1,19 @@
-//! Video como secuencia de cuadros (Y4M o PNG numerados), sin ffmpeg.
+//! Video como secuencia de cuadros (Y4M o PNG numerados), sin ffmpeg (DEC-014).
+//!
+//! Cada cuadro lleva la palabra completa del comprador en el formato de imagen, con el identificador del
+//! clip como contenido. Un cuadro suelto ya basta para detectar, y el orden, el ritmo y los cuadros que
+//! falten no importan. El detector suma la evidencia de muchos cuadros.
 
+pub mod marcar;
 pub mod y4m;
 
-/// Reparto temporal: qué parte de la carga lleva cada cuadro.
-pub fn reparto_temporal(_n_cuadros: usize, _n_bits: usize) -> Vec<std::ops::Range<usize>> {
-    unimplemented!("E7: reparto temporal")
-}
+pub use marcar::Marcador;
 
-/// Empareja cada cuadro sospechoso con un cuadro del original por rasgos (cuadros perdidos y
-/// cambio de ritmo). Devuelve el índice del original o `None`.
-pub fn resincronizar_cuadros(
-    _sospechosos: &[crate::PlanoY],
-    _original: &[crate::PlanoY],
-) -> Vec<Option<usize>> {
-    unimplemented!("E7: resincronización temporal")
+use crate::{PlanoY, Resultado};
+
+/// Acceso a los cuadros de un clip en cualquier orden, sin cargarlo entero.
+pub trait Clip {
+    fn cuadros(&self) -> usize;
+    /// Luminancia de 0 a 255 del cuadro `i`.
+    fn luma(&mut self, i: usize) -> Resultado<PlanoY>;
 }

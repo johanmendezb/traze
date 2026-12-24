@@ -8,6 +8,8 @@ pub enum Error {
     Dimensiones(String),
     /// Versión del algoritmo que este detector no conoce (DEC-015).
     VersionDesconocida(u16),
+    /// Archivo bien formado de una variante que no se admite (10 bits, 4:2:2, entrelazado).
+    NoSoportado(String),
     /// La entrada supera los límites de DEC-024.
     Limite(String),
     Imagen(image::ImageError),
@@ -23,6 +25,7 @@ impl fmt::Display for Error {
             Error::FormatoInvalido(m) => write!(f, "formato inválido: {m}"),
             Error::Dimensiones(m) => write!(f, "dimensiones inválidas: {m}"),
             Error::VersionDesconocida(n) => write!(f, "versión de algoritmo desconocida: {n}"),
+            Error::NoSoportado(m) => write!(f, "formato no admitido: {m}"),
             Error::Limite(m) => write!(f, "entrada fuera de límites: {m}"),
             Error::Imagen(e) => write!(f, "imagen: {e}"),
             Error::Es(e) => write!(f, "entrada o salida: {e}"),

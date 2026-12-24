@@ -8,6 +8,8 @@ pub struct Limites {
     pub bytes: u64,
     pub lado: u32,
     pub pixeles: u64,
+    /// Cuadros por clip.
+    pub cuadros: u64,
 }
 
 impl Default for Limites {
@@ -16,6 +18,7 @@ impl Default for Limites {
             bytes: 256 << 20,
             lado: 20_000,
             pixeles: 100_000_000,
+            cuadros: 54_000,
         }
     }
 }
@@ -26,6 +29,27 @@ impl Limites {
             return Err(Error::Limite(format!(
                 "el archivo pesa {n} bytes y el máximo es {}",
                 self.bytes
+            )));
+        }
+        Ok(())
+    }
+
+    pub fn comprobar_lados(&self, ancho: u64, alto: u64) -> Resultado<()> {
+        let lado = self.lado as u64;
+        if ancho > lado || alto > lado || ancho * alto > self.pixeles {
+            return Err(Error::Limite(format!(
+                "la entrada declara {ancho}x{alto}; el máximo es {lado} por lado y {} píxeles",
+                self.pixeles
+            )));
+        }
+        Ok(())
+    }
+
+    pub fn comprobar_cuadros(&self, n: u64) -> Resultado<()> {
+        if n > self.cuadros {
+            return Err(Error::Limite(format!(
+                "el clip pasa de {} cuadros",
+                self.cuadros
             )));
         }
         Ok(())
