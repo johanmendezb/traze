@@ -1,6 +1,10 @@
 //! Ataques del benchmark. Existen solo para medir; no se publica un pipeline para quitar marcas
 //! (DEC-002). Cada ataque es determinista dada su semilla.
 
+mod video;
+
+pub use video::{AtaqueVideo, Origen, Plan};
+
 use image::imageops::FilterType;
 use traze_core::{afin::Afin, rng::Rng};
 
@@ -208,8 +212,21 @@ fn recortar_en(
     rng: &mut Rng,
     esquina: bool,
 ) -> (image::RgbImage, u32, u32) {
-    let lado = (1.0 - fraccion.clamp(0.0, 0.99)).sqrt();
     let (w, h) = img.dimensions();
+    let (x0, y0, nw, nh) = caja_de_recorte(w, h, fraccion, rng, esquina);
+    let c = image::imageops::crop_imm(img, x0, y0, nw, nh).to_image();
+    (c, x0, y0)
+}
+
+/// Esquina y lados del rectángulo que queda tras un recorte.
+fn caja_de_recorte(
+    w: u32,
+    h: u32,
+    fraccion: f32,
+    rng: &mut Rng,
+    esquina: bool,
+) -> (u32, u32, u32, u32) {
+    let lado = (1.0 - fraccion.clamp(0.0, 0.99)).sqrt();
     let nw = ((w as f32 * lado).round() as u32).clamp(1, w);
     let nh = ((h as f32 * lado).round() as u32).clamp(1, h);
     let mut sitio = |libre: u32| {
@@ -220,8 +237,7 @@ fn recortar_en(
         }
     };
     let (x0, y0) = (sitio(w - nw), sitio(h - nh));
-    let c = image::imageops::crop_imm(img, x0, y0, nw, nh).to_image();
-    (c, x0, y0)
+    (x0, y0, nw, nh)
 }
 
 /// Escala uniforme con el remuestreo del crate `image`, con filtro bilineal, bicúbico o Lanczos-3
@@ -234,12 +250,26 @@ fn escalar_ejes(img: &image::RgbImage, fx: f32, fy: f32, rng: &mut Rng) -> image
     let (w, h) = img.dimensions();
     let nw = ((w as f32 * fx).round() as u32).max(1);
     let nh = ((h as f32 * fy).round() as u32).max(1);
-    let filtro = [
+    image::imageops::resize(img, nw, nh, filtro_al_azar(rng))
+}
+
+fn filtro_al_azar(rng: &mut Rng) -> FilterType {
+    [
         FilterType::Triangle,
         FilterType::CatmullRom,
         FilterType::Lanczos3,
-    ][(rng.siguiente() % 3) as usize];
-    image::imageops::resize(img, nw, nh, filtro)
+    ][(rng.siguiente() % 3) as usize]
+}
+
+/// JPEG de un solo plano.
+fn recomprimir_gris(img: &image::GrayImage, calidad: u8) -> image::GrayImage {
+    let mut buf = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut buf, calidad.clamp(1, 100))
+        .encode_image(img)
+        .expect("codificar JPEG en memoria no falla");
+    image::load_from_memory_with_format(&buf, image::ImageFormat::Jpeg)
+        .expect("el JPEG recién escrito se puede leer")
+        .to_luma8()
 }
 
 /// Codifica y decodifica en JPEG con el codificador del crate `image`.
@@ -320,16 +350,6 @@ fn regiones(w: u32, h: u32, copias: usize, rng: &mut Rng) -> Vec<u8> {
         .flat_map(|y| (0..w).map(move |x| (y / ch * nx + x / cw) as usize))
         .map(|k| de[k])
         .collect()
-}
-
-/// Ataques solo de video (E7).
-#[derive(Clone, Debug, PartialEq)]
-pub enum AtaqueVideo {
-    CuadrosPerdidos { fraccion: f32 },
-    CambioRitmo { factor: f32 },
-    JpegPorCuadro { calidad: u8 },
-    Av1,
-    CodecPropio,
 }
 
 #[cfg(test)]

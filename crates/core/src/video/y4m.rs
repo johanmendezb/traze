@@ -400,7 +400,11 @@ mod pruebas {
                 let mut b = format!("YUV4MPEG2 W{w} H{h}{cola}\n").into_bytes();
                 let bytes = (w * h + 2 * w.div_ceil(2) * h.div_ceil(2)) as usize;
                 for k in 0..n {
-                    b.extend_from_slice(if k % 2 == 0 { b"FRAME\n" } else { b"FRAME Ip X\n" });
+                    b.extend_from_slice(if k % 2 == 0 {
+                        b"FRAME\n"
+                    } else {
+                        b"FRAME Ip X\n"
+                    });
                     b.extend((0..bytes).map(|_| r.siguiente() as u8));
                 }
                 let (cab, v) = leer_todo(&b).map_err(|e| e.to_string())?;
@@ -509,9 +513,6 @@ mod pruebas {
     fn luma_limitada_y_completa() {
         let l = a_luma(&[16, 235], 2, 1, Rango::Limitado).datos;
         assert!(l[0].abs() < 1e-3 && (l[1] - 255.0).abs() < 1e-3);
-        assert_eq!(
-            a_luma(&[0, 255], 2, 1, Rango::Completo).datos,
-            [0.0, 255.0]
-        );
+        assert_eq!(a_luma(&[0, 255], 2, 1, Rango::Completo).datos, [0.0, 255.0]);
     }
 }

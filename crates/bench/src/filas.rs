@@ -70,6 +70,19 @@ impl Fila {
             mezcla: Combina::AlAzar,
         }
     }
+    /// Fila de video: el ataque va aparte, en `video::FilaVideo`.
+    pub fn de_video(
+        id: &str,
+        ataque: &'static str,
+        parametro: &str,
+        caso: Caso,
+        copias: usize,
+    ) -> Self {
+        Self {
+            copias,
+            ..Self::nueva(id.into(), ataque, parametro.into(), None).caso(caso)
+        }
+    }
     fn caso(mut self, c: Caso) -> Self {
         self.caso = c;
         self

@@ -35,12 +35,42 @@ struct Reparto {
 }
 
 const REPARTOS: [Reparto; 6] = [
-    Reparto { nombre: "entera en cada cuadro", partes: 1, tablas: 1, largo: N },
-    Reparto { nombre: "2 partes de 15 cuadros", partes: 2, tablas: 1, largo: 15 },
-    Reparto { nombre: "4 partes de 15 cuadros", partes: 4, tablas: 1, largo: 15 },
-    Reparto { nombre: "4 partes de 30 cuadros", partes: 4, tablas: 1, largo: 30 },
-    Reparto { nombre: "6 partes de 30 cuadros", partes: 6, tablas: 1, largo: 30 },
-    Reparto { nombre: "entera, 4 tablas de 15 cuadros", partes: 1, tablas: 4, largo: 15 },
+    Reparto {
+        nombre: "entera en cada cuadro",
+        partes: 1,
+        tablas: 1,
+        largo: N,
+    },
+    Reparto {
+        nombre: "2 partes de 15 cuadros",
+        partes: 2,
+        tablas: 1,
+        largo: 15,
+    },
+    Reparto {
+        nombre: "4 partes de 15 cuadros",
+        partes: 4,
+        tablas: 1,
+        largo: 15,
+    },
+    Reparto {
+        nombre: "4 partes de 30 cuadros",
+        partes: 4,
+        tablas: 1,
+        largo: 30,
+    },
+    Reparto {
+        nombre: "6 partes de 30 cuadros",
+        partes: 6,
+        tablas: 1,
+        largo: 30,
+    },
+    Reparto {
+        nombre: "entera, 4 tablas de 15 cuadros",
+        partes: 1,
+        tablas: 4,
+        largo: 15,
+    },
 ];
 
 impl Reparto {
@@ -61,13 +91,18 @@ fn sumar(a: &mut [f32], b: &[f32], k: f32) {
 }
 
 fn main() {
-    let clips: usize = std::env::args().nth(1).and_then(|v| v.parse().ok()).unwrap_or(24);
+    let clips: usize = std::env::args()
+        .nth(1)
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(24);
     println!("{clips} clips de {W}x{H} y {N} cuadros. Puntaje del comprador, mediana y mínimo, en sigmas.\n");
     println!("| Reparto | 1 cuadro | 3 s, 16 cuadros | 3 s sin 30 %, JPEG 50, 4 cuadros | lo mismo, 16 cuadros | promedio de 5 cuadros, 16 cuadros | huella recuperable |");
     println!("|---|---|---|---|---|---|---|");
     for r in REPARTOS {
         let v: Vec<Vec<f64>> = std::thread::scope(|s| {
-            let m: Vec<_> = (0..clips).map(|k| s.spawn(move || clip(&r, k as u64))).collect();
+            let m: Vec<_> = (0..clips)
+                .map(|k| s.spawn(move || clip(&r, k as u64)))
+                .collect();
             m.into_iter().map(|m| m.join().unwrap()).collect()
         });
         print!("| {} |", r.nombre);
@@ -99,7 +134,11 @@ fn clip(r: &Reparto, k: u64) -> Vec<f64> {
     let limpio = |i: usize| {
         let mut y = Vec::new();
         v.y(i, &mut y);
-        PlanoY { ancho: W, alto: H, datos: y.iter().map(|v| *v as f32).collect() }
+        PlanoY {
+            ancho: W,
+            alto: H,
+            datos: y.iter().map(|v| *v as f32).collect(),
+        }
     };
     let huella = |y: &PlanoY, i: usize| {
         let s = r.segmento(i);
@@ -110,7 +149,9 @@ fn clip(r: &Reparto, k: u64) -> Vec<f64> {
         let mut y = limpio(i);
         let d = huella(&y, i);
         sumar(&mut y.datos, &d.datos, 1.0);
-        y.datos.iter_mut().for_each(|v| *v = v.round().clamp(0.0, 255.0));
+        y.datos
+            .iter_mut()
+            .for_each(|v| *v = v.round().clamp(0.0, 255.0));
         y
     };
     let puntaje = |cuadros: &[usize], dar: &dyn Fn(usize) -> PlanoY| {
@@ -120,7 +161,11 @@ fn clip(r: &Reparto, k: u64) -> Vec<f64> {
             let s = r.segmento(*i);
             let p = s % r.partes;
             if let Some(a) = ciego::acumular(&b, &Afin::IDENTIDAD) {
-                sumar(&mut z[p * n_bits..][..n_bits], &a.suaves(&ens[s], 0, 0), 1.0);
+                sumar(
+                    &mut z[p * n_bits..][..n_bits],
+                    &a.suaves(&ens[s], 0, 0),
+                    1.0,
+                );
             }
         }
         codigo.puntajes(&z).map_or(0.0, |p| p[id])
@@ -128,13 +173,21 @@ fn clip(r: &Reparto, k: u64) -> Vec<f64> {
     // Recorte de 3 s en un punto al azar, y de ahí cuadros repartidos.
     let a = (rng.siguiente() % (N as u64 - 90)) as usize;
     let tramo: Vec<usize> = (a..a + 90).collect();
-    let quedan: Vec<usize> = tramo.iter().copied().filter(|_| rng.uniforme() > 0.3).collect();
+    let quedan: Vec<usize> = tramo
+        .iter()
+        .copied()
+        .filter(|_| rng.uniforme() > 0.3)
+        .collect();
     let de = |v: &[usize], n: usize| -> Vec<usize> {
         (0..n).map(|k| v[(2 * k + 1) * v.len() / (2 * n)]).collect()
     };
     let con_jpeg = |i: usize| {
         let c = jpeg(&a_u8(&marcado(i)), 50);
-        PlanoY { ancho: W, alto: H, datos: c.pixels().map(|p| p[0] as f32).collect() }
+        PlanoY {
+            ancho: W,
+            alto: H,
+            datos: c.pixels().map(|p| p[0] as f32).collect(),
+        }
     };
     let promedio = |i: usize| {
         let mut s = PlanoY::nuevo(W, H);

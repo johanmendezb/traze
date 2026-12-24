@@ -3,6 +3,7 @@
 
 mod filas;
 mod velocidad;
+mod video;
 
 use std::fmt::Write as _;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -111,6 +112,12 @@ struct Args {
     /// Tabla de tamaños reales (1080x1350 y 4000x3000) en lugar de la de 256x256.
     #[arg(long)]
     tamanos: bool,
+    /// Filas de video en lugar de las de imagen.
+    #[arg(long)]
+    video: bool,
+    /// Lados de los clips de `--video`, como 480x270.
+    #[arg(long)]
+    lados: Option<String>,
     /// Solo los tiempos de 12 MP.
     #[arg(long)]
     velocidad: bool,
@@ -237,6 +244,11 @@ fn correr_fila<'a>(
     let p: Vec<Prueba> = en_paralelo(n, hilos, |i| {
         una_prueba(f, modo, a.semilla, i as u64, lados, ataques)
     });
+    resumir(a, f, modo, &p, t0)
+}
+
+fn resumir<'a>(a: &Args, f: &'a Fila, modo: Modo, p: &[Prueba], t0: Instant) -> Resultado<'a> {
+    let n = p.len();
     let aciertos = p.iter().filter(|p| p.acierto).count();
     let falsas = p.iter().filter(|p| p.falsa).count();
     let nulos = p.iter().filter(|p| p.puntaje == 0.0).count();
@@ -874,6 +886,47 @@ fn principal(a: &Args, todas: &[Fila], ataques: &[Ataque], hilos: usize) -> bool
     ok
 }
 
+/// Clips de la tabla de video: un dieciseisavo del área de 1080p.
+const LADOS_VIDEO: (usize, usize) = (480, 270);
+
+fn principal_video(a: &Args, hilos: usize) -> bool {
+    let lados = (a.lados.as_deref())
+        .and_then(|s| s.split_once('x'))
+        .and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?)))
+        .unwrap_or(LADOS_VIDEO);
+    let n = a.pruebas.unwrap_or(200);
+    let todas = video::filas();
+    let mut rs = Vec::new();
+    for f in (todas.iter()).filter(|f| (a.solo.as_ref()).map_or(true, |s| f.fila.id.starts_with(s)))
+    {
+        for modo in MODOS {
+            let t0 = Instant::now();
+            let v = en_paralelo(n, hilos, |i| {
+                video::una_prueba(f, modo, a.semilla, i as u64, lados, &todas)
+            });
+            let p: Vec<Prueba> = v.iter().map(|v| v.prueba).collect();
+            let r = resumir(a, &f.fila, modo, &p, t0);
+            if modo == Modo::Informado {
+                let (c, t) = v
+                    .iter()
+                    .fold((0, 0), |s, v| (s.0 + v.correctas, s.1 + v.parejas));
+                eprintln!(
+                    "      emparejados bien {:.2} %, por residuo {:.2} %",
+                    pct(c, t.max(1)),
+                    pct(v.iter().filter(|v| v.por_residuo).count(), n)
+                );
+            }
+            eprintln!(
+                "      peor inocente {:.2}",
+                r.inocentes.iter().copied().fold(0.0, f64::max)
+            );
+            rs.push(r);
+        }
+    }
+    println!("{}", tabla_md(&rs));
+    rs.iter().all(|r| r.cumple)
+}
+
 fn main() {
     let mut a = Args::parse();
     if a.calibracion {
@@ -892,7 +945,9 @@ fn main() {
     let todas = filas::filas();
     let ataques = filas::con_residuo(&todas);
     let t0 = Instant::now();
-    let ok = if a.tamanos {
+    let ok = if a.video {
+        principal_video(&a, hilos)
+    } else if a.tamanos {
         tamanos(&a, &todas, &ataques, hilos)
     } else {
         principal(&a, &todas, &ataques, hilos)

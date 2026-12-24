@@ -15,14 +15,14 @@ use crate::{
 const VENTANAS: usize = 5;
 const OCTAVAS: usize = 2;
 /// Posiciones del mosaico que la plantilla no distingue: se repite 4x4 veces dentro de él.
-const FASES: usize = 16;
+pub(crate) const FASES: usize = 16;
 
 /// Geometrías que prueba como mucho una detección ciega con cada llave y contenido. El umbral se
 /// corrige siempre por este máximo.
 pub const GEOMETRIAS_CIEGAS: usize = VENTANAS * OCTAVAS * ciego::FINALISTAS * FASES;
 
 /// Contenidos cuyas tablas se tienen en memoria a la vez.
-const TANDA: usize = 128;
+pub(crate) const TANDA: usize = 128;
 
 /// Contenidos candidatos que admite una detección.
 pub const CONTENIDOS_MAXIMOS: usize = 10_000;
@@ -44,7 +44,7 @@ struct Ventana {
 }
 
 /// Esquinas de las ventanas: la central y, si la copia es bastante mayor, una por cuadrante.
-fn esquinas(p: &PlanoY, lado: usize) -> Vec<(usize, usize, usize, usize)> {
+pub(crate) fn esquinas(p: &PlanoY, lado: usize) -> Vec<(usize, usize, usize, usize)> {
     let (w, h) = (p.ancho.min(lado), p.alto.min(lado));
     let (lx, ly) = (p.ancho - w, p.alto - h);
     let mut v = vec![(lx / 2, ly / 2, w, h)];

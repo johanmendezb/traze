@@ -1,6 +1,6 @@
 //! API de alto nivel para imágenes (JPEG, PNG y WebP con el crate `image`).
 
-mod ciega;
+pub(crate) mod ciega;
 
 pub use ciega::{
     detectar_ciego_forzado, detectar_ciego_rgb, suaves_ciegos_sin_busqueda, umbral_ciego,
@@ -79,26 +79,26 @@ pub fn detectar(
 }
 
 /// Con qué hipótesis se obtuvo un puntaje.
-struct Prueba {
-    version: VersionAlgoritmo,
-    llave: LlaveCliente,
-    contenido: IdContenido,
-    geometria: Option<Geometria>,
+pub(crate) struct Prueba {
+    pub version: VersionAlgoritmo,
+    pub llave: LlaveCliente,
+    pub contenido: IdContenido,
+    pub geometria: Option<Geometria>,
     /// Del original a la copia. En una detección ciega, módulo el mosaico.
-    afin: Afin,
+    pub afin: Afin,
     /// Correlación por posición de la palabra.
-    suaves: Vec<f32>,
+    pub suaves: Vec<f32>,
 }
 
 /// La mejor hipótesis vista, con el puntaje de las 1.024 palabras.
-struct Hallazgo {
-    maximo: f64,
+pub(crate) struct Hallazgo {
+    pub maximo: f64,
     puntajes: Vec<f64>,
     prueba: Prueba,
 }
 
 impl Hallazgo {
-    fn proponer(mejor: &mut Option<Self>, puntajes: Vec<f64>, prueba: impl FnOnce() -> Prueba) {
+    pub fn proponer(mejor: &mut Option<Self>, puntajes: Vec<f64>, prueba: impl FnOnce() -> Prueba) {
         let maximo = puntajes.iter().copied().fold(f64::MIN, f64::max);
         if mejor.as_ref().map_or(true, |m| maximo > m.maximo) {
             *mejor = Some(Self {
@@ -110,7 +110,7 @@ impl Hallazgo {
     }
 
     /// Acusa a todas las palabras de la mejor hipótesis que llegan al umbral.
-    fn terminar(mejor: Option<Self>, umbral: f64, hipotesis: usize) -> Deteccion {
+    pub fn terminar(mejor: Option<Self>, umbral: f64, hipotesis: usize) -> Deteccion {
         let mut d = Deteccion {
             acusados: Vec::new(),
             puntaje_maximo: 0.0,

@@ -106,10 +106,7 @@ impl Video {
                         circulo: rng.siguiente() % 2 == 0,
                         yuv: yuv(color(rng, 0.0, 255.0)).map(|v| v.round() as u8),
                         centro: [entre(rng, 0.0, ancho as f32), entre(rng, 0.0, alto as f32)],
-                        radio: [
-                            entre(rng, 0.04, 0.15) * lado,
-                            entre(rng, 0.04, 0.15) * lado,
-                        ],
+                        radio: [entre(rng, 0.04, 0.15) * lado, entre(rng, 0.04, 0.15) * lado],
                         paso: [
                             entre(rng, -1.0, 1.0) * lado / 60.0,
                             entre(rng, -1.0, 1.0) * lado / 60.0,
@@ -201,9 +198,8 @@ impl Video {
         let (w, h) = (cw.div_ceil(e), ch.div_ceil(e));
         let tope = [HOLGURA * cw as f32, HOLGURA * ch as f32];
         // Posición par: el color queda alineado con la luminancia.
-        let p = [0, 1].map(|k| {
-            rebotar(t.esquina[k] + t.paso[k] * dt, tope[k]) as usize / 2 * 2 / e
-        });
+        let p =
+            [0, 1].map(|k| rebotar(t.esquina[k] + t.paso[k] * dt, tope[k]) as usize / 2 * 2 / e);
         for (y, fila) in out.chunks_exact_mut(w).enumerate().take(h) {
             fila.copy_from_slice(&fondo[(p[1] + y) * ancho_fondo + p[0]..][..w]);
         }

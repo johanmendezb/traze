@@ -4,7 +4,10 @@
 //! clip como contenido. Un cuadro suelto ya basta para detectar, y el orden, el ritmo y los cuadros que
 //! falten no importan. El detector suma la evidencia de muchos cuadros.
 
+pub mod ciego;
+pub mod informado;
 pub mod marcar;
+pub mod sincronia;
 pub mod y4m;
 
 pub use marcar::Marcador;
