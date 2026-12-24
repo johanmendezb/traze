@@ -37,7 +37,7 @@ Convenciones de las tablas (detalle en [BENCHMARK.md](BENCHMARK.md)):
 | H0 | Base del repositorio | S | Hecho. |
 | H1 | Rebanada difícil en imagen | XL | Hecho. Casi todo el núcleo de señal nace aquí: color, DCT, máscara, espectro, código corrector, registro, métricas, ataques, synth y bench. |
 | H2 | Resincronización ciega | L | Hecho. FFT, plantilla, log-polar y búsqueda; investigación con riesgo alto. |
-| H3 | Colusión con Tardos | M | Matemática conocida; la dificultad es la calibración y la salida suave degradada. |
+| H3 | Colusión con Tardos | M | Hecho. Matemática conocida; la dificultad es la calibración y la salida suave degradada. |
 | H4 | Video | L | Y4M, reparto temporal, sincronía de cuadros y velocidad 1080p. |
 | H5 | Pantalla y mensajería | L | Simulador de captura creíble y el ataque más duro del plan. |
 | H6 | Integración y códec propio | XL | Códec entre cuadros, tres capas, servicio HTTP, contenedor, CI completa. |
@@ -355,22 +355,105 @@ sobreajustado), R-10 (mezcla por regiones concentra evidencia de un solo coludid
 **Entregables:** módulo `acusar` completo con `calibracion`; histograma de inocentes en la nota;
 tabla.
 
-| Ataque | Parámetro | Ciego: aciertos | Ciego: falsas | Ciego: margen | Informado: aciertos | Informado: falsas |
-|---|---|---|---|---|---|---|
-| Copia única | sin ataque | | | | | |
-| Copia única | JPEG 75 | | | | | |
-| Copia única | recorte 50 % + JPEG 75 | | | | | |
-| Mezcla promedio | 2 copias | | | | | |
-| Mezcla promedio | 3 copias | | | | | |
-| Mezcla por regiones | 2 copias | | | | | |
-| Mezcla por regiones | 3 copias | | | | | |
-| Mezcla ponderada | 3 copias, pesos 0,6 / 0,3 / 0,1 | | | | | |
-| Mezcla + JPEG | 3 copias y calidad 75 | | | | | |
-| Mezcla + escala | 2 copias y 0,75× | | | | | |
-| Archivo limpio | sin marca | - | | - | - | |
-| Archivo limpio | 3 limpios mezclados | - | | - | - | |
+| Ataque | Parámetro | Ciego: aciertos | Ciego: falsas | Ciego: margen | Informado: aciertos | Informado: falsas | Informado: margen |
+|---|---|---|---|---|---|---|---|
+| Sin ataque | - | 100,00 % | 0,00 % (0) | 13,7 σ | 100,00 % | 0,00 % (0) | 14,8 σ |
+| Recorte | 10 % | 100,00 % | 0,00 % (0) | 13,1 σ | 100,00 % | 0,00 % (0) | 13,7 σ |
+| Recorte | 25 % | 100,00 % | 0,00 % (0) | 11,8 σ | 100,00 % | 0,00 % (0) | 12,5 σ |
+| Recorte | 50 % | 100,00 % | 0,00 % (0) | 9,1 σ | 100,00 % | 0,00 % (0) | 9,8 σ |
+| Escala | 0,5× | 100,00 % | 0,00 % (0) | 13,0 σ | 100,00 % | 0,00 % (0) | 14,7 σ |
+| Escala | 0,75× | 100,00 % | 0,00 % (0) | 13,6 σ | 100,00 % | 0,00 % (0) | 14,8 σ |
+| Escala | 1,5× | 100,00 % | 0,00 % (0) | 13,7 σ | 100,00 % | 0,00 % (0) | 14,9 σ |
+| Escala | 2× | 99,96 % | 0,00 % (0) | 13,7 σ | 100,00 % | 0,00 % (0) | 14,8 σ |
+| JPEG | calidad 95 | 100,00 % | 0,00 % (0) | 13,6 σ | 100,00 % | 0,00 % (0) | 14,8 σ |
+| JPEG | calidad 85 | 100,00 % | 0,00 % (0) | 13,6 σ | 100,00 % | 0,00 % (0) | 14,7 σ |
+| JPEG | calidad 75 | 100,00 % | 0,00 % (0) | 13,3 σ | 100,00 % | 0,00 % (0) | 14,4 σ |
+| JPEG | calidad 50 | 100,00 % | 0,00 % (0) | 13,2 σ | 100,00 % | 0,00 % (0) | 14,6 σ |
+| Recorte + JPEG | 25 % y calidad 75 | 100,00 % | 0,00 % (0) | 10,1 σ | 100,00 % | 0,00 % (0) | 11,3 σ |
+| Recorte + JPEG | 50 % y calidad 75 | 100,00 % | 0,00 % (0) | 7,6 σ | 100,00 % | 0,00 % (0) | 8,5 σ |
+| Escala + JPEG | 0,75× y calidad 75 | 99,04 % | 0,00 % (0) | 8,3 σ | 100,00 % | 0,00 % (0) | 11,4 σ |
+| Recorte + escala | 25 % y 0,75× | 99,48 % | 0,00 % (0) | 11,8 σ | 100,00 % | 0,00 % (0) | 11,4 σ |
+| Recorte asimétrico | 50 % desde una esquina | 100,00 % | 0,00 % (0) | 9,1 σ | 100,00 % | 0,00 % (0) | 9,9 σ |
+| Recorte extremo | 75 % | 100,00 % | 0,00 % (0) | 5,0 σ | 100,00 % | 0,00 % (0) | 5,4 σ |
+| Escala anisótropa | 1,0× horizontal y 0,9× vertical | 99,95 % | 0,00 % (0) | 13,7 σ | 100,00 % | 0,00 % (0) | 14,8 σ |
+| Rotación | ±1° | 100,00 % | 0,00 % (0) | 13,7 σ | 100,00 % | 0,00 % (0) | 10,2 σ |
+| Rotación | ±3° | 99,99 % | 0,00 % (0) | 13,6 σ | 99,99 % | 0,00 % (0) | 13,3 σ |
+| Rotación | ±5° | 99,97 % | 0,00 % (0) | 13,6 σ | 99,97 % | 0,00 % (0) | 13,3 σ |
+| Rotación + recorte | ±5° y 25 % | 99,75 % | 0,00 % (0) | 11,8 σ | 99,75 % | 0,00 % (0) | 11,4 σ |
+| Rotación + escala | ±3° y 0,75× | 100,00 % | 0,00 % (0) | 13,5 σ | 100,00 % | 0,00 % (0) | 13,1 σ |
+| Geometría continua al azar | 0,5 a 2× y ±5° | 99,96 % | 0,00 % (0) | 13,5 σ | 99,96 % | 0,00 % (0) | 13,0 σ |
+| Volteo horizontal | - | 100,00 % | 0,00 % (0) | 13,7 σ | 100,00 % | 0,00 % (0) | 13,4 σ |
+| 100 contenidos candidatos | sin ataque | 100,00 % | 0,00 % (0) | 13,0 σ | - | - | - |
+| 100 contenidos candidatos | escala 0,75× y JPEG 75 | 99,08 % | 0,00 % (0) | 7,6 σ | - | - | - |
+| Escena plana | sin ataque | 100,00 % | 0,00 % (0) | 13,9 σ | 100,00 % | 0,00 % (0) | 14,9 σ |
+| Escena plana | JPEG 75 | 100,00 % | 0,00 % (0) | 13,4 σ | 100,00 % | 0,00 % (0) | 14,4 σ |
+| Mezcla promedio | 2 copias | 100,00 % | 0,00 % (0) | 7,1 σ | 100,00 % | 0,00 % (0) | 8,0 σ |
+| Mezcla promedio | 3 copias | 100,00 % | 0,00 % (0) | 4,3 σ | 100,00 % | 0,00 % (0) | 5,1 σ |
+| Mezcla por regiones | 2 copias | 100,00 % | 0,00 % (0) | 5,4 σ | 100,00 % | 0,00 % (0) | 6,0 σ |
+| Mezcla por regiones | 3 copias | 99,99 % | 0,00 % (0) | 2,5 σ | 100,00 % | 0,00 % (0) | 2,8 σ |
+| Mezcla ponderada | 3 copias, pesos 0,6 / 0,3 / 0,1 | 100,00 % | 0,00 % (0) | 8,9 σ | 100,00 % | 0,00 % (0) | 9,8 σ |
+| Mezcla + JPEG | 3 copias y calidad 75 | 100,00 % | 0,00 % (0) | 3,4 σ | 100,00 % | 0,00 % (0) | 4,4 σ |
+| Mezcla + escala | 2 copias y 0,75× | 100,00 % | 0,00 % (0) | 7,0 σ | 100,00 % | 0,00 % (0) | 8,0 σ |
+| Archivo limpio | sin marca | - | 0,00 % (0) | - | - | 0,00 % (0) | - |
+| Archivo limpio | JPEG 75 | - | 0,00 % (0) | - | - | 0,00 % (0) | - |
+| Archivo limpio con plantilla de otra llave | sin ataque | - | 0,00 % (0) | - | - | 0,00 % (0) | - |
+| Llave equivocada | JPEG 75 | - | 0,00 % (0) | - | - | 0,00 % (0) | - |
+| Contenido equivocado | sin ataque | - | 0,00 % (0) | - | - | 0,00 % (0) | - |
+| Registro forzado a fallar | corrimientos, giros y escalas al azar | - | 0,00 % (0) | - | - | 0,00 % (0) | - |
+| 100 contenidos equivocados | sin ataque | - | 0,00 % (0) | - | - | - | - |
+| Archivo limpio | 3 limpios mezclados | - | 0,00 % (0) | - | - | 0,00 % (0) | - |
+| Mezcla con llave equivocada | 3 copias | - | 0,00 % (0) | - | - | 0,00 % (0) | - |
+| Mezcla con contenido equivocado | 3 copias | - | 0,00 % (0) | - | - | 0,00 % (0) | - |
+| Mezcla con registro forzado a fallar | 3 copias | - | 0,00 % (0) | - | - | 0,00 % (0) | - |
 
-Umbral calibrado: ___ σ (teórico 4,75σ). Peor cola de inocentes observada: ___ σ.
+10.000 pruebas por fila y modo en 256x256, semilla 20261213. Coludidos identificados:
+
+| Mezcla | Parámetro | Ciego: identificados | Ciego: todos | Informado: identificados | Informado: todos |
+|---|---|---|---|---|---|
+| Mezcla promedio | 2 copias | 2,00 de 2 | 100,00 % | 2,00 de 2 | 100,00 % |
+| Mezcla promedio | 3 copias | 3,00 de 3 | 100,00 % | 3,00 de 3 | 100,00 % |
+| Mezcla por regiones | 2 copias | 2,00 de 2 | 99,91 % | 2,00 de 2 | 100,00 % |
+| Mezcla por regiones | 3 copias | 2,82 de 3 | 83,38 % | 2,98 de 3 | 98,12 % |
+| Mezcla ponderada | 3 copias, pesos 0,6 / 0,3 / 0,1 | 2,00 de 3 | 0,08 % | 2,23 de 3 | 22,50 % |
+| Mezcla + JPEG | 3 copias y calidad 75 | 3,00 de 3 | 100,00 % | 3,00 de 3 | 100,00 % |
+| Mezcla + escala | 2 copias y 0,75× | 2,00 de 2 | 100,00 % | 2,00 de 2 | 100,00 % |
+
+Tamaños reales, 2.000 pruebas por fila en 1080x1350 y 120 en 4000x3000. No alcanzan para afirmar 0,1 % de
+falsas por fila:
+
+| Ataque | Parámetro | 1080x1350: ciego | 1080x1350: informado | 4000x3000: ciego | 4000x3000: informado | Falsas |
+|---|---|---|---|---|---|---|
+| Sin ataque | - | 100,00 % (99,81-100,00) | 100,00 % | 100,00 % (96,90-100,00) | 100,00 % | 0 |
+| Recorte | 50 % | 100,00 % (99,81-100,00) | 100,00 % | 100,00 % (96,90-100,00) | 100,00 % | 0 |
+| Escala | 0,5× | 100,00 % (99,81-100,00) | 100,00 % | 100,00 % (96,90-100,00) | 100,00 % | 0 |
+| JPEG | calidad 50 | 100,00 % (99,81-100,00) | 100,00 % | 100,00 % (96,90-100,00) | 100,00 % | 0 |
+| Recorte + JPEG | 25 % y calidad 75 | 100,00 % (99,81-100,00) | 100,00 % | 100,00 % (96,90-100,00) | 100,00 % | 0 |
+| Escala + JPEG | 0,75× y calidad 75 | 99,95 % (99,72-99,99) | 100,00 % | 99,17 % (95,43-99,85) | 100,00 % | 0 |
+| Recorte + escala | 25 % y 0,75× | 100,00 % (99,81-100,00) | 100,00 % | 100,00 % (96,90-100,00) | 100,00 % | 0 |
+| Recorte extremo | 75 % | 100,00 % (99,81-100,00) | 100,00 % | 100,00 % (96,90-100,00) | 100,00 % | 0 |
+| Rotación + recorte | ±5° y 25 % | 100,00 % (99,81-100,00) | 100,00 % | 100,00 % (96,90-100,00) | 100,00 % | 0 |
+| Geometría continua al azar | 0,5 a 2× y ±5° | 100,00 % (99,81-100,00) | 100,00 % | 100,00 % (96,90-100,00) | 100,00 % | 0 |
+| Volteo horizontal | - | 100,00 % (99,81-100,00) | 100,00 % | 100,00 % (96,90-100,00) | 100,00 % | 0 |
+| Escena plana | JPEG 75 | 100,00 % (99,81-100,00) | 100,00 % | 100,00 % (96,90-100,00) | 100,00 % | 0 |
+| Mezcla promedio | 3 copias | 100,00 % (99,81-100,00) | 100,00 % | 100,00 % (96,90-100,00) | 100,00 % | 0 |
+| Mezcla por regiones | 3 copias | 100,00 % (99,81-100,00) | 100,00 % | 100,00 % (96,90-100,00) | 100,00 % | 0 |
+| Mezcla ponderada | 3 copias, pesos 0,6 / 0,3 / 0,1 | 100,00 % (99,81-100,00) | 100,00 % | 100,00 % (96,90-100,00) | 100,00 % | 0 |
+| Mezcla + JPEG | 3 copias y calidad 75 | 100,00 % (99,81-100,00) | 100,00 % | 100,00 % (96,90-100,00) | 100,00 % | 0 |
+| Mezcla + escala | 2 copias y 0,75× | 100,00 % (99,81-100,00) | 100,00 % | 100,00 % (96,90-100,00) | 100,00 % | 0 |
+| Archivo limpio | JPEG 75 | - | - | - | - | 0 |
+| Archivo limpio con plantilla de otra llave | sin ataque | - | - | - | - | 0 |
+| Contenido equivocado | sin ataque | - | - | - | - | 0 |
+| Registro forzado a fallar | corrimientos, giros y escalas al azar | - | - | - | - | 0 |
+| Archivo limpio | 3 limpios mezclados | - | - | - | - | 0 |
+| Mezcla con contenido equivocado | 3 copias | - | - | - | - | 0 |
+
+Umbral en uso: 6,69 σ a ciegas y 7,03 σ con el original (teórico del plan 4,75 σ). Umbral empírico de calibración,
+1 en 1.000 sin culpable: 5,51 σ y 5,59 σ. Peor cola de inocentes observada: 6,54 σ. El histograma está en la nota.
+
+**Estado 2026-12-24: cerrado.** Se cumplen los criterios de salida medibles. La mayor baja de una fila de copia
+única contra H2 es de 0,02 puntos. Quien aporta 10 % de la mezcla casi nunca se identifica. Se corrigió un
+defecto del formato 2 que acusaba a un inocente en mezclas de tres copias. Fallos, excepciones y límites en
+[la nota de H3](notas/H3.md).
 
 ---
 
