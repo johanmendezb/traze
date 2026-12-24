@@ -156,6 +156,76 @@ pub fn filas() -> Vec<FilaVideo> {
     v
 }
 
+/// Casos fuera de la tabla, para saber dónde deja de funcionar y comprobar que el benchmark puede fallar.
+pub fn limites() -> Vec<FilaVideo> {
+    use AtaqueVideo as A;
+    let mitad = || A::Escala { factor: 0.5 };
+    let chica = || A::Escala { factor: 0.75 };
+    let jpeg = |calidad| A::JpegPorCuadro { calidad };
+    let c = A::Cadena;
+    [
+        (
+            "Un solo cuadro",
+            "JPEG 50",
+            1,
+            c(vec![A::Duracion { cuadros: 1 }, jpeg(50)]),
+        ),
+        (
+            "Un solo cuadro",
+            "escala 0,75× y JPEG 75",
+            1,
+            c(vec![A::Duracion { cuadros: 1 }, chica(), jpeg(75)]),
+        ),
+        ("Escala", "0,5×", 1, mitad()),
+        (
+            "Escala + JPEG",
+            "0,75× y calidad 50",
+            1,
+            c(vec![chica(), jpeg(50)]),
+        ),
+        (
+            "Escala + JPEG",
+            "0,5× y calidad 75",
+            1,
+            c(vec![mitad(), jpeg(75)]),
+        ),
+        (
+            "Escala + JPEG",
+            "0,5× y calidad 50",
+            1,
+            c(vec![mitad(), jpeg(50)]),
+        ),
+        (
+            "Recorte + escala + JPEG",
+            "75 %, 0,75× y calidad 75",
+            1,
+            c(vec![A::Recorte { fraccion: 0.75 }, chica(), jpeg(75)]),
+        ),
+        (
+            "Mezcla promedio + escala + JPEG",
+            "3 copias, 0,75× y calidad 75",
+            3,
+            c(vec![chica(), jpeg(75)]),
+        ),
+        (
+            "Mezcla promedio + JPEG",
+            "3 copias y calidad 50",
+            3,
+            jpeg(50),
+        ),
+        ("Mezcla promedio", "5 copias", 5, c(vec![])),
+        ("Mezcla promedio", "8 copias", 8, c(vec![])),
+    ]
+    .into_iter()
+    .enumerate()
+    .map(|(i, (que, p, copias, a))| FilaVideo {
+        fila: Fila::de_video(&format!("limite-{i}"), que, p, Caso::Marcada, copias),
+        ataque: Some(a),
+        mezcla: MezclaVideo::Promedio,
+    })
+    .collect()
+}
+
 /// Una copia atacada que calcula solo los cuadros que se le piden.
 pub struct Copia {
     video: Video,

@@ -116,6 +116,9 @@ struct Args {
     /// Filas de video en lugar de las de imagen.
     #[arg(long)]
     video: bool,
+    /// Con `--video`, casos fuera de la tabla que muestran dónde deja de funcionar.
+    #[arg(long, requires = "video")]
+    limites: bool,
     /// Solo los tiempos: 12 MP, o 1080p con `--video`.
     #[arg(long)]
     velocidad: bool,
@@ -1089,7 +1092,21 @@ fn inocentes_video(rs: &[Resultado]) -> String {
     t
 }
 
+fn limites_video(a: &Args, hilos: usize) -> bool {
+    let todas = video::limites();
+    let filas: Vec<_> = todas.iter().collect();
+    let pruebas = [a.pruebas.unwrap_or(400); 3];
+    let (rs, sinc) = correr_video(a, &todas, &filas, pruebas, LADOS_VIDEO, hilos);
+    let md = format!("{}\n{}\n{sinc}", tabla_md(&rs), tabla_coludidos(&rs));
+    escribir(&format!("bench-video-{VERSION_VIDEO}-limites.md"), &md);
+    println!("{md}");
+    rs.iter().all(|r| r.falsas == 0)
+}
+
 fn principal_video(a: &Args, hilos: usize) -> bool {
+    if a.limites {
+        return limites_video(a, hilos);
+    }
     let todas = video::filas();
     let elegidas: Vec<_> = (todas.iter())
         .filter(|f| (a.solo.as_ref()).map_or(true, |s| f.fila.id.starts_with(s)))
