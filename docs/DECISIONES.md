@@ -80,6 +80,27 @@ Unos 600 bits para 1.000 compradores, hasta 3 coludidos y error de 1e-3. Probabi
 con distribución arcoseno recortada y puntaje simétrico, que suma evidencia también de las posiciones
 en 0. Umbral de partida unos 4,75σ sobre la distribución de inocentes, ajustado con datos.
 
+**Ampliación 2026-12-23 (H3):** 600 posiciones y 1.024 palabras por archivo, con la arcoseno recortada a
+[0,3; 0,7].
+
+- **Puntaje:** el simétrico, lineal en la correlación sin decidir. Se divide por una desviación algo mayor que
+  la exacta, y así la cola de un inocente tiene la cota `exp(-t²/2)` (Kearns y Saul).
+- **Por qué vale en una mezcla:** la palabra de un inocente nunca entró en la imagen. Dadas las probabilidades
+  del código, es independiente de lo que se mida, sea promedio, regiones, ruido o una geometría equivocada.
+- **Umbral:** 6,69σ en ciego con un candidato y 7,03σ con el original. El 4,75σ del plan cuenta un archivo y
+  una geometría; el detector prueba miles. La calibración con datos queda por debajo de estos valores y el
+  umbral no se baja hasta ella: preferimos perder margen antes que acusar a un inocente.
+- **Más coludidos:** hallado el primero, se quita de la correlación lo que él explica y se busca el siguiente,
+  hasta tres, con un umbral que cuenta los conjuntos posibles de culpables. Entre las dos etapas, la cota de
+  acusar a algún inocente es 5e-4 por detección con hasta tres coludidos.
+- **Derivación:** probabilidades y palabras salen de HMAC con llave, versión y contenido. Cada comprador tiene
+  su propia derivación: si todas las palabras salieran de un solo generador, quien reconstruyera la suya
+  podría calcular las demás.
+- **Lo que no cubre:** mezclas que eligen el símbolo minoritario en cada posición, cuatro o más copias por
+  regiones, y tres copias reducidas y comprimidas.
+
+Detalle en docs/investigacion/2026-12-23-tardos-suave.md.
+
 ## DEC-009. Calibración separada de la medición (del plan)
 
 Al menos 10.000 pruebas por ataque. El umbral se calibra con un rango de semillas
@@ -149,6 +170,12 @@ sube el umbral unas 0,1σ. Especificación en docs/tecnico/FORMATO-DE-CARGA.md.
 marca con ella. El detector informado prueba la 2 y la 1; las doradas de la 1 no cambiaron. Una copia
 marcada con la 1 no tiene plantilla y solo se detecta con el original. La palabra de Tardos de H3, que el
 roadmap llamaba v2, pasa a ser la versión 3.
+
+**Ampliación 2026-12-23 (H3):** se marca con la versión 3, que cambia solo la palabra: misma plantilla, mismos
+coeficientes y mismo mosaico que la 2. El detector informado prueba la 3, la 2 y la 1; el ciego, la 3 y la 2,
+con una sola búsqueda de geometría. El umbral cuenta todas. Las versiones 1 y 2 son de una sola copia: si tres
+o más palabras tienen señal, el detector informa una mezcla ambigua y no acusa a nadie, porque el código
+corrector puede señalar a un comprador que no participó.
 
 **Por qué:** los archivos marcados viven años; cambiar el algoritmo no puede dejar sin detección lo
 ya entregado.

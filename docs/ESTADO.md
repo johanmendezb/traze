@@ -18,6 +18,12 @@ Lee esto primero en cada sesión nueva, luego [ROADMAP.md](ROADMAP.md) y [BACKLO
   en macOS ARM y en Linux x86-64.
 - Repositorio: github.com/johanmendezb/traze.
 
+## H3 en curso
+
+- Hecho: código de Tardos, formato de carga v3, ataques de mezcla, filas del benchmark, prototipos y
+  pruebas (también en Linux x86-64).
+- Falta: corrida de calibración, corrida completa, tamaños reales y documentos de cierre.
+
 ## Qué sigue, en orden
 
 1. Push de `desarrollo` y ver la CI en verde. La primera corrida con H2 tardó 8 min 13 s y falló por una

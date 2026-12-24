@@ -21,6 +21,15 @@ Fijado antes del primer embebedor (pendiente de PLAN.md).
 - La fila "Archivo limpio, sin marca" sortea un ataque que cambie los píxeles. Sin ataque o con solo
   recorte, un archivo limpio es idéntico al original y no acusar es trivial.
 
+- **Mezclas**: cada copia es del mismo archivo y de un comprador distinto. "Acierto" es acusar al menos a un
+  coludido real y a ningún inocente. Aparte se informa a cuántos coludidos se identifica. La meta es 80 %.
+- La mezcla por regiones sortea franjas o rectángulos de distinto tamaño, con partes iguales por copia: es el
+  reparto que menos evidencia deja.
+- En "3 limpios mezclados" cada copia limpia pasa antes por JPEG con calidad de 50 a 95. Tres limpios
+  idénticos darían el original.
+- **Umbral empírico**: con el inocente más alto de cada detección completa, el valor que deja una acusación
+  falsa por cada mil archivos. Solo calibra si la corrida usa `--calibracion`.
+
 ## Semillas
 
 - `SEMILLA_BASE = 20261213`: de ella se derivan escenas, compradores, ataques y llaves de prueba de
@@ -34,8 +43,10 @@ Fijado antes del primer embebedor (pendiente de PLAN.md).
 
 - Corrida completa: 10.000 pruebas por fila, 1.000 compradores por archivo.
 - Corrida rápida (`--rapido`, para la CI de cada commit): 200 pruebas por fila con las mismas
-  semillas; la completa corre al cerrar cada hito. Eran 1.000 en H1. Con dos modos y 36 filas,
-  1.000 no caben en 10 minutos en el equipo de GitHub.
+  semillas; la completa corre al cerrar cada hito. Eran 1.000 en H1. Con dos modos y 47 filas,
+  1.000 no caben en 10 minutos en el equipo de GitHub. Las filas sin culpable usan 60: son las más
+  lentas, y ni con 200 demuestran un 0,1 %. Seis filas que otra más dura cubre se saltan: recorte de 10 y
+  25 %, JPEG 95 y 85, 100 candidatos sin ataque y escena plana sin ataque.
 - Si la tasa de una fila de la corrida rápida llega a la meta pero su intervalo no decide, y no hay
   falsas, la fila se mide de nuevo con 1.000 pruebas y se juzga con la misma meta. Hace falta porque una
   fila de 99 % falla 4 o más de 200 una de cada siete veces. La corrida completa no amplía nada.
@@ -48,7 +59,7 @@ Fijado antes del primer embebedor (pendiente de PLAN.md).
 ## Columnas por fila
 
 `ataque, parametro, modo, pruebas, aciertos_pct, falsas_pct, margen_sigma_mediana,
-intervalo_95_aciertos, meta_aciertos, meta_falsas, cumple`
+intervalo_95_aciertos, meta_aciertos, meta_falsas, cumple, identificados, todos_pct, peor_inocente`
 
 El intervalo del 95 % es el de Wilson. Una fila cumple si el límite inferior del intervalo de
 aciertos llega a la meta y la tasa de falsas está en o bajo la meta (con 10.000 pruebas, ≤10 casos).
@@ -56,7 +67,8 @@ aciertos llega a la meta y la tasa de falsas está en o bajo la meta (con 10.000
 ## Salidas
 
 - `salidas/bench-<version>.csv` con todas las filas.
-- `salidas/bench-<version>.md` con la tabla legible, invisibilidad, puntaje de inocentes y tiempos.
+- `salidas/bench-<version>.md` con la tabla legible, coludidos identificados, umbral empírico,
+  invisibilidad, puntaje e histograma de inocentes, y tiempos.
 - `salidas/bench-<version>-tamanos.md` y un CSV por tamaño.
 - `salidas/` está fuera del repositorio; la tabla de cada hito se copia a `docs/ROADMAP.md`.
 
