@@ -6,6 +6,7 @@ members = [
     "crates/attacks",
     "crates/bench",
     "crates/cli",
+    "crates/fuzz-propio",
     "crates/service",
 ]
 

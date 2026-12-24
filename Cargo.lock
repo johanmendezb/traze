@@ -1276,6 +1276,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "traze-fuzz"
+version = "0.0.0"
+dependencies = [
+ "clap",
+ "traze-core",
+]
+
+[[package]]
 name = "traze-service"
 version = "0.0.0"
 dependencies = [

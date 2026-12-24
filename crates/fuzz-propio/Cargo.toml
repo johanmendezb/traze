@@ -1,0 +1,12 @@
+[package]
+name = "traze-fuzz"
+description = "Fuzzing propio de los lectores de entradas externas (DEC-017). No se publica."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+traze-core = { workspace = true }
+clap = { workspace = true }
