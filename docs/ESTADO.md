@@ -4,28 +4,31 @@ Lee esto primero en cada sesión nueva, luego [ROADMAP.md](ROADMAP.md) y [BACKLO
 
 ## Dónde va (2026-12-24)
 
-- H0, H1, H2 y H3 cerrados en la rama `desarrollo`. En GitHub está hasta el commit `059a922`, con la CI en verde
-  en 10 min 21 s. El cierre de H3 falta por subir.
+- H0 a H4 cerrados en la rama `desarrollo`. En GitHub está hasta H3 (`5c7b51e`), con la CI en verde en 11 min 50 s. H4
+  falta por subir.
+- **Video (H4)**: se marca y se detecta en Y4M 4:2:0 de 8 bits y en carpetas PNG. La palabra va completa en cada cuadro.
+  20 filas en meta y 0 falsas, con 10.000 pruebas a ciegas, 3.000 con el original y 3.000 sin culpable. Umbral 6,64 σ,
+  peor inocente 6,01 σ. En 1080p, 859 cuadros por segundo en un núcleo sin contar el SHA-256. No se ha probado con
+  H.264 ni otro códec real.
 - Se puede marcar una imagen y detectar al comprador con el original o sin él, tras recorte, escala,
   rotación, volteo, JPEG y varias combinaciones. Sin el original hace falta el identificador de contenido
   o una lista de candidatos (DEC-028).
 - Si se mezclan 2 o 3 copias, se identifica al menos a un coludido real. Quien aporta 10 % de la mezcla casi
   nunca se identifica.
-- Benchmark completo (10.000 pruebas por fila y modo, semilla 20261213): 48 filas en meta y 0 falsas. La
+- Benchmark completo de imagen en H3 (10.000 pruebas por fila y modo, semilla 20261213): 48 filas en meta y 0 falsas. La
   peor es escala con JPEG en ciego, 99,04 % de aciertos. PSNR medio 45,65 dB, SSIM medio 0,9866. En 12 MP,
   marcar toma 16 ms y detectar a ciegas entre 22 y 334 ms, en un hilo.
-- Umbral de 6,69 σ a ciegas y 7,03 σ con el original. Peor inocente visto, 6,54 σ.
+- Umbral en imagen de 6,69 σ a ciegas y 7,03 σ con el original. Peor inocente visto, 6,54 σ.
 - Tamaños reales medidos aparte: 1080x1350 con 2.000 pruebas por fila y 4000x3000 con 120.
 - Se marca con el formato de carga v3. La v2 se sigue detectando en los dos modos y la v1 con el original.
-- Verificado con fmt, clippy, `cargo test --workspace` y `traze-bench --exigir-metas`. Las doradas pasan
+- Verificado con fmt, clippy, `cargo test --workspace` y `traze-bench --exigir-metas` rápido, de imagen y de video. Las doradas pasan
   en macOS ARM y en Linux x86-64.
 - Repositorio: github.com/johanmendezb/traze.
 
 ## Qué sigue, en orden
 
-1. Push de `desarrollo` y ver la CI en verde. La corrida rápida se recortó otra vez para quedar bajo 10 min y ese
-   tiempo falta comprobarlo.
-2. H4, video. Reparte la palabra de Tardos en segmentos de cuadros. Fuzzing del lector Y4M antes de cerrar.
+1. Push de `desarrollo` y ver la CI en verde. Ahora son trabajos paralelos y falta comprobar que cada uno baje de 10 min.
+2. Medir video con un códec real antes de prometer nada sobre redes. El JPEG por cuadro no lo imita.
 3. Modelo de amenazas y análisis de incriminación (E11-T001 y E11-T002), abiertos desde H3.
 4. Prototipos comparativos de E8 que H1 dejó abiertos.
 5. Antes de H5: reducir y comprimir a la vez rompe el modo ciego (0,5× con JPEG 75 detecta 17 % en H2). Con tres
@@ -44,7 +47,10 @@ Lee esto primero en cada sesión nueva, luego [ROADMAP.md](ROADMAP.md) y [BACKLO
 - Una mezcla puede fabricar la palabra de un inocente si el código es lineal. Todo formato nuevo se prueba con
   tres copias promediadas y JPEG antes de darlo por bueno.
 - El umbral teórico de un código supone una sola prueba por archivo. Hay que contar cada geometría que se busca.
-- La corrida completa tarda 78 min y los tamaños reales 143 min. Congelar el detector antes de lanzarlas.
+- Los cuadros de un clip no son evidencia independiente. Se suman las correlaciones y se normaliza una vez. Sumar
+  puntajes por cuadro llegó a 23 σ en un inocente.
+- Con 0 falsas hacen falta 3.000 pruebas para decir menos de 0,1 %. Muchas llaves sobre pocos clips no las reemplazan.
+- La corrida completa de imagen tarda 78 min, los tamaños reales 143 min y video 130 min. Congelar el detector antes de lanzarlas.
 
 ## Reglas que no se olvidan
 

@@ -82,6 +82,6 @@ materializados se anotan con fecha y lo que se hizo. Los IDs son fijos.
 - **R-28**: la corrida completa de video también pasa de 2 h. La CI se separó en trabajos paralelos y su
   tiempo en GitHub falta comprobarlo.
 - **Cuadros parecidos entre sí**: tratarlos como evidencia independiente acusa a inocentes. Cubierto con una
-  sola normalización por la energía de la suma (DEC-014).
+  sola normalización por la energía de la suma (DEC-008).
 - **Códecs reales**: no se ha probado H.264 ni AV1, que quitan detalle de otra forma que el JPEG por cuadro. Tampoco
   zoom ni recorte que cambien durante el clip. Queda para H5 y H6.

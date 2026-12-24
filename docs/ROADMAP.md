@@ -38,7 +38,7 @@ Convenciones de las tablas (detalle en [BENCHMARK.md](BENCHMARK.md)):
 | H1 | Rebanada difícil en imagen | XL | Hecho. Casi todo el núcleo de señal nace aquí: color, DCT, máscara, espectro, código corrector, registro, métricas, ataques, synth y bench. |
 | H2 | Resincronización ciega | L | Hecho. FFT, plantilla, log-polar y búsqueda; investigación con riesgo alto. |
 | H3 | Colusión con Tardos | M | Hecho. Matemática conocida; la dificultad es la calibración y la salida suave degradada. |
-| H4 | Video | L | Y4M, reparto temporal, sincronía de cuadros y velocidad 1080p. |
+| H4 | Video | L | Y4M, palabra en cada cuadro, sincronía de cuadros y velocidad 1080p. |
 | H5 | Pantalla y mensajería | L | Simulador de captura creíble y el ataque más duro del plan. |
 | H6 | Integración y códec propio | XL | Códec entre cuadros, tres capas, servicio HTTP, contenedor, CI completa. |
 | H7 | Endurecimiento | L | Seguridad, fuzzing, rendimiento final, auditoría de dependencias. |
@@ -459,11 +459,11 @@ defecto del formato 2 que acusaba a un inocente en mezclas de tres copias. Fallo
 
 ## H4. Video
 
-**Objetivo:** marcar y detectar clips sintéticos con la palabra repartida en el tiempo, resistiendo
+**Objetivo:** marcar y detectar clips sintéticos con la palabra completa en cada cuadro, resistiendo
 cuadros perdidos, cambio de ritmo y recompresión por cuadro, más rápido que el tiempo real.
 
 **Alcance:** lector y escritor Y4M y PNG propios, generador de video sintético (paneo, objetos en
-movimiento, cortes), reparto temporal de la palabra, resincronización de cuadros por rasgos, cuadros
+movimiento, cortes), palabra completa en cada cuadro (DEC-014), resincronización de cuadros por rasgos, cuadros
 perdidos, cambio de ritmo y JPEG por cuadro, paralelismo por cuadro.
 
 **Fuera:** audio, contenedores MP4 y MOV, Y4M de 10 bits.
@@ -480,24 +480,48 @@ perdidos, cambio de ritmo y JPEG por cuadro, paralelismo por cuadro.
 **Riesgos y mitigación:** R-12 (cortes de escena rompen la sincronía), R-14 (1080p lento), R-15 (lector
 Y4M vulnerable).
 
-**Entregables:** `video::y4m`, `video` con reparto temporal, generador de video en `traze-synth`,
+**Entregables:** `video::y4m`, `video`, generador de video en `traze-synth`,
 tabla.
 
-| Ataque | Parámetro | Ciego: aciertos | Ciego: falsas | Ciego: margen | Informado: aciertos | Informado: falsas |
-|---|---|---|---|---|---|---|
-| Sin ataque | - | | | | | |
-| Cuadros perdidos | 10 % / 30 % | | | | | |
-| Cuadros perdidos en ráfaga | 1 s seguido | | | | | |
-| Cambio de ritmo | 0,8× / 1,25× | | | | | |
-| Cambio de cuadros por segundo | 30 a 24 | | | | | |
-| JPEG por cuadro | 75 / 50 | | | | | |
-| Recorte de duración | solo 3 s del clip | | | | | |
-| Recorte espacial + escala | 25 % y 0,75× | | | | | |
-| Reordenamiento por escenas | 3 cortes permutados | | | | | |
-| Mezcla de copias | 2 / 3 | | | | | |
-| Clip limpio | sin marca | - | | - | - | |
+| Ataque | Parámetro | Ciego: aciertos | Ciego: falsas | Ciego: margen | Informado: aciertos | Informado: falsas | Informado: margen |
+|---|---|---|---|---|---|---|---|
+| Sin ataque | - | 100,00 % | 0,00 % (0) | 14,9 σ | 100,00 % | 0,00 % (0) | 15,6 σ |
+| Cuadros perdidos | 10 % | 100,00 % | 0,00 % (0) | 15,0 σ | 100,00 % | 0,00 % (0) | 15,6 σ |
+| Cuadros perdidos | 30 % | 100,00 % | 0,00 % (0) | 15,0 σ | 100,00 % | 0,00 % (0) | 15,6 σ |
+| Cuadros perdidos en ráfaga | 1 s seguido | 100,00 % | 0,00 % (0) | 15,0 σ | 100,00 % | 0,00 % (0) | 15,6 σ |
+| Cambio de ritmo | 0,8× | 100,00 % | 0,00 % (0) | 15,0 σ | 100,00 % | 0,00 % (0) | 15,6 σ |
+| Cambio de ritmo | 1,25× | 100,00 % | 0,00 % (0) | 14,9 σ | 100,00 % | 0,00 % (0) | 15,6 σ |
+| Cambio de cuadros por segundo | 30 a 24 | 100,00 % | 0,00 % (0) | 15,0 σ | 100,00 % | 0,00 % (0) | 15,6 σ |
+| JPEG por cuadro | 75 | 100,00 % | 0,00 % (0) | 14,6 σ | 100,00 % | 0,00 % (0) | 15,4 σ |
+| JPEG por cuadro | 50 | 100,00 % | 0,00 % (0) | 14,2 σ | 100,00 % | 0,00 % (0) | 15,2 σ |
+| Recorte de duración | solo 3 s del clip | 100,00 % | 0,00 % (0) | 14,7 σ | 100,00 % | 0,00 % (0) | 15,4 σ |
+| Recorte espacial + escala | 25 % y 0,75× | 100,00 % | 0,00 % (0) | 14,0 σ | 100,00 % | 0,00 % (0) | 14,8 σ |
+| Reordenamiento por escenas | 3 cortes permutados | 100,00 % | 0,00 % (0) | 15,0 σ | 100,00 % | 0,00 % (0) | 15,6 σ |
+| Todo junto | 3 s, 30 % perdidos, recorte 25 %, escala 0,75× y JPEG 75 | 99,99 % | 0,00 % (0) | 11,4 σ | 100,00 % | 0,00 % (0) | 12,9 σ |
+| Mezcla promedio | 2 copias | 100,00 % | 0,00 % (0) | 8,2 σ | 100,00 % | 0,00 % (0) | 8,7 σ |
+| Mezcla promedio | 3 copias | 100,00 % | 0,00 % (0) | 5,2 σ | 100,00 % | 0,00 % (0) | 5,7 σ |
+| Mezcla por tramos | 2 copias | 100,00 % | 0,00 % (0) | 11,5 σ | 100,00 % | 0,00 % (0) | 12,6 σ |
+| Mezcla por tramos | 3 copias | 100,00 % | 0,00 % (0) | 8,8 σ | 100,00 % | 0,00 % (0) | 10,6 σ |
+| Clip limpio | sin marca, ataque al azar | - | 0,00 % (0) | - | - | 0,00 % (0) | - |
+| Llave equivocada | ataque al azar | - | 0,00 % (0) | - | - | 0,00 % (0) | - |
+| Contenido equivocado | ataque al azar | - | 0,00 % (0) | - | - | 0,00 % (0) | - |
 
-Velocidad 1080p: ___ cuadros por segundo en un núcleo; ___ con todos los núcleos.
+Clips de 10 s en 480x270, semilla 20261213. Pruebas por fila: 10.000 a ciegas, 3.000 con el original y 3.000 sin
+culpable. Con 0 falsas en 3.000 la tasa queda bajo 0,1 % con 95 % de confianza, sin holgura.
+
+Umbral: 6,64 σ en los dos modos. Peor inocente: 6,01 σ sin culpable y 5,61 σ con culpable.
+
+Velocidad 1080p: 859 cuadros por segundo en un núcleo y 4.150 con todos (15 hilos), leyendo y escribiendo Y4M en
+memoria. `traze embed` calcula antes el SHA-256 del archivo, a 130 por segundo, y eso lo deja en unos 113.
+
+Lector Y4M: ida y vuelta idéntica y 1 millón de entradas mutadas sin fallos. Parpadeo: la amplitud cambia 1,38 % entre
+cuadros con cámara fija y 2,03 % en movimiento.
+
+En 1920x1080, 80 pruebas por fila y 40 sin culpable: 100 % de aciertos y 0 falsas. No alcanza para afirmar 0,1 %.
+
+**Estado 2026-12-24: cerrado.** Se cumplen los criterios de salida medibles. La palabra no se reparte en el tiempo
+porque la medición mostró que no conviene. No se ha probado ningún códec real como H.264. Fallos, excepciones y
+límites en [la nota de H4](notas/H4.md).
 
 ---
 
