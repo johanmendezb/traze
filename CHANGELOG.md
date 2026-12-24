@@ -1,5 +1,23 @@
 # Cambios
 
+## H4 (2026-12-24), sin publicar
+
+### Agregado
+- Marca y detección en video, sobre Y4M 4:2:0 de 8 bits y carpetas de cuadros PNG numerados.
+- Detección sin el original tras quitar, repetir o reordenar cuadros, cambiar el ritmo, recortar, reducir y
+  comprimir cada cuadro. Con el original, además se empareja cada cuadro con el suyo.
+- `traze embed` y `traze detect` aceptan video. `embed --hilos` elige los hilos y la salida es idéntica con cualquiera.
+- Lector Y4M propio con límites comprobados antes de reservar memoria, y un programa que lo prueba con entradas mutadas.
+- Benchmark de video con sus ataques, parpadeo, sincronía y velocidad en 1080p.
+
+### Cambiado
+- La palabra va completa en cada cuadro. El plan la repartía en segmentos y la medición mostró que no hacía falta.
+- La CI corre pruebas, imagen y video en trabajos paralelos.
+
+### Seguridad
+- La evidencia de todos los cuadros se normaliza una sola vez. Sumar un puntaje por cuadro acusaba a inocentes.
+- La CLI se niega a escribir encima del archivo de entrada.
+
 ## H3 (2026-12-24), sin publicar
 
 ### Agregado

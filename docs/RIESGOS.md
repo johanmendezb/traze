@@ -70,3 +70,18 @@ materializados se anotan con fecha y lo que se hizo. Los IDs son fijos.
 - **R-23**: Tardos no lo resuelve. Sigue para H7.
 - **R-28**: se materializó en parte. La corrida completa tarda 78 min y los tamaños reales 143 min, que pasa la
   señal de 2 h. La corrida semanal en la CI no existe todavía. La rápida llegó a 22 min en GitHub y bajó a 10 min 21 s.
+
+## Revisión al cerrar H4 (2026-12-24)
+
+- **R-12**: no afecta al modo ciego, que no usa el orden de los cuadros. Con el original, la sincronía aguanta
+  cortes permutados. La cifra de cada fila está en la [nota de H4](notas/H4.md).
+- **R-14**: no se materializó. Marcar 1080p va muy por encima de 30 cuadros por segundo en un núcleo.
+- **R-15**: cubierto para Y4M con 1 millón de entradas mutadas sin fallos. Faltan los decodificadores de H6.
+- **R-23**: es más grave en video. Un solo clip da cientos de cuadros con la misma huella, y promediar 100 la estima
+  con correlación 0,78. No se probó restarla. Repartir la palabra no lo evitaba. Sigue para H7.
+- **R-28**: la corrida completa de video también pasa de 2 h. La CI se separó en trabajos paralelos y su
+  tiempo en GitHub falta comprobarlo.
+- **Cuadros parecidos entre sí**: tratarlos como evidencia independiente acusa a inocentes. Cubierto con una
+  sola normalización por la energía de la suma (DEC-014).
+- **Códecs reales**: no se ha probado H.264 ni AV1, que quitan detalle de otra forma que el JPEG por cuadro. Tampoco
+  zoom ni recorte que cambien durante el clip. Queda para H5 y H6.
