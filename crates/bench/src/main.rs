@@ -30,6 +30,7 @@ pub const SEMILLA_BASE: u64 = 20_261_213;
 pub const SEMILLA_CALIBRACION: u64 = 0xCA11_B000_0000_0000;
 
 const VERSION: &str = "h3";
+const VERSION_VIDEO: &str = "h4";
 const LADO: u32 = 256;
 const META_FALSAS: f64 = 0.001;
 const META_MS_12MP: f64 = 300.0;
@@ -115,10 +116,7 @@ struct Args {
     /// Filas de video en lugar de las de imagen.
     #[arg(long)]
     video: bool,
-    /// Lados de los clips de `--video`, como 480x270.
-    #[arg(long)]
-    lados: Option<String>,
-    /// Solo los tiempos de 12 MP.
+    /// Solo los tiempos: 12 MP, o 1080p con `--video`.
     #[arg(long)]
     velocidad: bool,
     /// Pruebas por fila, para iterar. La tabla de cierre usa siempre las de la corrida completa.
@@ -266,7 +264,7 @@ fn resumir<'a>(a: &Args, f: &'a Fila, modo: Modo, p: &[Prueba], t0: Instant) -> 
     let todos = p.iter().filter(|p| p.identificados == f.copias).count();
     let e = p99(&errores);
     eprintln!(
-        "  {:<22} {:<9} aciertos {:>6.2} %  falsas {:>3}  margen {:>5.1} (mín {:>5.1}, máx {:>5.1})  {}  p99 {:.2} % {:.2}°  ({:.0} s){}{}",
+        "  {:<22} {:<9} aciertos {:>6.2} %  falsas {:>3}  margen {:>5.1} (mín {:>5.1}, máx {:>5.1})  {}{}  ({:.0} s){}{}",
         f.id,
         nombre(modo),
         pct(aciertos, n),
@@ -275,8 +273,7 @@ fn resumir<'a>(a: &Args, f: &'a Fila, modo: Modo, p: &[Prueba], t0: Instant) -> 
         m[0],
         m[n - 1],
         if cumple { "cumple" } else { "NO CUMPLE" },
-        100.0 * e.0,
-        e.1,
+        if e.0.is_finite() { format!("  p99 {:.2} % {:.2}°", 100.0 * e.0, e.1) } else { String::new() },
         t0.elapsed().as_secs_f64(),
         if nulos > 0 { format!("  {nulos} sin residuo") } else { String::new() },
         if f.copias > 1 && !f.sin_culpable() {
@@ -888,43 +885,277 @@ fn principal(a: &Args, todas: &[Fila], ataques: &[Ataque], hilos: usize) -> bool
 
 /// Clips de la tabla de video: un dieciseisavo del área de 1080p.
 const LADOS_VIDEO: (usize, usize) = (480, 270);
+/// Pruebas por fila de video: a ciegas, con el original y sin culpable (las dos últimas en los dos modos).
+/// Con 3.000 sin falsas, la tasa queda bajo 0,1 % con 95 % de confianza.
+const PRUEBAS_VIDEO: [usize; 3] = [10_000, 3_000, 3_000];
+/// Las mínimas para que una fila sin fallos demuestre 95 % son 73.
+const PRUEBAS_VIDEO_RAPIDAS: [usize; 3] = [100, 75, 10];
+/// Grupo pequeño en 1080p de verdad.
+const PRUEBAS_1080: [usize; 3] = [80, 80, 40];
+const FILAS_1080: [&str; 8] = [
+    "v-ninguno",
+    "v-jpeg-50",
+    "v-duracion",
+    "v-recorte-escala",
+    "v-todo",
+    "v-mezcla-promedio-3",
+    "v-limpio",
+    "v-contenido",
+];
+/// Filas de video que la corrida rápida salta: otra más dura cubre lo mismo.
+const VIDEO_CUBIERTAS: [&str; 6] = [
+    "v-perdidos-10",
+    "v-rafaga",
+    "v-ritmo-08",
+    "v-jpeg-75",
+    "v-mezcla-promedio-2",
+    "v-mezcla-tramos-2",
+];
+const META_CPS_1080: f64 = 30.0;
+/// Cambio medio de amplitud entre cuadros vecinos, en % (E7-T006).
+const META_PARPADEO: f64 = 10.0;
 
-fn principal_video(a: &Args, hilos: usize) -> bool {
-    let lados = (a.lados.as_deref())
-        .and_then(|s| s.split_once('x'))
-        .and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?)))
-        .unwrap_or(LADOS_VIDEO);
-    let n = a.pruebas.unwrap_or(200);
-    let todas = video::filas();
+fn texto_velocidad_video(v: &video::Velocidad, hilos: usize) -> String {
+    let d = v.deteccion;
+    format!(
+        "Marcar 1080p, cuadros por segundo, clip de 3 s en memoria, medianas.\n\n| Paso | Cuadros por segundo |\n|---|---|\n| Marcar el plano Y, un núcleo | {} |\n| Leer Y4M, marcar y escribir, un núcleo | {} |\n| Leer Y4M, marcar y escribir, {hilos} hilos | {} |\n| SHA-256 del clip, que `embed` calcula antes | {} |\n\n| Detección en 1080p, un núcleo | Ciega | Con el original |\n|---|---|---|\n| Clip marcado de 3 s | {} s | {} s |\n| Clip limpio de 3 s (busca todo) | {} s | {} s |\n",
+        coma(v.marcar, 0),
+        coma(v.completo[0], 0),
+        coma(v.completo[1], 0),
+        coma(v.resumen, 0),
+        coma(d[0][0], 2),
+        coma(d[0][1], 2),
+        coma(d[1][0], 2),
+        coma(d[1][1], 2)
+    )
+}
+
+/// PSNR, SSIM y parpadeo de los clips marcados. Devuelve el texto y si cumple.
+fn calidad_video(a: &Args, n: usize, lados: (usize, usize), hilos: usize) -> (String, bool) {
+    let v = en_paralelo(n, hilos, |i| video::calidad(a.semilla, i as u64, lados));
+    let todos = |f: fn(&video::Calidad) -> &Vec<f64>| -> (f64, f64) {
+        let x: Vec<f64> = v.iter().flat_map(|c| f(c).iter().copied()).collect();
+        let media = x.iter().sum::<f64>() / x.len() as f64;
+        (media, x.iter().copied().fold(f64::INFINITY, f64::min))
+    };
+    let (p, s) = (todos(|c| &c.psnr), todos(|c| &c.ssim));
+    let mut t = format!(
+        "Invisibilidad por cuadro en {n} clips: PSNR medio {} dB (mínimo {}), SSIM medio {} (mínimo {}).\n\n| Parpadeo entre cuadros vecinos | Cambio medio de amplitud por bloque | Bloques que cambian más de 10 % | Cambio de la huella | Aumento de la diferencia entre cuadros |\n|---|---|---|---|---|\n",
+        coma(p.0, 2),
+        coma(p.1, 2),
+        coma(s.0, 4),
+        coma(s.1, 4)
+    );
+    let mut ok = p.0 >= 40.0 && s.0 >= 0.98;
+    for (k, que) in ["Cámara fija", "Cámara en movimiento"].iter().enumerate() {
+        let q = v
+            .iter()
+            .fold(video::Parpadeo::default(), |s, c| s.juntar(&c.parpadeo[k]));
+        let _ = writeln!(
+            t,
+            "| {que} | {} % | {} % | {} % | {} % |",
+            coma(q.cambio(), 2),
+            coma(q.grandes(), 2),
+            coma(q.salto(), 1),
+            coma(q.exceso(), 2)
+        );
+        ok &= q.cambio() < META_PARPADEO;
+    }
+    (t, ok)
+}
+
+/// Cola del puntaje acumulado de pocos clips con muchas llaves.
+fn cola_video(
+    a: &Args,
+    clips: usize,
+    llaves: usize,
+    lados: (usize, usize),
+    hilos: usize,
+) -> String {
+    let mut t = format!(
+        "Puntaje acumulado de 20 cuadros con {llaves} llaves al azar por clip y 1.024 compradores inocentes por llave. \"Como si fueran independientes\" suma un puntaje por cuadro y divide por la raíz de 20.\n\n| Clip | Puntajes | Media | Varianza | Sobre 3 σ | Sobre 4 σ | Sobre 4,75 σ | Máximo | Máximo con cota | Varianza como si fueran independientes | Su máximo |\n|---|---|---|---|---|---|---|---|---|---|---|\n| gaussiana ideal | - | 0 | 1 | 1,3e-3 | 3,2e-5 | 1,0e-6 | - | - | 1 | - |\n"
+    );
+    for (marcado, que) in [(false, "limpios"), (true, "marcados con otra llave")] {
+        let sumas = en_paralelo(clips, hilos, |i| {
+            video::sumas_de_un_clip(a.semilla, i as u64, lados, marcado)
+        });
+        let v = en_paralelo(clips * llaves, hilos, |i| {
+            video::cola(&sumas[i % clips], a.semilla, i as u64)
+        });
+        // La varianza de cada clip por separado: si uno solo la inflara, el promedio lo taparía.
+        let peor = (0..clips)
+            .map(|k| {
+                let c = (v.iter().skip(k).step_by(clips))
+                    .fold(video::Cola::default(), |s, c| s.juntar(c));
+                c.cuadrados / c.n
+            })
+            .fold(0.0, f64::max);
+        let c = v.iter().fold(video::Cola::default(), |s, c| s.juntar(c));
+        let e = |v: f64| format!("{:.1e}", v / c.n).replace('.', ",");
+        let _ = writeln!(
+            t,
+            "| {clips} {que} | {:.0} | {} | {} (peor clip {}) | {} | {} | {} | {} | {} | {} | {} |",
+            c.n,
+            coma(c.suma / c.n, 4),
+            coma(c.cuadrados / c.n, 3),
+            coma(peor, 3),
+            e(c.sobre[0]),
+            e(c.sobre[1]),
+            e(c.sobre[2]),
+            coma(c.maximo, 2),
+            coma(c.maximo_cota, 2),
+            coma(c.ingenuo / c.n, 2),
+            coma(c.maximo_ingenuo, 1)
+        );
+    }
+    t
+}
+
+fn correr_video<'a>(
+    a: &Args,
+    todas: &'a [video::FilaVideo],
+    filas: &[&'a video::FilaVideo],
+    pruebas: [usize; 3],
+    lados: (usize, usize),
+    hilos: usize,
+) -> (Vec<Resultado<'a>>, String) {
     let mut rs = Vec::new();
-    for f in (todas.iter()).filter(|f| (a.solo.as_ref()).map_or(true, |s| f.fila.id.starts_with(s)))
-    {
-        for modo in MODOS {
+    let mut sinc = String::from("| Ataque | Parámetro | Cuadros emparejados | Con el suyo | Acusado sin recurrir al modo ciego |\n|---|---|---|---|---|\n");
+    for (f, modo) in filas.iter().flat_map(|f| MODOS.map(|m| (*f, m))) {
+        let n = match (f.fila.sin_culpable(), modo) {
+            (true, _) => pruebas[2],
+            (_, Modo::Informado) => pruebas[1],
+            _ => pruebas[0],
+        };
+        let correr = |n| {
             let t0 = Instant::now();
             let v = en_paralelo(n, hilos, |i| {
-                video::una_prueba(f, modo, a.semilla, i as u64, lados, &todas)
+                video::una_prueba(f, modo, a.semilla, i as u64, lados, todas)
             });
             let p: Vec<Prueba> = v.iter().map(|v| v.prueba).collect();
-            let r = resumir(a, &f.fila, modo, &p, t0);
-            if modo == Modo::Informado {
-                let (c, t) = v
-                    .iter()
-                    .fold((0, 0), |s, v| (s.0 + v.correctas, s.1 + v.parejas));
-                eprintln!(
-                    "      emparejados bien {:.2} %, por residuo {:.2} %",
-                    pct(c, t.max(1)),
-                    pct(v.iter().filter(|v| v.por_residuo).count(), n)
-                );
-            }
-            eprintln!(
-                "      peor inocente {:.2}",
-                r.inocentes.iter().copied().fold(0.0, f64::max)
-            );
-            rs.push(r);
+            (resumir(a, &f.fila, modo, &p, t0), v)
+        };
+        let (mut r, mut v) = correr(n);
+        if a.rapido && !f.fila.sin_culpable() && indecisa(r.aciertos, r.falsas, n, f.fila.meta()) {
+            (r, v) = correr(4 * n);
         }
+        if modo == Modo::Informado && f.fila.caso != filas::Caso::OriginalEquivocado {
+            let (c, t) = (v.iter()).fold((0, 0), |s, v| (s.0 + v.correctas, s.1 + v.parejas));
+            let directas = v.iter().filter(|v| v.por_residuo).count();
+            let _ = writeln!(
+                sinc,
+                "| {} | {} | {t} | {} % | {} |",
+                f.fila.ataque,
+                f.fila.parametro,
+                coma(pct(c, t.max(1)), 2),
+                if f.fila.sin_culpable() {
+                    "-".into()
+                } else {
+                    coma(pct(directas, v.len()), 2) + " %"
+                }
+            );
+        }
+        rs.push(r);
     }
-    println!("{}", tabla_md(&rs));
-    rs.iter().all(|r| r.cumple)
+    (rs, sinc)
+}
+
+/// Peor inocente de cada modo contra su umbral.
+fn inocentes_video(rs: &[Resultado]) -> String {
+    let mut t = String::from("| Modo | Detecciones sin culpable | Peor inocente | Detecciones con culpable | Peor inocente | Umbral |\n|---|---|---|---|---|---|\n");
+    for modo in MODOS {
+        let de = |sin: bool| -> (usize, f64) {
+            let v = (rs.iter()).filter(|r| r.modo == modo && r.fila.sin_culpable() == sin);
+            v.flat_map(|r| &r.inocentes)
+                .fold((0, 0.0), |s, u| (s.0 + 1, f64::max(s.1, *u)))
+        };
+        let (s, c) = (de(true), de(false));
+        let u = if modo == Modo::Ciego {
+            traze_core::video::ciego::umbral(1, 1)
+        } else {
+            traze_core::video::informado::umbral(1)
+        };
+        let _ = writeln!(
+            t,
+            "| {} | {} | {} σ | {} | {} σ | {} σ |",
+            nombre(modo),
+            s.0,
+            coma(s.1, 2),
+            c.0,
+            coma(c.1, 2),
+            coma(u, 2)
+        );
+    }
+    t
+}
+
+fn principal_video(a: &Args, hilos: usize) -> bool {
+    let todas = video::filas();
+    let elegidas: Vec<_> = (todas.iter())
+        .filter(|f| (a.solo.as_ref()).map_or(true, |s| f.fila.id.starts_with(s)))
+        .filter(|f| !(a.rapido && VIDEO_CUBIERTAS.contains(&f.fila.id.as_str())))
+        .collect();
+    let base = if a.rapido {
+        PRUEBAS_VIDEO_RAPIDAS
+    } else {
+        PRUEBAS_VIDEO
+    };
+    let pruebas = a.pruebas.map_or(base, |n| [n; 3]);
+    let (w, h) = LADOS_VIDEO;
+    let (rs, sinc) = correr_video(a, &todas, &elegidas, pruebas, (w, h), hilos);
+    let mut ok = rs.iter().all(|r| r.cumple);
+    let mut md = format!(
+        "# Benchmark de video {VERSION_VIDEO}\n\nSemilla {}. Clips de {w}x{h}, {} cuadros a 30 por segundo, 3 cortes, {COMPRADORES} compradores. Pruebas por fila: {} a ciegas, {} con el original y {} sin culpable.\n\n{}\n{}\nSincronía contra el original, con un cuadro de margen.\n\n{sinc}\n{}\n",
+        a.semilla,
+        video::CUADROS,
+        pruebas[0],
+        pruebas[1],
+        pruebas[2],
+        tabla_md(&rs),
+        tabla_coludidos(&rs),
+        inocentes_video(&rs)
+    );
+    let sufijo = if a.solo.is_some() { "-parcial" } else { "" };
+    escribir(
+        &format!("bench-video-{VERSION_VIDEO}{sufijo}.csv"),
+        &tabla_csv(&rs),
+    );
+    if a.solo.is_none() {
+        let (t, bien) = calidad_video(a, if a.rapido { 20 } else { 200 }, (w, h), hilos);
+        let _ = writeln!(md, "{t}");
+        ok &= bien;
+        let (clips, llaves) = if a.rapido { (4, 200) } else { (30, 10_000) };
+        let _ = writeln!(md, "{}", cola_video(a, clips, llaves, (w, h), hilos));
+        let v = video::velocidad(a.semilla, hilos);
+        md.push_str(&texto_velocidad_video(&v, hilos));
+        ok &= v.marcar >= META_CPS_1080 && v.completo[0] >= META_CPS_1080;
+    }
+    if !a.rapido && a.solo.is_none() {
+        let f: Vec<_> = (todas.iter())
+            .filter(|f| FILAS_1080.contains(&f.fila.id.as_str()))
+            .collect();
+        let pruebas = a.pruebas.map_or(PRUEBAS_1080, |n| [n; 3]);
+        let (rs, sinc) = correr_video(a, &todas, &f, pruebas, (1920, 1080), hilos.min(12));
+        ok &= rs
+            .iter()
+            .all(|r| r.falsas == 0 && (r.fila.sin_culpable() || r.ic.1 >= r.fila.meta()));
+        let _ = write!(
+            md,
+            "\n## 1920x1080\n\n{} pruebas por fila y {} sin culpable. No alcanzan para afirmar 0,1 % de falsas.\n\n{}\n{}\n{sinc}\n{}\n",
+            pruebas[0],
+            pruebas[2],
+            tabla_md(&rs),
+            tabla_coludidos(&rs),
+            inocentes_video(&rs)
+        );
+        escribir(
+            &format!("bench-video-{VERSION_VIDEO}-1920x1080.csv"),
+            &tabla_csv(&rs),
+        );
+    }
+    escribir(&format!("bench-video-{VERSION_VIDEO}{sufijo}.md"), &md);
+    println!("{md}");
+    ok
 }
 
 fn main() {
@@ -935,6 +1166,11 @@ fn main() {
     let hilos = a
         .hilos
         .unwrap_or_else(|| std::thread::available_parallelism().map_or(1, |v| v.get()));
+    if a.velocidad && a.video {
+        let v = video::velocidad(a.semilla, hilos);
+        println!("{}", texto_velocidad_video(&v, hilos));
+        return;
+    }
     if a.velocidad {
         println!(
             "{}",
@@ -989,7 +1225,8 @@ mod pruebas {
     fn semillas_de_calibracion_y_medicion_no_se_cruzan() {
         let mut vistas = std::collections::HashSet::new();
         for base in [SEMILLA_BASE, SEMILLA_CALIBRACION] {
-            for f in filas::filas() {
+            let video = video::filas().into_iter().map(|f| f.fila);
+            for f in filas::filas().into_iter().chain(video) {
                 for i in 0..10_000 {
                     assert!(vistas.insert(semilla_prueba(base, &f.id, i)));
                 }

@@ -4,9 +4,14 @@
 use image::GrayImage;
 use traze_attacks::{AtaqueVideo, Plan};
 use traze_core::{
+    acusar::{self, Codigo, LONGITUD},
+    ciego::Suma,
+    espectro::Ensanchado,
+    mascara::Reparto,
+    metricas,
     rng::Rng,
-    video::{ciego, informado, y4m::a_luma, Clip, Marcador},
-    Deteccion, IdContenido, LlaveCliente, Modo, PlanoY, Resultado,
+    video::{ciego, informado, marcar::pesos_y, y4m::a_luma, Clip, Marcador},
+    Deteccion, IdContenido, LlaveCliente, Modo, PlanoY, Resultado, VersionAlgoritmo,
 };
 use traze_synth::Video;
 
@@ -339,5 +344,273 @@ pub fn una_prueba(
         parejas: informe.parejas.len(),
         correctas,
         por_residuo: informe.por_residuo,
+    }
+}
+
+/// Cambios de la huella entre cuadros vecinos de la misma toma.
+#[derive(Clone, Default)]
+pub struct Parpadeo {
+    /// Bloques comparados, suma del cambio relativo de amplitud y cuántos pasan de 10 %.
+    bloques: f64,
+    cambio: f64,
+    grandes: f64,
+    /// Sumas de cuadrados: huella, su cambio entre vecinos, y cambio del clip sin marcar y marcado.
+    huella: f64,
+    salto: f64,
+    antes: f64,
+    despues: f64,
+}
+
+impl Parpadeo {
+    pub fn juntar(mut self, o: &Self) -> Self {
+        self.bloques += o.bloques;
+        self.cambio += o.cambio;
+        self.grandes += o.grandes;
+        self.huella += o.huella;
+        self.salto += o.salto;
+        self.antes += o.antes;
+        self.despues += o.despues;
+        self
+    }
+    /// Cambio medio de amplitud de un bloque, en %.
+    pub fn cambio(&self) -> f64 {
+        100.0 * self.cambio / self.bloques
+    }
+    /// Bloques cuya amplitud cambia más de 10 %, en %.
+    pub fn grandes(&self) -> f64 {
+        100.0 * self.grandes / self.bloques
+    }
+    /// Raíz del cambio de la huella sobre la raíz de la huella, en %.
+    pub fn salto(&self) -> f64 {
+        100.0 * (self.salto / self.huella).sqrt()
+    }
+    /// Cuánto sube la diferencia entre cuadros vecinos por culpa de la marca, en %.
+    pub fn exceso(&self) -> f64 {
+        100.0 * ((self.despues / self.antes).sqrt() - 1.0)
+    }
+}
+
+#[derive(Default)]
+pub struct Calidad {
+    pub psnr: Vec<f64>,
+    pub ssim: Vec<f64>,
+    /// Cámara fija y cámara en movimiento.
+    pub parpadeo: [Parpadeo; 2],
+}
+
+/// Invisibilidad y parpadeo de un clip marcado, sobre 20 pares de cuadros vecinos.
+pub fn calidad(base: u64, indice: u64, lados: (usize, usize)) -> Calidad {
+    let mut rng = Rng::con_semilla(semilla_prueba(base, "v-calidad", indice));
+    let video = Video::nuevo(lados.0, lados.1, CUADROS, CORTES, &mut rng);
+    let llave = llave_prueba(&mut rng);
+    let contenido = IdContenido::de_bytes(&rng.siguiente().to_le_bytes());
+    let m = Marcador::nuevo((rng.siguiente() % COMPRADORES) as u16, &llave, &contenido);
+    let c = video.cabecera();
+    let mut q = Calidad::default();
+    let inicios = video.inicios();
+    for i in (7..CUADROS).step_by(15).filter(|i| !inicios.contains(i)) {
+        let par = [i - 1, i].map(|i| {
+            let mut y = Vec::new();
+            video.y(i, &mut y);
+            let mut z = y.clone();
+            m.marcar_y(&mut z, c.ancho, c.alto, c.rango);
+            let pesos = pesos_y(&mut y, c.ancho, c.alto, c.rango);
+            (y, z, pesos)
+        });
+        let p = &mut q.parpadeo[!video.camara_fija(i) as usize];
+        for (a, b) in par[0].2.iter().zip(&par[1].2) {
+            let e = |r: &Reparto| (r.amplitud * (r.activos as f32).sqrt()) as f64;
+            let d = (e(b) / e(a) - 1.0).abs();
+            p.bloques += 1.0;
+            p.cambio += d;
+            p.grandes += (d > 0.1) as u8 as f64;
+        }
+        for k in 0..par[0].0.len() {
+            let v = |x: &Vec<u8>| x[k] as f64;
+            let (oa, ma, ob, mb) = (v(&par[0].0), v(&par[0].1), v(&par[1].0), v(&par[1].1));
+            p.huella += (ma - oa).powi(2);
+            p.salto += ((mb - ob) - (ma - oa)).powi(2);
+            p.antes += (ob - oa).powi(2);
+            p.despues += (mb - ma).powi(2);
+        }
+        let l = |y: &[u8]| a_luma(y, c.ancho, c.alto, c.rango);
+        let (o, z) = (l(&par[1].0), l(&par[1].1));
+        q.psnr.push(metricas::psnr(&o, &z).min(99.0));
+        if i % 2 == 1 {
+            q.ssim.push(metricas::ssim(&o, &z));
+        }
+    }
+    q
+}
+
+/// Puntaje acumulado de un clip con llaves al azar: todos los compradores son inocentes.
+#[derive(Clone, Default)]
+pub struct Cola {
+    pub n: f64,
+    pub suma: f64,
+    pub cuadrados: f64,
+    pub sobre: [f64; 3],
+    pub maximo: f64,
+    /// Máximo en la escala con cota, la que se compara con el umbral.
+    pub maximo_cota: f64,
+    /// Suma de cuadrados del puntaje que resultaría de sumar un puntaje por cuadro y dividir por la raíz
+    /// del número de cuadros, como si fueran independientes.
+    pub ingenuo: f64,
+    pub maximo_ingenuo: f64,
+}
+
+impl Cola {
+    pub fn juntar(mut self, o: &Self) -> Self {
+        self.n += o.n;
+        self.suma += o.suma;
+        self.cuadrados += o.cuadrados;
+        self.ingenuo += o.ingenuo;
+        (self.sobre.iter_mut().zip(o.sobre)).for_each(|(a, b)| *a += b);
+        self.maximo = self.maximo.max(o.maximo);
+        self.maximo_cota = self.maximo_cota.max(o.maximo_cota);
+        self.maximo_ingenuo = self.maximo_ingenuo.max(o.maximo_ingenuo);
+        self
+    }
+}
+
+/// Coeficientes por cuadro de un clip sin atacar, marcado con una llave que no se vuelve a usar.
+pub fn sumas_de_un_clip(base: u64, indice: u64, lados: (usize, usize), marcado: bool) -> Vec<Suma> {
+    let mut rng = Rng::con_semilla(semilla_prueba(base, "v-cola", indice));
+    let video = Video::nuevo(lados.0, lados.1, CUADROS, CORTES, &mut rng);
+    let llave = llave_prueba(&mut rng);
+    let c = IdContenido::de_bytes(&rng.siguiente().to_le_bytes());
+    let copia = Copia {
+        marcas: Vec::from_iter(marcado.then(|| Marcador::nuevo(1, &llave, &c))),
+        mezcla: MezclaVideo::Promedio,
+        largo: 1,
+        plan: Plan::nuevo(
+            &AtaqueVideo::Cadena(Vec::new()),
+            CUADROS,
+            &video.inicios(),
+            &mut rng,
+        ),
+        video,
+    };
+    ciego::sumas_por_cuadro(&mut &copia, 20).expect("los clips sintéticos se pueden leer")
+}
+
+/// Puntúa esas sumas con la llave número `k`.
+pub fn cola(sumas: &[Suma], base: u64, k: u64) -> Cola {
+    let mut rng = Rng::con_semilla(semilla_prueba(base, "v-cola-llave", k));
+    let llave = llave_prueba(&mut rng);
+    let contenido = IdContenido::de_bytes(&rng.siguiente().to_le_bytes());
+    let ens = Ensanchado::de_llave(VersionAlgoritmo::ACTUAL, &llave, &contenido);
+    let codigo = Codigo::de_llave(&llave, &contenido);
+    let mut c = Cola::default();
+    let mut total = vec![0f32; LONGITUD];
+    let mut por_cuadro = vec![0f64; acusar::PALABRAS];
+    for s in sumas {
+        let z = s.suaves(&ens, 0, 0);
+        total.iter_mut().zip(&z).for_each(|(a, b)| *a += b);
+        if let Some(p) = codigo.puntajes_sin_cota(&z) {
+            por_cuadro.iter_mut().zip(p).for_each(|(a, b)| *a += b);
+        }
+    }
+    let (Some(p), Some(q)) = (codigo.puntajes_sin_cota(&total), codigo.puntajes(&total)) else {
+        return c;
+    };
+    let raiz = (sumas.len() as f64).sqrt();
+    for ((u, v), i) in p.iter().zip(&q).zip(&por_cuadro) {
+        let i = i / raiz;
+        c.n += 1.0;
+        c.suma += u;
+        c.cuadrados += u * u;
+        for (s, t) in c.sobre.iter_mut().zip([3.0, 4.0, 4.75]) {
+            *s += (*u > t) as u8 as f64;
+        }
+        c.maximo = c.maximo.max(*u);
+        c.maximo_cota = c.maximo_cota.max(*v);
+        c.ingenuo += i * i;
+        c.maximo_ingenuo = c.maximo_ingenuo.max(i);
+    }
+    c
+}
+
+/// Cuadros por segundo de marcar 1080p.
+pub struct Velocidad {
+    /// Solo marcar el plano Y ya en memoria, un hilo.
+    pub marcar: f64,
+    /// Leer Y4M de memoria, marcar y escribir a memoria, un hilo y todos.
+    pub completo: [f64; 2],
+    /// SHA-256 del clip, que `embed` calcula antes de marcar.
+    pub resumen: f64,
+    /// Detección de un clip marcado de 3 s y de uno limpio, a ciegas y con el original, en segundos.
+    pub deteccion: [[f64; 2]; 2],
+}
+
+pub fn velocidad(base: u64, hilos: usize) -> Velocidad {
+    use traze_core::{
+        entrada::Limites,
+        video::{
+            marcar::marcar_y4m,
+            y4m::{Escritor, Indexado, Lector},
+        },
+    };
+    let mut rng = Rng::con_semilla(base);
+    const N: usize = 90;
+    let video = Video::nuevo(1920, 1080, N, 2, &mut rng);
+    let cab = video.cabecera();
+    let mut e = Escritor::nuevo(Vec::new(), cab).expect("escribir en memoria");
+    for i in 0..N {
+        e.escribir(&video.cuadro(i)).expect("escribir en memoria");
+    }
+    let clip = e.terminar().expect("escribir en memoria");
+    let llave = llave_prueba(&mut rng);
+    let contenido = IdContenido::de_bytes(&clip);
+    let m = Marcador::nuevo(5, &llave, &contenido);
+    let cps = |f: &mut dyn FnMut()| {
+        f();
+        let mut v: Vec<f64> = (0..5)
+            .map(|_| {
+                let t = std::time::Instant::now();
+                f();
+                N as f64 / t.elapsed().as_secs_f64()
+            })
+            .collect();
+        crate::mediana(&mut v)
+    };
+    let mut cuadros: Vec<_> = (0..N).map(|i| video.cuadro(i)).collect();
+    let marcar = cps(&mut || {
+        for c in &mut cuadros {
+            m.marcar_y(c.y_mut(cab), 1920, 1080, cab.rango);
+        }
+    });
+    let mut salida = Vec::with_capacity(clip.len());
+    let mut completo = |hilos| {
+        cps(&mut || {
+            salida.clear();
+            let mut l = Lector::nuevo(&clip[..], Limites::default()).expect("clip válido");
+            let mut e = Escritor::nuevo(&mut salida, cab).expect("escribir en memoria");
+            marcar_y4m(&mut l, &mut e, &m, hilos).expect("clip válido");
+        })
+    };
+    let completo = [completo(1), completo(hilos)];
+    let resumen = cps(&mut || {
+        std::hint::black_box(IdContenido::de_bytes(&clip));
+    });
+    let abrir = |b: &'static [u8]| Indexado::nuevo(std::io::Cursor::new(b), Limites::default());
+    let (limpio, marcado): (&[u8], &[u8]) = (clip.leak(), salida.leak());
+    let k = [llave];
+    let deteccion = [marcado, limpio].map(|b| {
+        let mut c = abrir(b).expect("clip válido");
+        let mut o = abrir(limpio).expect("clip válido");
+        let t = std::time::Instant::now();
+        let d = ciego::detectar(&mut c, &[contenido], &k).expect("clip válido");
+        let ciega = t.elapsed().as_secs_f64();
+        assert_eq!(d.acusados.is_empty(), std::ptr::eq(b, limpio));
+        let t = std::time::Instant::now();
+        informado::detectar(&mut c, &mut o, &contenido, &k).expect("clip válido");
+        [ciega, t.elapsed().as_secs_f64()]
+    });
+    Velocidad {
+        marcar,
+        completo,
+        resumen,
+        deteccion,
     }
 }

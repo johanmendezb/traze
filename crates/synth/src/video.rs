@@ -150,6 +150,11 @@ impl Video {
         self.tomas.iter().map(|t| t.inicio).collect()
     }
 
+    /// Si la cámara no se mueve en la toma del cuadro `i`.
+    pub fn camara_fija(&self, i: usize) -> bool {
+        self.toma(i).paso == [0.0; 2]
+    }
+
     fn toma(&self, i: usize) -> &Toma {
         let k = self.tomas.partition_point(|t| t.inicio <= i);
         &self.tomas[k - 1]
