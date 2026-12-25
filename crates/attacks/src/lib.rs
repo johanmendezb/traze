@@ -1,12 +1,16 @@
 //! Ataques del benchmark. Existen solo para medir; no se publica un pipeline para quitar marcas
 //! (DEC-002). Cada ataque es determinista dada su semilla.
 
+mod mensajeria;
+mod pantalla;
 mod video;
 
+pub use mensajeria::{difuminar_banda, jpeg_420, poner_banda, sin_metadatos, ALTO_DE_BANDA};
+pub use pantalla::Captura;
 pub use video::{AtaqueVideo, Origen, Plan};
 
 use image::imageops::FilterType;
-use traze_core::{afin::Afin, rng::Rng};
+use traze_core::{afin::Afin, proyectiva::Proyectiva, rng::Rng};
 
 /// Un ataque parametrizado. El nombre y los parámetros salen tal cual en la fila del benchmark.
 #[derive(Clone, Debug, PartialEq)]
@@ -48,11 +52,18 @@ pub enum Ataque {
     Jpeg {
         calidad: u8,
     },
-    /// Perfil de app de mensajería: reescala al lado máximo y JPEG de calidad media.
-    Mensajeria,
-    /// Recorta o difumina la marca visible y borra los metadatos.
-    QuitarVisibleYMetadatos,
-    CapturaPantalla,
+    /// Perfil genérico de una app de mensajería: si el lado largo pasa de `lado`, reduce hasta ahí, y
+    /// comprime en JPEG 4:2:0.
+    Mensajeria {
+        lado: u32,
+        calidad: u8,
+    },
+    /// Quita la banda donde va la marca visible, recortándola o difuminándola.
+    QuitarBanda {
+        difuminar: bool,
+    },
+    /// Foto de la pantalla que muestra la copia.
+    Captura(Captura),
     /// Varios ataques seguidos, en orden.
     Cadena(Vec<Ataque>),
 }
@@ -73,7 +84,24 @@ pub fn aplicar_con_verdad(
     img: &image::RgbImage,
     ataque: &Ataque,
     rng: &mut Rng,
-) -> (image::RgbImage, Afin) {
+) -> (image::RgbImage, Proyectiva) {
+    if let Ataque::Captura(c) = ataque {
+        return pantalla::capturar(img, c, rng);
+    }
+    if let Ataque::Cadena(pasos) = ataque {
+        return pasos
+            .iter()
+            .fold((img.clone(), Proyectiva::IDENTIDAD), |(i, t), a| {
+                let (c, p) = aplicar_con_verdad(&i, a, rng);
+                (c, p.tras(&t))
+            });
+    }
+    let (c, a) = aplicar_afin(img, ataque, rng);
+    (c, a.into())
+}
+
+/// Los ataques sin perspectiva.
+fn aplicar_afin(img: &image::RgbImage, ataque: &Ataque, rng: &mut Rng) -> (image::RgbImage, Afin) {
     let (w, h) = (img.width() as f64, img.height() as f64);
     let corrida = |x0: u32, y0: u32| Afin {
         t: [-(x0 as f64), -(y0 as f64)],
@@ -133,13 +161,25 @@ pub fn aplicar_con_verdad(
             (c, a.tras(&giro))
         }
         Ataque::Jpeg { calidad } => (jpeg(img, *calidad), Afin::IDENTIDAD),
-        Ataque::Cadena(pasos) => pasos
-            .iter()
-            .fold((img.clone(), Afin::IDENTIDAD), |(i, t), a| {
-                let (c, p) = aplicar_con_verdad(&i, a, rng);
-                (c, p.tras(&t))
-            }),
-        otro => unimplemented!("ataque sin implementar: {otro:?}"),
+        Ataque::Mensajeria { lado, calidad } => {
+            let largo = img.width().max(img.height());
+            let c = if largo > *lado {
+                escalar(img, *lado as f32 / largo as f32, rng)
+            } else {
+                img.clone()
+            };
+            let a = escalada(&c);
+            (jpeg_420(&c, *calidad), a)
+        }
+        Ataque::QuitarBanda { difuminar: true } => (difuminar_banda(img), Afin::IDENTIDAD),
+        Ataque::QuitarBanda { difuminar: false } => {
+            let alto = img.height() - mensajeria::banda(img.height());
+            (
+                image::imageops::crop_imm(img, 0, 0, img.width(), alto).to_image(),
+                Afin::IDENTIDAD,
+            )
+        }
+        Ataque::Captura(_) | Ataque::Cadena(_) => unreachable!("los resuelve aplicar_con_verdad"),
     }
 }
 
@@ -597,7 +637,7 @@ mod pruebas {
                 &Ataque::RecorteEsquina { fraccion: 0.5 },
                 &mut Rng::con_semilla(s),
             );
-            let (x, y) = (-t.t[0] as u32, -t.t[1] as u32);
+            let (x, y) = (-t.m[2] as u32, -t.m[5] as u32);
             assert!(x == 0 || x == 100 - c.width());
             assert!(y == 0 || y == 80 - c.height());
             vistas.insert((x, y));

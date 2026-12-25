@@ -410,6 +410,7 @@ pub fn una_prueba(
                 .fold(0.0, f64::max),
             umbral: d.umbral,
             error: None,
+            esquina: None,
         },
         parejas: informe.parejas.len(),
         correctas,

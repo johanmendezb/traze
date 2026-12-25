@@ -79,6 +79,7 @@ fn main() {
                     let id = (r.siguiente() % 1000) as u16;
                     let m = capas::marcar_rgb(&o, id, &llave, &IdContenido::de_bytes(o.as_raw()));
                     let (c, verdad) = aplicar_con_verdad(&m, ataque, &mut r);
+                    let verdad = verdad.afin_en(0.0, 0.0);
                     let y = color::luminancia(&c);
                     let est = Estimador::nuevo(
                         &Plantilla::de_llave(&llave, traze_core::VersionAlgoritmo::ACTUAL),

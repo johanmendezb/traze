@@ -81,6 +81,7 @@ fn main() {
                                         Ataque::Jpeg { calidad: q },
                                     ]);
                                     let (m, g) = aplicar_con_verdad(&m, &a, &mut r);
+                                    let g = g.afin_en(0.0, 0.0);
                                     let d =
                                         imagen::detectar_ciego_forzado(&m, &[c], &k, &[g.into()]);
                                     let carga = d.puntajes.get(id as usize).copied().unwrap_or(0.0);

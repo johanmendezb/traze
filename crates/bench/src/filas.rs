@@ -1,11 +1,12 @@
 //! Tabla declarativa de filas del benchmark y corrida de una prueba.
 
 use traze_attacks::{
-    aplicar_con_verdad, jpeg as recomprimir, mezclar as mezclar_copias, Ataque, Mezcla,
+    aplicar_con_verdad, jpeg as recomprimir, mezclar as mezclar_copias, poner_banda, Ataque,
+    Captura, Mezcla,
 };
 use traze_core::{
-    afin::Afin, capas, imagen, registro::Geometria, rng::Rng, Deteccion, IdContenido, LlaveCliente,
-    Modo, TokenComprador, VersionAlgoritmo,
+    afin::Afin, capas, imagen, proyectiva::Proyectiva, registro::Geometria, rng::Rng, Deteccion,
+    IdContenido, LlaveCliente, Modo, TokenComprador, VersionAlgoritmo,
 };
 use traze_synth::Escena;
 
@@ -46,6 +47,10 @@ pub struct Fila {
     /// Copias de compradores distintos que se mezclan antes del ataque, y cómo.
     pub copias: usize,
     pub mezcla: Combina,
+    /// Tamaño propio. `None`: el de la tabla.
+    pub lados: Option<(u32, u32)>,
+    /// El archivo lleva la banda visible simulada antes de marcarse.
+    pub banda: bool,
 }
 
 /// Cómo se combinan las copias de una fila.
@@ -68,6 +73,8 @@ impl Fila {
             candidatos: 1,
             copias: 1,
             mezcla: Combina::AlAzar,
+            lados: None,
+            banda: false,
         }
     }
     /// Fila de video: el ataque va aparte, en `video::FilaVideo`.
@@ -95,6 +102,18 @@ impl Fila {
         self.candidatos = n;
         self
     }
+    fn de_tamano(mut self, w: u32, h: u32) -> Self {
+        self.lados = Some((w, h));
+        self
+    }
+    fn con_banda(mut self) -> Self {
+        self.banda = true;
+        self
+    }
+    /// Filas de H5: pantalla, mensajería y capas borrables, en su propio tamaño.
+    pub fn es_h5(&self) -> bool {
+        self.lados.is_some()
+    }
     fn mezclando(mut self, copias: usize, m: Combina) -> Self {
         self.copias = copias;
         self.mezcla = m;
@@ -114,7 +133,7 @@ impl Fila {
     }
     /// El ataque pasa por JPEG: el criterio de precisión de la geometría no la incluye.
     pub fn con_jpeg(&self) -> bool {
-        self.parametro.contains("JPEG") || self.ataque.contains("JPEG")
+        self.es_h5() || self.parametro.contains("JPEG") || self.ataque.contains("JPEG")
     }
     /// Filas donde cualquier acusación es falsa: no tienen aciertos.
     pub fn sin_culpable(&self) -> bool {
@@ -326,6 +345,121 @@ pub fn filas() -> Vec<Fila> {
     v
 }
 
+/// Lado largo y calidad del perfil de mensajería, y los de un primer reenvío con más resolución.
+const PERFIL: Ataque = Ataque::Mensajeria {
+    lado: 1280,
+    calidad: 70,
+};
+const PERFIL_GRANDE: Ataque = Ataque::Mensajeria {
+    lado: 1600,
+    calidad: 70,
+};
+
+fn captura(inclinacion: f32, moire: bool, desenfoque: f32, ruido: f32) -> Ataque {
+    Ataque::Captura(Captura {
+        inclinacion,
+        moire,
+        desenfoque,
+        ruido,
+    })
+}
+
+/// Filas de H5. Van en tamaños reales: en 256x256 el perfil de mensajería no reduce nada.
+pub fn filas_h5() -> Vec<Fila> {
+    let f = |id: &str, a, p: &str, q| {
+        Fila::nueva(id.into(), a, p.into(), Some(q)).de_tamano(1080, 1350)
+    };
+    let mut v = vec![
+        f("msj-simple", "Mensajería", "1080x1350 a 1.280", PERFIL),
+        f("msj-grande", "Mensajería", "2000x1500 a 1.280", PERFIL).de_tamano(2000, 1500),
+        f(
+            "msj-doble",
+            "Mensajería doble",
+            "2000x1500 a 1.600 y a 1.280",
+            Ataque::Cadena(vec![PERFIL_GRANDE, PERFIL]),
+        )
+        .de_tamano(2000, 1500),
+        f(
+            "msj-recorte",
+            "Mensajería + recorte",
+            "recorte de 25 % y perfil",
+            Ataque::Cadena(vec![recorte(25), PERFIL]),
+        ),
+        f(
+            "msj-mitad",
+            "Escala + JPEG",
+            "0,5× y calidad 75 en 1080x1350",
+            Ataque::Cadena(vec![escala(0.5), jpeg(75)]),
+        ),
+        f(
+            "pantalla-leve",
+            "Captura de pantalla",
+            "perspectiva leve (5°) y gamma",
+            captura(5.0, false, 0.4, 1.0),
+        ),
+        f(
+            "pantalla-fuerte",
+            "Captura de pantalla",
+            "perspectiva fuerte (15°)",
+            captura(15.0, false, 0.4, 1.0),
+        ),
+        f(
+            "pantalla-moire",
+            "Captura de pantalla",
+            "5° con moiré",
+            captura(5.0, true, 0.0, 1.0),
+        ),
+        f(
+            "pantalla-ruido",
+            "Captura de pantalla",
+            "5° con desenfoque y ruido",
+            captura(5.0, false, 1.2, 8.0),
+        ),
+        f(
+            "pantalla-msj",
+            "Captura de pantalla + mensajería",
+            "10° con moiré y perfil",
+            Ataque::Cadena(vec![captura(10.0, true, 0.6, 2.0), PERFIL]),
+        ),
+        f(
+            "banda-recorte",
+            "Quitar visible y metadatos",
+            "recorte de la banda",
+            Ataque::QuitarBanda { difuminar: false },
+        )
+        .con_banda(),
+        f(
+            "banda-difumina",
+            "Quitar visible y metadatos",
+            "difuminado de la banda",
+            Ataque::QuitarBanda { difuminar: true },
+        )
+        .con_banda(),
+    ];
+    for (id, a, caso) in [
+        ("h5-limpio", "Archivo limpio", Caso::Limpia),
+        ("h5-llave", "Llave equivocada", Caso::LlaveEquivocada),
+        (
+            "h5-contenido",
+            "Contenido equivocado",
+            Caso::OriginalEquivocado,
+        ),
+    ] {
+        let x = Fila::nueva(id.into(), a, "ataque de H5 al azar".into(), None);
+        v.push(x.caso(caso).de_tamano(1080, 1350));
+    }
+    v
+}
+
+/// Ataques que sortean las filas de H5 sin culpable. Quitar la banda por recorte deja el archivo limpio
+/// idéntico al original y no acusar sería trivial.
+pub fn ataques_h5() -> Vec<Ataque> {
+    (filas_h5().into_iter())
+        .filter_map(|f| f.que)
+        .filter(|a| *a != Ataque::QuitarBanda { difuminar: false })
+        .collect()
+}
+
 fn filas_de_mezcla() -> Vec<Fila> {
     let f = |id: &str, a, p: &str, q, k, m| {
         Fila::nueva(id.into(), a, p.into(), Some(q)).mezclando(k, Combina::Con(m))
@@ -407,6 +541,7 @@ pub fn con_residuo(filas: &[Fila]) -> Vec<Ataque> {
         .filter(|f| {
             f.caso == Caso::Marcada
                 && f.copias == 1
+                && !f.es_h5()
                 && f.escena.is_none()
                 && f.candidatos == 1
                 && f.id != RECORTE_50_JPEG
@@ -459,6 +594,8 @@ pub struct Prueba {
     pub umbral: f64,
     /// Error de escala (relativo) y de rotación (grados) de la geometría elegida.
     pub error: Option<(f64, f64)>,
+    /// Mayor error de la geometría en las esquinas del original, sobre el lado corto.
+    pub esquina: Option<f64>,
 }
 
 /// Lo que recibe el detector en una prueba, y aparte la verdad, que solo usa el conteo.
@@ -470,7 +607,7 @@ pub struct Material {
     /// Quiénes recibieron las copias. El primero es el de más peso en una mezcla ponderada.
     pub compradores: Vec<u64>,
     escena: usize,
-    verdad: Afin,
+    verdad: Proyectiva,
 }
 
 pub fn material(
@@ -487,6 +624,9 @@ pub fn material(
     };
     let escena = Escena::TODAS[ie];
     let mut original = traze_synth::imagen(escena, lados.0, lados.1, &mut rng);
+    if fila.banda {
+        original = poner_banda(&original);
+    }
     let mut contenido = IdContenido::de_bytes(original.as_raw());
     let mut llave = llave_prueba(&mut rng);
     let mut compradores = vec![rng.siguiente() % COMPRADORES];
@@ -598,6 +738,37 @@ fn detectar(fila: &Fila, m: &Material, modo: Modo, semilla: u64) -> Deteccion {
     imagen::detectar_ciego_rgb(&m.sospechosa, &contenidos, std::slice::from_ref(&m.llave))
 }
 
+/// Distancia mayor, en las cuatro esquinas del original, entre donde las pone la geometría hallada y dónde
+/// están, medida sobre el original y dividida por el lado corto. `t` va en unidades de `u` píxeles y su
+/// posición se conoce módulo un mosaico de 256.
+fn error_de_esquina(t: &Proyectiva, verdad: &Proyectiva, u: f64, (w, h): (f64, f64)) -> f64 {
+    let Some(i) = t.inversa() else {
+        return f64::INFINITY;
+    };
+    let d = |x: f64, y: f64| {
+        let (cx, cy) = verdad.aplicar(x, y);
+        let (px, py) = i.aplicar(cx, cy);
+        (px - ((x + 0.5) / u - 0.5), py - ((y + 0.5) / u - 0.5))
+    };
+    let (mx, my) = d(w / 2.0, h / 2.0);
+    let k = [mx, my].map(|v| (v / 256.0).round() * 256.0);
+    [
+        (0.0, 0.0),
+        (w - 1.0, 0.0),
+        (0.0, h - 1.0),
+        (w - 1.0, h - 1.0),
+    ]
+    .map(|(x, y)| {
+        let (dx, dy) = d(x, y);
+        u * (dx - k[0]).hypot(dy - k[1]) / w.min(h)
+    })
+    .into_iter()
+    .fold(
+        0.0,
+        |m, v| if v.is_nan() { f64::INFINITY } else { v.max(m) },
+    )
+}
+
 pub fn una_prueba(
     fila: &Fila,
     modo: Modo,
@@ -606,6 +777,7 @@ pub fn una_prueba(
     lados: (u32, u32),
     ataques: &[Ataque],
 ) -> Prueba {
+    let lados = fila.lados.unwrap_or(lados);
     let m = material(fila, base, indice, lados, ataques);
     let d = detectar(fila, &m, modo, semilla_prueba(base, "candidatos", indice));
     let reales: Vec<TokenComprador> = m
@@ -617,20 +789,26 @@ pub fn una_prueba(
         |a: &traze_core::Acusado| reales.contains(&a.token) && a.contenido == m.contenido;
     let culpable = !fila.sin_culpable();
     let con_huella = culpable || fila.caso == Caso::RegistroForzado;
+    // El modo ciego mide en unidades de la huella.
+    let u = if modo == Modo::Ciego {
+        VersionAlgoritmo::ACTUAL.celda(lados.0 as usize, lados.1 as usize) as f64
+    } else {
+        1.0
+    };
+    let medio = (lados.0 as f64 / 2.0, lados.1 as f64 / 2.0);
     let error = d.transformacion.filter(|_| culpable).map(|t| {
-        let t = t.afin_en(0.0, 0.0);
-        let giro = (t.rotacion() - m.verdad.rotacion()).rem_euclid(360.0);
-        // El modo ciego mide en unidades de la huella.
-        let u = if modo == Modo::Ciego {
-            VersionAlgoritmo::ACTUAL.celda(lados.0 as usize, lados.1 as usize)
-        } else {
-            1
-        };
+        let t = t.afin_en(medio.0 / u, medio.1 / u);
+        let v = m.verdad.afin_en(medio.0, medio.1);
+        let giro = (t.rotacion() - v.rotacion()).rem_euclid(360.0);
         (
-            (t.escala() / (u as f64 * m.verdad.escala()) - 1.0).abs(),
+            (t.escala() / (u * v.escala()) - 1.0).abs(),
             giro.min(360.0 - giro),
         )
     });
+    let esquina = d
+        .transformacion
+        .filter(|_| culpable)
+        .map(|t| error_de_esquina(&t, &m.verdad, u, (lados.0 as f64, lados.1 as f64)));
     let falsa = d.acusados.iter().any(|a| !con_huella || !es_verdad(a));
     // En una mezcla no basta con dar con un coludido: además no se puede acusar a ningún inocente.
     let acierto =
@@ -653,6 +831,7 @@ pub fn una_prueba(
         puntaje: d.puntaje_maximo,
         umbral: d.umbral,
         error,
+        esquina,
     }
 }
 
@@ -670,7 +849,7 @@ mod pruebas {
 
     #[test]
     fn identificadores_unicos() {
-        let f = filas();
+        let f: Vec<Fila> = filas().into_iter().chain(filas_h5()).collect();
         let ids: std::collections::HashSet<_> = f.iter().map(|x| &x.id).collect();
         assert_eq!(ids.len(), f.len());
     }

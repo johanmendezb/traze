@@ -29,8 +29,8 @@ pub const SEMILLA_BASE: u64 = 20_261_213;
 /// (sale de una cota), pero los ajustes de parámetros se prueban con esta (`--calibracion`).
 pub const SEMILLA_CALIBRACION: u64 = 0xCA11_B000_0000_0000;
 
-const VERSION: &str = "h3";
-const VERSION_VIDEO: &str = "h4";
+const VERSION: &str = "h5";
+const VERSION_VIDEO: &str = "h5";
 const LADO: u32 = 256;
 const META_FALSAS: f64 = 0.001;
 const META_MS_12MP: f64 = 300.0;
@@ -39,6 +39,8 @@ const META_MS_12MP: f64 = 300.0;
 const META_ERROR: (f64, f64) = (0.01, 0.2);
 /// Meta interna de la detección ciega de una copia marcada de 12 MP.
 const META_MS_CIEGO_12MP: f64 = 2000.0;
+/// Error de esquina de la perspectiva, sobre el lado corto, que debe cumplir el 99 % de las capturas.
+const META_ESQUINA: f64 = 0.01;
 const MODOS: [Modo; 2] = [Modo::Ciego, Modo::Informado];
 /// Pruebas por fila de la corrida rápida, la de cada commit en la CI.
 const PRUEBAS_RAPIDAS: usize = 200;
@@ -117,6 +119,9 @@ struct Args {
     /// Tabla de tamaños reales (1080x1350 y 4000x3000) en lugar de la de 256x256.
     #[arg(long)]
     tamanos: bool,
+    /// Filas de pantalla, mensajería y capas borrables (H5) en lugar de las de imagen.
+    #[arg(long, conflicts_with_all = ["video", "tamanos", "parte"])]
+    pantalla: bool,
     /// Filas de video en lugar de las de imagen.
     #[arg(long)]
     video: bool,
@@ -207,6 +212,8 @@ struct Resultado<'a> {
     todos: usize,
     /// Inocente de mayor puntaje en cada prueba.
     inocentes: Vec<f64>,
+    /// Error de esquina de cada prueba. Infinito si no hubo geometría.
+    esquinas: Vec<f64>,
 }
 
 fn nombre(m: Modo) -> &'static str {
@@ -259,6 +266,19 @@ fn correr_fila<'a>(
     resumir(a, f, modo, &p, t0)
 }
 
+/// Percentil 99 del error de esquina, para la salida de progreso.
+fn esquinas_txt(p: &[Prueba], f: &Fila) -> String {
+    if !f.es_h5() || f.sin_culpable() {
+        return String::new();
+    }
+    let mut v: Vec<f64> = p.iter().filter_map(|p| p.esquina).collect();
+    v.sort_by(f64::total_cmp);
+    let i = (v.len() * 99).div_ceil(100).max(1) - 1;
+    v.get(i).map_or(String::new(), |e| {
+        format!("  esquina p99 {:.2} %", 100.0 * e)
+    })
+}
+
 fn resumir<'a>(a: &Args, f: &'a Fila, modo: Modo, p: &[Prueba], t0: Instant) -> Resultado<'a> {
     let n = p.len();
     let aciertos = p.iter().filter(|p| p.acierto).count();
@@ -278,7 +298,7 @@ fn resumir<'a>(a: &Args, f: &'a Fila, modo: Modo, p: &[Prueba], t0: Instant) -> 
     let todos = p.iter().filter(|p| p.identificados == f.copias).count();
     let e = p99(&errores);
     eprintln!(
-        "  {:<22} {:<9} aciertos {:>6.2} %  falsas {:>3}  margen {:>5.1} (mín {:>5.1}, máx {:>5.1})  {}{}  ({:.0} s){}{}",
+        "  {:<22} {:<9} aciertos {:>6.2} %  falsas {:>3}  margen {:>5.1} (mín {:>5.1}, máx {:>5.1})  {}{}  ({:.0} s){}{}{}",
         f.id,
         nombre(modo),
         pct(aciertos, n),
@@ -289,6 +309,7 @@ fn resumir<'a>(a: &Args, f: &'a Fila, modo: Modo, p: &[Prueba], t0: Instant) -> 
         if cumple { "cumple" } else { "NO CUMPLE" },
         if e.0.is_finite() { format!("  p99 {:.2} % {:.2}°", 100.0 * e.0, e.1) } else { String::new() },
         t0.elapsed().as_secs_f64(),
+        esquinas_txt(p, f),
         if nulos > 0 { format!("  {nulos} sin residuo") } else { String::new() },
         if f.copias > 1 && !f.sin_culpable() {
             format!("  identificados {identificados:.2}, todos {:.1} %", pct(todos, n))
@@ -322,6 +343,12 @@ fn resumir<'a>(a: &Args, f: &'a Fila, modo: Modo, p: &[Prueba], t0: Instant) -> 
         identificados,
         todos,
         inocentes: p.iter().map(|p| p.inocente).collect(),
+        esquinas: if f.sin_culpable() {
+            Vec::new()
+        } else {
+            let v = p.iter().map(|p| p.esquina.unwrap_or(f64::INFINITY));
+            v.collect()
+        },
     }
 }
 
@@ -847,6 +874,54 @@ fn tamanos(a: &Args, todas: &[Fila], ataques: &[Ataque], hilos: usize) -> bool {
     ok
 }
 
+/// Filas de H5. Cada una trae su tamaño.
+fn pantalla(a: &Args, hilos: usize) -> bool {
+    let todas = filas::filas_h5();
+    let ataques = filas::ataques_h5();
+    let n = a.pruebas.unwrap_or(if a.rapido { 75 } else { 10_000 });
+    let elegidas: Vec<&Fila> = todas
+        .iter()
+        .filter(|f| a.solo.as_ref().map_or(true, |s| f.id.starts_with(s)))
+        .collect();
+    let rs = correr(a, &elegidas, n, (LADO, LADO), hilos, &ataques);
+    let mut ok = rs.iter().all(|r| r.cumple);
+    let mut md = format!(
+        "# Benchmark {VERSION}, pantalla y mensajería\n\nSemilla {}, {n} pruebas por fila, {COMPRADORES} compradores. Umbral de {} σ en modo ciego y {} σ en modo informado.\n\n{}\n",
+        a.semilla,
+        coma(imagen::umbral_ciego(1, 1), 2),
+        coma(imagen::umbral(1), 2),
+        tabla_md(&rs)
+    );
+    md.push_str("Error de esquina de la geometría ciega sobre el lado corto, con los fallos incluidos.\n\n| Ataque | Parámetro | Mediana | p99 | Bajo 1 % |\n|---|---|---|---|---|\n");
+    for r in (rs.iter()).filter(|r| r.modo == Modo::Ciego && !r.fila.sin_culpable()) {
+        let mut v = r.esquinas.clone();
+        v.sort_by(f64::total_cmp);
+        let bien = v.iter().filter(|e| **e < META_ESQUINA).count();
+        let p = |q: usize| coma(100.0 * v[(v.len() * q).div_ceil(100).max(1) - 1], 2);
+        let _ = writeln!(
+            md,
+            "| {} | {} | {} % | {} % | {} % |",
+            r.fila.ataque,
+            r.fila.parametro,
+            p(50),
+            p(99),
+            coma(pct(bien, v.len()), 2)
+        );
+        if r.fila.id.starts_with("pantalla") {
+            ok &= a.rapido || bien as f64 >= 0.99 * v.len() as f64;
+        }
+    }
+    let _ = writeln!(md, "\n{}", umbrales(&rs, a.calibracion));
+    let sufijo = if a.solo.is_some() { "-parcial" } else { "" };
+    escribir(
+        &format!("bench-{VERSION}-pantalla{sufijo}.csv"),
+        &tabla_csv(&rs),
+    );
+    escribir(&format!("bench-{VERSION}-pantalla{sufijo}.md"), &md);
+    println!("{md}");
+    ok
+}
+
 fn principal(a: &Args, todas: &[Fila], ataques: &[Ataque], hilos: usize) -> bool {
     let n = a
         .pruebas
@@ -1218,6 +1293,8 @@ fn main() {
     let t0 = Instant::now();
     let ok = if a.video {
         principal_video(&a, hilos)
+    } else if a.pantalla {
+        pantalla(&a, hilos)
     } else if a.tamanos {
         tamanos(&a, &todas, &ataques, hilos)
     } else {
@@ -1269,7 +1346,10 @@ mod pruebas {
         let mut vistas = std::collections::HashSet::new();
         for base in [SEMILLA_BASE, SEMILLA_CALIBRACION] {
             let video = video::filas().into_iter().map(|f| f.fila);
-            for f in filas::filas().into_iter().chain(video) {
+            for f in (filas::filas().into_iter())
+                .chain(filas::filas_h5())
+                .chain(video)
+            {
                 for i in 0..10_000 {
                     assert!(vistas.insert(semilla_prueba(base, &f.id, i)));
                 }

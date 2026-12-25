@@ -58,7 +58,12 @@ pub const PERFIL_V1: Perfil = Perfil {
 };
 /// Versión 4: los bloques planos concentran todo en (1,1), la única frecuencia media que sigue en un
 /// coeficiente de paso bajo cuando la copia se reduce a la mitad antes de pasar por JPEG.
+///
+/// Un bloque plano lleva algo más de amplitud que en las versiones anteriores y cada coeficiente también:
+/// menos coeficientes, pero cada uno por encima de la zona muerta. El SSIM medio baja menos de 0,001.
 pub const PERFIL_V4: Perfil = Perfil {
+    rms_min: 1.08,
+    amplitud_minima: 9.0,
     orden: Orden::Diagonal,
     ..PERFIL_V2
 };

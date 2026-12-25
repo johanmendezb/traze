@@ -71,7 +71,7 @@ pub const ESCALA_MIN: f64 = 0.45;
 pub const ESCALA_MAX: f64 = 1.12;
 
 /// Media en una caja de radio `r`; en los bordes, solo con lo que hay.
-pub(crate) fn caja(d: &[f32], w: usize, h: usize, r: usize) -> Vec<f32> {
+pub fn media_en_caja(d: &[f32], w: usize, h: usize, r: usize) -> Vec<f32> {
     let mut t = vec![0f32; w * h];
     for y in 0..h {
         let f = &d[y * w..][..w];
@@ -172,7 +172,7 @@ fn media_sin_bordes(y: &PlanoY, r: usize) -> Vec<f32> {
             g[k] = gx.max(gy).min(8.0);
         }
     }
-    let mut t = caja(&g, w, h, 8);
+    let mut t = media_en_caja(&g, w, h, 8);
     t.iter_mut()
         .for_each(|v| *v = TOLERANCIA_BASE + (*v * *v) * (*v * *v) / 15.0);
     let mut fila = vec![0f32; w * h];
@@ -234,7 +234,7 @@ fn normalizar(y: &PlanoY) -> PlanoY {
     let lento = media_sin_bordes(y, RADIO_TENDENCIA);
     let mut d: Vec<f32> = y.datos.iter().zip(&lento).map(|(a, b)| a - b).collect();
     let e: Vec<f32> = d.iter().map(|v| v * v).collect();
-    let e = caja(&e, w, h, RADIO_ENERGIA);
+    let e = media_en_caja(&e, w, h, RADIO_ENERGIA);
     for (v, e) in d.iter_mut().zip(&e) {
         *v = (*v / (e + 0.3).sqrt()).clamp(-2.5, 2.5);
     }
