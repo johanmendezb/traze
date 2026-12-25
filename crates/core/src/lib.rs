@@ -93,6 +93,8 @@ pub struct Deteccion {
     /// la huella (`VersionAlgoritmo::celda` píxeles del original cada una) y la posición se conoce módulo
     /// un mosaico (256 unidades).
     pub transformacion: Option<proyectiva::Proyectiva>,
+    /// Punto de la copia alrededor del que se halló la transformación sin el original.
+    pub(crate) foco: Option<(f64, f64)>,
     /// Puntaje de cada índice de comprador en la mejor hipótesis, antes de buscar más coludidos. Vacío
     /// si no se pudo comparar nada.
     pub puntajes: Vec<f64>,

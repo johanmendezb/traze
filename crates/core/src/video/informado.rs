@@ -425,6 +425,7 @@ fn por_residuo(
                     ],
                 }
                 .into(),
+                foco: None,
                 suaves: suma.clone(),
             });
         }

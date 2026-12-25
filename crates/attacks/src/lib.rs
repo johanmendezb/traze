@@ -1,6 +1,8 @@
 //! Ataques del benchmark. Existen solo para medir; no se publica un pipeline para quitar marcas
 //! (DEC-002). Cada ataque es determinista dada su semilla.
 
+#[cfg(feature = "av1")]
+pub mod av1;
 mod mensajeria;
 mod pantalla;
 mod video;

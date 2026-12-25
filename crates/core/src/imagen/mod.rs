@@ -3,8 +3,8 @@
 pub(crate) mod ciega;
 
 pub use ciega::{
-    detectar_ciego_forzado, detectar_ciego_rgb, suaves_ciegos_sin_busqueda, umbral_ciego,
-    CONTENIDOS_MAXIMOS, GEOMETRIAS_CIEGAS,
+    detectar_ciego_forzado, detectar_ciego_rgb, geometria_completa, suaves_ciegos_sin_busqueda,
+    umbral_ciego, CONTENIDOS_MAXIMOS, GEOMETRIAS_CIEGAS,
 };
 
 use ciega::{Lector, Ventanas};
@@ -87,6 +87,7 @@ pub(crate) struct Prueba {
     pub geometria: Option<Geometria>,
     /// Del original a la copia. En una detección ciega, en unidades de la huella y módulo el mosaico.
     pub geo: Proyectiva,
+    pub foco: Option<(f64, f64)>,
     /// Correlación por posición de la palabra.
     pub suaves: Vec<f32>,
 }
@@ -118,6 +119,7 @@ impl Hallazgo {
             umbral,
             alineacion: None,
             transformacion: None,
+            foco: None,
             puntajes: Vec::new(),
             mezcla_ambigua: false,
         };
@@ -127,6 +129,7 @@ impl Hallazgo {
         d.puntaje_maximo = m.maximo;
         d.alineacion = m.prueba.geometria;
         d.transformacion = Some(m.prueba.geo);
+        d.foco = m.prueba.foco;
         let q = &m.prueba;
         let tardos = q.version >= VersionAlgoritmo::V3;
         if !tardos && m.maximo >= umbral && ecc::mezcla_ambigua(&m.puntajes) {
@@ -307,6 +310,7 @@ impl<'a> Detector<'a> {
                     ],
                 }
                 .into(),
+                foco: None,
                 suaves,
             });
         }

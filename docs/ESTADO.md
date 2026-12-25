@@ -2,10 +2,9 @@
 
 Lee esto primero en cada sesión nueva, luego [ROADMAP.md](ROADMAP.md) y [BACKLOG.md](BACKLOG.md).
 
-## Dónde va (2026-12-24)
+## Dónde va (2026-12-25)
 
-- H0 a H4 cerrados en la rama `desarrollo`. En GitHub está hasta H3 (`5c7b51e`), con la CI en verde en 11 min 50 s. H4
-  falta por subir.
+- H0 a H4 cerrados en la rama `desarrollo` y en GitHub, con la CI de H4 en verde en 8 min 11 s. H5 en curso.
 - **Video (H4)**: se marca y se detecta en Y4M 4:2:0 de 8 bits y en carpetas PNG. La palabra va completa en cada cuadro.
   20 filas en meta y 0 falsas, con 10.000 pruebas a ciegas, 3.000 con el original y 3.000 sin culpable. Umbral 6,64 σ,
   peor inocente 6,01 σ. En 1080p, 859 cuadros por segundo en un núcleo sin contar el SHA-256. No se ha probado con
@@ -24,6 +23,17 @@ Lee esto primero en cada sesión nueva, luego [ROADMAP.md](ROADMAP.md) y [BACKLO
 - Verificado con fmt, clippy, `cargo test --workspace` y `traze-bench --exigir-metas` rápido, de imagen y de video. Las doradas pasan
   en macOS ARM y en Linux x86-64.
 - Repositorio: github.com/johanmendezb/traze.
+
+## H5 en curso: qué falta
+
+Hecho: formato v4, perfil de mensajería, foto de pantalla con perspectiva, banda visible, ataque AV1 y sus filas.
+Medido solo con semilla de calibración y pocas pruebas.
+
+- [ ] Resultado de AV1 y su trabajo aparte en la CI.
+- [ ] Modelo de amenazas con el análisis de incriminación (E11-T001 y E11-T002).
+- [ ] Congelar el detector y medir de nuevo velocidad e inocentes.
+- [ ] Corridas completas: imagen, pantalla, tamaños, video y AV1.
+- [ ] Tabla del ROADMAP, nota de H5, backlog, riesgos, decisiones, formato de carga y cambios.
 
 ## Qué sigue, en orden
 

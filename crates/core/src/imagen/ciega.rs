@@ -130,6 +130,8 @@ struct Leida {
     suma: Suma,
     /// Del original, módulo la tesela, a la copia.
     geo: Proyectiva,
+    /// Centro de la ventana, en la copia.
+    foco: (f64, f64),
 }
 
 /// Tablas de un contenido con una versión del formato.
@@ -177,6 +179,10 @@ impl<'a> Lector<'a> {
         Some(Leida {
             suma: ciego::acumular(&v.b, a, p)?,
             geo: Proyectiva::from(v.a_copia).tras(a),
+            foco: v.a_copia.aplicar(
+                (v.b.plano.ancho - 1) as f64 / 2.0,
+                (v.b.plano.alto - 1) as f64 / 2.0,
+            ),
         })
     }
 
@@ -195,6 +201,7 @@ impl<'a> Lector<'a> {
                     contenido: *t.contenido,
                     geometria: None,
                     geo: g.geo.tras(&corrida(px, py)),
+                    foco: Some(g.foco),
                     suaves,
                 });
             }
@@ -293,6 +300,7 @@ impl<'a> Lector<'a> {
                 Some(Leida {
                     suma: ciego::acumular_region(&l.plano, l.luma, &c.geo, region, perfil)?,
                     geo: Proyectiva::from(a_copia(*o, 0, 0)).tras(&c.geo),
+                    foco: a_copia(*o, 0, 0).aplicar(centro.0, centro.1),
                 })
             })
             .collect()
@@ -325,6 +333,34 @@ pub fn detectar_ciego_rgb(
         }
     }
     Hallazgo::terminar(mejor, umbral, hip)
+}
+
+/// Ajusta a la copia entera la transformación de una detección ya hecha. La detección para en la primera
+/// ventana que basta, y extrapolar desde 256 píxeles no alcanza para enderezar una foto. No cambia a quién
+/// se acusa. `None` si la geometría salió del original o la copia no deja seguirla.
+pub fn geometria_completa(
+    copia: &image::RgbImage,
+    d: &Deteccion,
+    llave: &LlaveCliente,
+) -> Option<Proyectiva> {
+    let (geo, foco) = (d.transformacion?, d.foco?);
+    let version = d.acusados.first()?.version;
+    let luma = color::luminancia(copia);
+    // La octava en que una unidad de la huella mide cerca de un píxel.
+    let o = geo.inversa()?.aplicar(foco.0, foco.1);
+    let o = (geo.afin_en(o.0, o.1).escala().log2().round().max(0.0) as usize).min(OCTAVAS - 1);
+    let plano = (0..o).fold(luma, |p, _| ciego::reducir(&p));
+    let a = Proyectiva::from(a_copia(o, 0, 0));
+    let i = a.inversa()?;
+    let est = Estimador::nuevo(&Plantilla::de_llave(llave, version), Parametros::default());
+    let mut l = Lienzo::nuevo(&plano);
+    l.centro = i.aplicar(foco.0, foco.1);
+    let c = Candidata {
+        geo: i.tras(&geo),
+        magnitud: 0.0,
+        fase: 0.0,
+    };
+    Some(a.tras(&est.crecer(&mut l, &c)?.0.geo))
 }
 
 /// Decodifica con geometrías dadas en vez de buscarlas. Solo sirve para medir qué pasa cuando el

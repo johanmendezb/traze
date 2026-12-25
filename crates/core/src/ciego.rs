@@ -12,7 +12,7 @@
 //! comprador son independientes de la geometría elegida.
 
 use crate::{
-    afin::{bicubica, Afin},
+    afin::{bicubica, cubicos, Afin},
     dct,
     espectro::{indice_tesela, punto, Ensanchado, MOSAICO_BLOQUES as M},
     fft::{Complejo, Fft2d},
@@ -854,8 +854,15 @@ pub const FRECUENCIAS: usize = 6;
 
 /// Acumula los coeficientes DCT de la ventana enderezada.
 pub fn acumular(b: &Blanqueada, a: &Proyectiva, p: &Perfil) -> Option<Suma> {
-    let c = cobertura(a, b.plano.ancho, b.plano.alto)?;
-    acumular_region(&b.plano, &b.luma, a, c, p)
+    acumular_pila(std::slice::from_ref(b), a, p)
+}
+
+/// Lo mismo sumando varias ventanas iguales, una por cuadro. Las posiciones se calculan una sola vez.
+pub fn acumular_pila(v: &[Blanqueada], a: &Proyectiva, p: &Perfil) -> Option<Suma> {
+    let g = &v.first()?.plano;
+    let c = cobertura(a, g.ancho, g.alto)?;
+    let planos: Vec<_> = v.iter().map(|b| (&b.plano, &b.luma)).collect();
+    sumar_region(&planos, a, c, p)
 }
 
 /// Acumula los coeficientes DCT de una región del original. Cada bloque pesa según la amplitud que la
@@ -863,6 +870,28 @@ pub fn acumular(b: &Blanqueada, a: &Proyectiva, p: &Perfil) -> Option<Suma> {
 pub fn acumular_region(
     plano: &PlanoY,
     luma: &PlanoY,
+    a: &Proyectiva,
+    c: [f64; 4],
+    perfil: &Perfil,
+) -> Option<Suma> {
+    sumar_region(&[(plano, luma)], a, c, perfil)
+}
+
+/// De dónde se lee un píxel enderezado: el píxel de la copia arriba a la izquierda y los pesos.
+#[derive(Clone, Copy, Default)]
+struct Muestra {
+    k: usize,
+    x: f64,
+    y: f64,
+    wx: [f32; 4],
+    wy: [f32; 4],
+    f: (f32, f32),
+    /// Lejos del borde: los dieciséis vecinos existen.
+    interior: bool,
+}
+
+fn sumar_region(
+    planos: &[(&PlanoY, &PlanoY)],
     a: &Proyectiva,
     c: [f64; 4],
     perfil: &Perfil,
@@ -876,32 +905,70 @@ pub fn acumular_region(
         .iter()
         .map(|k| dct::base(*k))
         .collect();
+    let (w, h) = (planos[0].0.ancho, planos[0].0.alto);
     let (bx0, by0) = ((c[0] / 8.0).floor() as i64, (c[1] / 8.0).floor() as i64);
     let (bx1, by1) = ((c[2] / 8.0).ceil() as i64, (c[3] / 8.0).ceil() as i64);
+    let mut muestras = [Muestra::default(); 64];
     for by in by0..by1 {
         for bx in bx0..bx1 {
-            let (mut px, mut py) = ([0f32; 64], [0f32; 64]);
+            // Píxeles del bloque que caen en la copia.
+            let mut lugares = [0usize; 64];
             let mut dentro = 0;
             for k in 0..64 {
                 let (x, y) = (bx * 8 + k as i64 % 8, by * 8 + k as i64 / 8);
-                let (cx, cy) = a.aplicar(x as f64, y as f64);
-                if let (Some(v), Some(l)) = (bicubica(plano, cx, cy), bilineal(luma, cx, cy)) {
-                    px[k] = v;
-                    py[k] = l;
-                    dentro += 1;
+                let (x, y) = a.aplicar(x as f64, y as f64);
+                if !(x >= 0.0 && y >= 0.0) {
+                    continue;
                 }
+                let (ix, iy) = (x as usize, y as usize);
+                if ix + 1 >= w || iy + 1 >= h {
+                    continue;
+                }
+                let f = ((x - ix as f64) as f32, (y - iy as f64) as f32);
+                muestras[dentro] = Muestra {
+                    k: iy * w + ix,
+                    x,
+                    y,
+                    wx: cubicos(f.0),
+                    wy: cubicos(f.1),
+                    f,
+                    interior: ix >= 1 && iy >= 1 && ix + 2 < w && iy + 2 < h,
+                };
+                lugares[dentro] = k;
+                dentro += 1;
             }
             if dentro < 32 {
                 continue;
             }
-            let n = dentro as f32;
-            let m = py.iter().sum::<f32>() / n;
-            let v = py.iter().map(|v| v * v).sum::<f32>() / n - m * m;
-            let r = perfil.reparto(v.max(0.0), m);
             let tb = by.rem_euclid(M as i64) as usize * M + bx.rem_euclid(M as i64) as usize;
-            for j in 0..r.activos.min(FRECUENCIAS) {
-                let f = perfil.frecuencia(indice_tesela(tb), r.activos, j);
-                ranuras[tb * FRECUENCIAS + f] += r.amplitud * punto(&px, &bases[f]);
+            let n = dentro as f32;
+            for (plano, luma) in planos {
+                let mut px = [0f32; 64];
+                let (mut s, mut s2) = (0f32, 0f32);
+                for (m, lugar) in muestras[..dentro].iter().zip(&lugares) {
+                    let l = [&luma.datos[m.k..][..2], &luma.datos[m.k + w..][..2]];
+                    let [u, v] = l.map(|p| p[0] + (p[1] - p[0]) * m.f.0);
+                    let l = u + (v - u) * m.f.1;
+                    s += l;
+                    s2 += l * l;
+                    px[*lugar] = if m.interior {
+                        let mut s = 0.0;
+                        for (j, wy) in m.wy.iter().enumerate() {
+                            let f = &plano.datos[m.k + j * w - w - 1..][..4];
+                            let wx = &m.wx;
+                            s += wy * (f[0] * wx[0] + f[1] * wx[1] + f[2] * wx[2] + f[3] * wx[3]);
+                        }
+                        s
+                    } else {
+                        bicubica(plano, m.x, m.y).unwrap_or(0.0)
+                    };
+                }
+                let m = s / n;
+                let r = perfil.reparto((s2 / n - m * m).max(0.0), m);
+                for j in 0..r.activos.min(FRECUENCIAS) {
+                    let f = perfil.frecuencia(indice_tesela(tb), r.activos, j);
+                    ranuras[tb * FRECUENCIAS + f] += r.amplitud * punto(&px, &bases[f]);
+                }
             }
         }
     }

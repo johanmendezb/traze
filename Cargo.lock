@@ -1243,6 +1243,7 @@ dependencies = [
  "image",
  "rav1e",
  "traze-core",
+ "traze-synth",
 ]
 
 [[package]]

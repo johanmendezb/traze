@@ -88,7 +88,7 @@ impl Afin {
 
 /// Pesos de Catmull-Rom para una fracción.
 #[inline]
-fn cubicos(f: f32) -> [f32; 4] {
+pub(crate) fn cubicos(f: f32) -> [f32; 4] {
     let (f2, f3) = (f * f, f * f * f);
     [
         -0.5 * f3 + f2 - 0.5 * f,

@@ -60,6 +60,9 @@ const CUBIERTAS_POR_OTRA: [&str; 7] = [
 ];
 /// Archivos por caso en la tabla de inocentes de la corrida rápida.
 const INOCENTES_RAPIDOS: usize = 40;
+/// Filas de H5 sin culpable con el original: buscar todo en 1080x1350 toma segundos por prueba. Sin falsas en
+/// 3.000, la tasa queda bajo 0,1 % con 95 % de confianza.
+const H5_INFORMADAS_SIN_CULPABLE: usize = 3000;
 /// Hasta aquí se amplía en la corrida rápida una fila que 200 pruebas no deciden.
 const PRUEBAS_AMPLIADAS: usize = 1000;
 
@@ -125,6 +128,10 @@ struct Args {
     /// Filas de video en lugar de las de imagen.
     #[arg(long)]
     video: bool,
+    /// Filas de video tras AV1. Solo con la función `av1`.
+    #[cfg(feature = "av1")]
+    #[arg(long, conflicts_with_all = ["video", "tamanos", "parte", "pantalla"])]
+    av1: bool,
     /// Con `--video`, casos fuera de la tabla que muestran dónde deja de funcionar.
     #[arg(long, requires = "video")]
     limites: bool,
@@ -368,6 +375,8 @@ fn correr<'a>(
         .map(|(f, m)| {
             let n = if a.rapido && f.sin_culpable() {
                 n.min(PRUEBAS_RAPIDAS_SIN_CULPABLE)
+            } else if f.es_h5() && f.sin_culpable() && m == Modo::Informado {
+                n.min(H5_INFORMADAS_SIN_CULPABLE)
             } else {
                 n
             };
@@ -835,14 +844,15 @@ fn tamanos(a: &Args, todas: &[Fila], ataques: &[Ataque], hilos: usize) -> bool {
         a.semilla
     );
     let mut ok = true;
+    let grandes = filas::filas_h5_grandes();
     for (w, h, n) in TAMANOS {
         let n = a.pruebas.unwrap_or(if a.rapido { n / 10 } else { n });
         // Con imágenes grandes manda la memoria: menos hilos.
         let hilos = if w > 2000 { hilos.min(8) } else { hilos };
         eprintln!("{w}x{h}, {n} pruebas por fila, {hilos} hilos");
-        let elegidas: Vec<&Fila> = todas
-            .iter()
+        let elegidas: Vec<&Fila> = (todas.iter())
             .filter(|f| FILAS_TAMANOS.contains(&f.id.as_str()))
+            .chain(grandes.iter().filter(|_| w > 2000))
             .filter(|f| a.solo.as_ref().map_or(true, |s| f.id.starts_with(s)))
             .collect();
         let rs = correr(a, &elegidas, n, (w, h), hilos, ataques);
@@ -1196,6 +1206,50 @@ fn limites_video(a: &Args, hilos: usize) -> bool {
     rs.iter().all(|r| r.falsas == 0)
 }
 
+/// Pruebas por fila tras AV1: con culpable y sin culpable, en cada modo.
+#[cfg(feature = "av1")]
+const PRUEBAS_AV1: [usize; 3] = [1000, 300, 1000];
+
+/// Filas tras AV1. Codificar manda en el tiempo, así que la muestra es menor y la tabla dice qué alcanza a
+/// afirmar.
+#[cfg(feature = "av1")]
+fn av1(a: &Args, hilos: usize) -> bool {
+    let todas = video::filas_av1();
+    let filas: Vec<_> = (todas.iter())
+        .filter(|f| a.solo.as_ref().map_or(true, |s| f.fila.id.starts_with(s)))
+        .collect();
+    let base = if a.rapido {
+        PRUEBAS_VIDEO_RAPIDAS
+    } else {
+        PRUEBAS_AV1
+    };
+    let pruebas = a.pruebas.map_or(base, |n| [n; 3]);
+    let (w, h) = LADOS_VIDEO;
+    let (rs, sinc) = correr_video(a, &todas, &filas, pruebas, (w, h), hilos);
+    let mut md = format!(
+        "# Benchmark {VERSION_VIDEO}, AV1\n\nSemilla {}. Clips de 3 s a 30 cuadros por segundo en {w}x{h}. rav1e 0.7 con cuantizador constante y velocidad 10, sobre los tres canales. Pruebas por fila: {} a ciegas, {} con el original y {} sin culpable. Con 0 falsas en {} pruebas, la tasa real está bajo {} % con 95 % de confianza.\n\n{}\n{}\n{sinc}\n",
+        a.semilla,
+        pruebas[0],
+        pruebas[1],
+        pruebas[2],
+        pruebas[2],
+        coma(300.0 / pruebas[2] as f64, 2),
+        tabla_md(&rs),
+        inocentes_video(&rs)
+    );
+    md.push_str("| Cuantizador | Kilobits por segundo, mediana | PSNR del códec en Y, mediana |\n|---|---|---|\n");
+    for (q, kbps, psnr) in video::tasas_av1(a.semilla, 24, (w, h), hilos) {
+        let _ = writeln!(md, "| {q} | {} | {} dB |", coma(kbps, 0), coma(psnr, 1));
+    }
+    escribir(&format!("bench-{VERSION_VIDEO}-av1.csv"), &tabla_csv(&rs));
+    escribir(&format!("bench-{VERSION_VIDEO}-av1.md"), &md);
+    println!("{md}");
+    rs.iter().all(|r| {
+        r.falsas == 0
+            && (r.fila.sin_culpable() || pct(r.aciertos, r.pruebas) >= 100.0 * r.fila.meta())
+    })
+}
+
 fn principal_video(a: &Args, hilos: usize) -> bool {
     if a.limites {
         return limites_video(a, hilos);
@@ -1291,6 +1345,12 @@ fn main() {
     let todas = filas::filas();
     let ataques = filas::con_residuo(&todas);
     let t0 = Instant::now();
+    #[cfg(feature = "av1")]
+    if a.av1 {
+        let ok = av1(&a, hilos);
+        eprintln!("total: {:.0} s", t0.elapsed().as_secs_f64());
+        std::process::exit((a.exigir_metas && !ok) as i32);
+    }
     let ok = if a.video {
         principal_video(&a, hilos)
     } else if a.pantalla {

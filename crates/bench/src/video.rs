@@ -35,6 +35,8 @@ pub struct FilaVideo {
     /// `None`: en cada prueba, uno al azar de los demás.
     pub ataque: Option<AtaqueVideo>,
     pub mezcla: MezclaVideo,
+    /// Cuantizadores de AV1 posibles; cada prueba sortea uno. Vacío: sin AV1.
+    pub av1: &'static [u8],
 }
 
 pub fn filas() -> Vec<FilaVideo> {
@@ -43,6 +45,7 @@ pub fn filas() -> Vec<FilaVideo> {
         fila: Fila::de_video(id, n, p, Caso::Marcada, 1),
         ataque: Some(a),
         mezcla: MezclaVideo::Promedio,
+        av1: &[],
     };
     let nada = || A::Cadena(Vec::new());
     let perdidos = |fraccion| A::CuadrosPerdidos { fraccion };
@@ -124,6 +127,7 @@ pub fn filas() -> Vec<FilaVideo> {
                 ),
                 ataque: Some(nada()),
                 mezcla: m,
+                av1: &[],
             });
         }
     }
@@ -151,6 +155,7 @@ pub fn filas() -> Vec<FilaVideo> {
             fila: Fila::de_video(id, que, p, caso, 1),
             ataque: None,
             mezcla: MezclaVideo::Promedio,
+            av1: &[],
         });
     }
     v
@@ -222,8 +227,98 @@ pub fn limites() -> Vec<FilaVideo> {
         fila: Fila::de_video(&format!("limite-{i}"), que, p, Caso::Marcada, copias),
         ataque: Some(a),
         mezcla: MezclaVideo::Promedio,
+        av1: &[],
     })
     .collect()
+}
+
+/// Cuantizador constante de AV1, de 0 a 255. El codificador de referencia numera de 0 a 63 y reparte ese rango casi
+/// parejo: 120 es su 30, una calidad corriente de distribución, y 180 es su 45.
+#[cfg(feature = "av1")]
+const AV1: [u8; 2] = [120, 180];
+/// Clips de 3 s: AV1 cuesta mil veces más que el resto de la prueba.
+#[cfg(feature = "av1")]
+const CUADROS_AV1: usize = 90;
+
+#[cfg(feature = "av1")]
+pub fn filas_av1() -> Vec<FilaVideo> {
+    [
+        (
+            "av1-media",
+            "AV1 (rav1e)",
+            "calidad media (120)",
+            Caso::Marcada,
+            &AV1[..1],
+        ),
+        (
+            "av1-baja",
+            "AV1 (rav1e)",
+            "calidad baja (180)",
+            Caso::Marcada,
+            &AV1[1..],
+        ),
+        (
+            "av1-limpio",
+            "Clip limpio tras AV1",
+            "sin marca",
+            Caso::Limpia,
+            &AV1[..],
+        ),
+        (
+            "av1-llave",
+            "Llave equivocada tras AV1",
+            "120 o 180",
+            Caso::LlaveEquivocada,
+            &AV1[..],
+        ),
+        (
+            "av1-contenido",
+            "Contenido equivocado tras AV1",
+            "120 o 180",
+            Caso::OriginalEquivocado,
+            &AV1[..],
+        ),
+    ]
+    .into_iter()
+    .map(|(id, que, p, caso, av1)| FilaVideo {
+        fila: Fila::de_video(id, que, p, caso, 1),
+        ataque: Some(AtaqueVideo::Duracion {
+            cuadros: CUADROS_AV1,
+        }),
+        mezcla: MezclaVideo::Promedio,
+        av1,
+    })
+    .collect()
+}
+
+/// Mediana de la tasa y del PSNR que deja el códec en cada cuantizador, sobre clips marcados.
+#[cfg(feature = "av1")]
+pub fn tasas_av1(base: u64, n: usize, lados: (usize, usize), hilos: usize) -> Vec<(u8, f64, f64)> {
+    let f = filas_av1();
+    (f.iter().filter(|f| f.fila.caso == Caso::Marcada))
+        .map(|f| {
+            let v = crate::en_paralelo(n, hilos, |i| {
+                let m = material(f, base, i as u64, lados, &[]);
+                let c = &m.copia;
+                let s = c.fijos.len() as f64 / 30.0;
+                let e: Vec<f64> = (c.fijos.iter().enumerate())
+                    .map(|(k, g)| {
+                        let o = c.plan.cuadro(k, |j| c.dar(j));
+                        let e = o.iter().zip(g.iter());
+                        e.map(|(a, b)| (*a as f64 - *b as f64).powi(2)).sum::<f64>()
+                            / g.len() as f64
+                    })
+                    .collect();
+                let ecm = e.iter().sum::<f64>() / e.len() as f64;
+                (
+                    c.bytes as f64 * 8e-3 / s,
+                    10.0 * (255.0f64.powi(2) / ecm).log10(),
+                )
+            });
+            let (mut a, mut b): (Vec<f64>, Vec<f64>) = v.into_iter().unzip();
+            (f.av1[0], crate::mediana(&mut a), crate::mediana(&mut b))
+        })
+        .collect()
 }
 
 /// Una copia atacada que calcula solo los cuadros que se le piden.
@@ -234,6 +329,10 @@ pub struct Copia {
     /// Tramo de cuadros de cada copia en una mezcla por tramos.
     largo: usize,
     pub plan: Plan,
+    /// Los cuadros ya decodificados, si pasaron por un códec entre cuadros.
+    fijos: Vec<GrayImage>,
+    /// Lo que ocupó el códec, en bytes.
+    pub bytes: usize,
 }
 
 impl Copia {
@@ -265,6 +364,29 @@ impl Copia {
         };
         GrayImage::from_raw(c.ancho as u32, c.alto as u32, y).expect("un byte por píxel")
     }
+
+    /// Codifica la copia entera, con su crominancia. Solo tras ataques que no cambian el tamaño.
+    #[cfg(feature = "av1")]
+    fn codificar(&mut self, cuantizador: u8) {
+        let cab = self.video.cabecera().clone();
+        let v: Vec<_> = (self.plan.cuadros.iter().enumerate())
+            .map(|(k, o)| {
+                let mut c = self.video.cuadro(o.a);
+                let y = self.plan.cuadro(k, |j| self.dar(j));
+                c.datos[..cab.ancho * cab.alto].copy_from_slice(y.as_raw());
+                c
+            })
+            .collect();
+        let r = traze_attacks::av1::recomprimir(&cab, &v, cuantizador);
+        self.bytes = r.paquetes.iter().map(Vec::len).sum();
+        let (w, h) = (cab.ancho as u32, cab.alto as u32);
+        self.fijos = (r.cuadros.into_iter())
+            .map(|mut c| {
+                c.datos.truncate(cab.ancho * cab.alto);
+                GrayImage::from_raw(w, h, c.datos).expect("un byte por píxel")
+            })
+            .collect();
+    }
 }
 
 impl Clip for &Copia {
@@ -272,7 +394,14 @@ impl Clip for &Copia {
         self.plan.cuadros.len()
     }
     fn luma(&mut self, i: usize) -> Resultado<PlanoY> {
-        let g = self.plan.cuadro(i, |j| self.dar(j));
+        let nuevo;
+        let g = match self.fijos.get(i) {
+            Some(g) => g,
+            None => {
+                nuevo = self.plan.cuadro(i, |j| self.dar(j));
+                &nuevo
+            }
+        };
         let (w, h) = (g.width() as usize, g.height() as usize);
         Ok(a_luma(g.as_raw(), w, h, self.video.cabecera().rango))
     }
@@ -338,14 +467,22 @@ pub fn material(
         }
         _ => {}
     }
+    #[allow(unused_mut)]
+    let mut copia = Copia {
+        video,
+        marcas,
+        mezcla: f.mezcla,
+        largo,
+        plan,
+        fijos: Vec::new(),
+        bytes: 0,
+    };
+    #[cfg(feature = "av1")]
+    if !f.av1.is_empty() {
+        copia.codificar(f.av1[(rng.siguiente() % f.av1.len() as u64) as usize]);
+    }
     Material {
-        copia: Copia {
-            video,
-            marcas,
-            mezcla: f.mezcla,
-            largo,
-            plan,
-        },
+        copia,
         otro,
         contenido,
         llave,
@@ -561,6 +698,8 @@ pub fn sumas_de_un_clip(base: u64, indice: u64, lados: (usize, usize), marcado: 
             &mut rng,
         ),
         video,
+        fijos: Vec::new(),
+        bytes: 0,
     };
     ciego::sumas_por_cuadro(&mut &copia, 20).expect("los clips sintéticos se pueden leer")
 }

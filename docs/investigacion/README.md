@@ -17,6 +17,8 @@ Decisión:
 
 ## Entradas
 
+- [Reducir y comprimir a la vez](2026-12-25-reducir-y-comprimir.md)
+- [Foto de una pantalla, simulada](2026-12-25-captura-de-pantalla.md)
 - [Reparto de la palabra en el tiempo](2026-12-24-reparto-temporal.md)
 - [Tardos sobre salida suave y mezclas](2026-12-23-tardos-suave.md)
 - [Prototipo de la plantilla y del log-polar](2026-12-23-plantilla-y-log-polar.md)

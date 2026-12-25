@@ -173,15 +173,7 @@ impl Pila {
 
     /// Suma de los coeficientes de las primeras `n` ventanas en una geometría.
     fn sumar(&self, a: &Proyectiva, n: usize, p: &Perfil) -> Option<Suma> {
-        let mut total: Option<Suma> = None;
-        for b in &self.ventanas[..n.min(self.ventanas.len())] {
-            let s = ciego::acumular(b, a, p)?;
-            match &mut total {
-                None => total = Some(s),
-                Some(t) => (t.ranuras.iter_mut().zip(&s.ranuras)).for_each(|(t, v)| *t += v),
-            }
-        }
-        total
+        ciego::acumular_pila(&self.ventanas[..n.min(self.ventanas.len())], a, p)
     }
 }
 
@@ -308,6 +300,7 @@ fn probar(
             contenido: *contenido,
             geometria: None,
             geo: geo.tras(&corrida(px, py)),
+            foco: None,
             suaves,
         });
     }

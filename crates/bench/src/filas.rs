@@ -451,6 +451,29 @@ pub fn filas_h5() -> Vec<Fila> {
     v
 }
 
+/// Lo mismo desde una foto de cámara. Van con los tamaños reales porque cuestan diez veces más.
+pub fn filas_h5_grandes() -> Vec<Fila> {
+    let f = |id: &str, a, p: &str, q| {
+        Fila::nueva(id.into(), a, p.into(), Some(q)).de_tamano(4000, 3000)
+    };
+    vec![
+        f("msj-foto-1600", "Mensajería", "a 1.600", PERFIL_GRANDE),
+        f("msj-foto-1280", "Mensajería", "a 1.280", PERFIL),
+        f(
+            "msj-foto-doble",
+            "Mensajería doble",
+            "a 1.600 y a 1.280",
+            Ataque::Cadena(vec![PERFIL_GRANDE, PERFIL]),
+        ),
+        f(
+            "msj-foto-recorte",
+            "Mensajería + recorte",
+            "recorte de 25 % y a 1.280",
+            Ataque::Cadena(vec![recorte(25), PERFIL]),
+        ),
+    ]
+}
+
 /// Ataques que sortean las filas de H5 sin culpable. Quitar la banda por recorte deja el archivo limpio
 /// idéntico al original y no acusar sería trivial.
 pub fn ataques_h5() -> Vec<Ataque> {
@@ -796,7 +819,12 @@ pub fn una_prueba(
         1.0
     };
     let medio = (lados.0 as f64 / 2.0, lados.1 as f64 / 2.0);
-    let error = d.transformacion.filter(|_| culpable).map(|t| {
+    let transformacion = d.transformacion.filter(|_| culpable).map(|t| {
+        // La detección para en la primera ventana que basta; aquí interesa la foto entera.
+        let toda = || imagen::geometria_completa(&m.sospechosa, &d, &m.llave);
+        fila.es_h5().then(toda).flatten().unwrap_or(t)
+    });
+    let error = transformacion.map(|t| {
         let t = t.afin_en(medio.0 / u, medio.1 / u);
         let v = m.verdad.afin_en(medio.0, medio.1);
         let giro = (t.rotacion() - v.rotacion()).rem_euclid(360.0);
@@ -805,9 +833,8 @@ pub fn una_prueba(
             giro.min(360.0 - giro),
         )
     });
-    let esquina = d
-        .transformacion
-        .filter(|_| culpable)
+    let esquina = transformacion
+        .filter(|_| fila.es_h5())
         .map(|t| error_de_esquina(&t, &m.verdad, u, (lados.0 as f64, lados.1 as f64)));
     let falsa = d.acusados.iter().any(|a| !con_huella || !es_verdad(a));
     // En una mezcla no basta con dar con un coludido: además no se puede acusar a ningún inocente.

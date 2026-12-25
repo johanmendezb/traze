@@ -19,3 +19,8 @@ rav1e = { workspace = true, optional = true }
 
 [dev-dependencies]
 traze-core = { workspace = true, features = ["arnes"] }
+traze-synth = { path = "../synth" }
+
+[[example]]
+name = "av1_a_avif"
+required-features = ["av1"]
