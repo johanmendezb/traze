@@ -1,0 +1,46 @@
+# Revisión de dependencias en la CI (DEC-026). cargo-deny es una herramienta, no una dependencia.
+# Correr: cargo deny check
+
+[graph]
+all-features = true
+
+[advisories]
+# Una vulnerabilidad o una versión retirada tumba la CI. Una excepción necesita su motivo y su fecha.
+yanked = "deny"
+ignore = []
+
+[licenses]
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "Zlib",
+    "Unicode-3.0",
+]
+
+# Solo llegan por rav1e, que se usa como ataque y no entra en la CLI ni en el servicio.
+exceptions = [
+    { crate = "libfuzzer-sys", allow = ["NCSA"] },
+    { crate = "target-lexicon", allow = ["Apache-2.0 WITH LLVM-exception"] },
+]
+
+[licenses.private]
+ignore = true
+
+[bans]
+multiple-versions = "warn"
+# Los crates propios se enlazan por ruta y no se publican.
+wildcards = "deny"
+allow-wildcard-paths = true
+# Nada de binarios del sistema ni marcas de agua ajenas (DEC-001).
+deny = [
+    { crate = "openssl-sys", reason = "el TLS va en el proxy de delante" },
+    { crate = "ffmpeg-sys-next", reason = "sin ffmpeg" },
+    { crate = "opencv", reason = "la señal se procesa a mano" },
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]

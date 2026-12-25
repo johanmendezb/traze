@@ -1,0 +1,19 @@
+name: dependencias
+# Los avisos de seguridad salen aunque nadie cambie el código, por eso corre también cada semana.
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: "17 6 * * 1"
+permissions:
+  contents: read
+jobs:
+  revisar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      # Avisos de RustSec, licencias, origen y crates prohibidos (deny.toml).
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check

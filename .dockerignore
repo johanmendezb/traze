@@ -1,0 +1,7 @@
+# Solo entra lo que hace falta para compilar. Una llave olvidada en la carpeta no llega al contexto.
+*
+!Cargo.toml
+!Cargo.lock
+!crates
+**/target
+**/*.key

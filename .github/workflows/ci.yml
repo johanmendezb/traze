@@ -58,3 +58,10 @@ jobs:
       - run: cargo clippy -p traze-attacks -p traze-bench --all-targets --features av1 -- -D warnings
       - run: cargo test --release -p traze-attacks --features av1 av1
       - run: cargo run --release -p traze-bench --features av1 -- --av1 --solo av1-media --semilla 20261213 --rapido --exigir-metas
+  # Construye dos veces y compara, mide el tamaño y arranca el contenedor sin llaves y de solo lectura.
+  contenedor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: docs/guias/comprobar-contenedor.sh
