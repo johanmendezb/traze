@@ -194,10 +194,10 @@ ataques sobre archivos arbitrarios, cualquier cosa pensada para quitar marcas.
 - [x] E3-T015 (S) Recorte de duración y reordenamiento por escenas. Hecho: filas corren.
 
 ### E3-H05. Pantalla y mensajería (H5)
-- [ ] E3-T016 (M) Perfil genérico de mensajería: lado largo a 1.600 px, JPEG ~70, submuestreo 4:2:0. Hecho: fila corre; parámetros documentados sin nombrar apps.
-- [ ] E3-T017 (L) Simulador de captura: homografía, gamma, moiré por rejilla de subpíxeles, desenfoque, ruido de sensor. Dep: E8-T013. Hecho: ejemplos en la bitácora y fila corre.
-- [ ] E3-T018 (S) Quitar visible (recorte o difuminado de la banda) y borrar metadatos. Dep: E1-T031. Hecho: metadatos ausentes tras el ataque, prueba.
-- [ ] E3-T019 (M) AV1 con rav1e detrás de la feature `av1`, decodificación propia no requerida: se mide sobre el cuadro reconstruido que entrega el codificador. Hecho: `cargo test -p traze-attacks --features av1` en verde.
+- [x] E3-T016 (M) Perfil genérico de mensajería: lado largo a 1.600 px, JPEG ~70, submuestreo 4:2:0. Hecho: fila corre; parámetros documentados sin nombrar apps. Perfil a 1.280 y a 1.600, calidad 70 y 4:2:0.
+- [x] E3-T017 (L) Simulador de captura: homografía, gamma, moiré por rejilla de subpíxeles, desenfoque, ruido de sensor. Dep: E8-T013. Hecho: ejemplos en la bitácora y fila corre.
+- [x] E3-T018 (S) Quitar visible (recorte o difuminado de la banda) y borrar metadatos. Dep: E1-T031. Hecho: metadatos ausentes tras el ataque, prueba. La capa visible real llega en H6: la banda se simula.
+- [x] E3-T019 (M) AV1 con rav1e detrás de la feature `av1`, decodificación propia no requerida: se mide sobre el cuadro reconstruido que entrega el codificador. Hecho: `cargo test -p traze-attacks --features av1` en verde.
 
 ### E3-H06. Códec propio (H6)
 - [ ] E3-T020 (L) `attacks::codec`: compensación de movimiento por bloques 16×16 con búsqueda en rombo. Hecho: PSNR del predicho >25 dB en paneo sintético.
@@ -343,7 +343,7 @@ qué se probó y qué falló.
 
 ### E8-H04. Prototipos de H4 y H5
 - [x] E8-T012 (S) Longitud del segmento temporal contra recorte de 3 s y cuadros perdidos. Hecho: longitud elegida.
-- [ ] E8-T013 (M) Realismo del simulador de pantalla: comparar espectro del moiré y gamma sintéticos con modelos publicados en la literatura, sin usar capturas reales. Hecho: entrada con parámetros y referencias bibliográficas.
+- [x] E8-T013 (M) Realismo del simulador de pantalla: comparar espectro del moiré y gamma sintéticos con modelos publicados en la literatura, sin usar capturas reales. Hecho: entrada con parámetros y referencias bibliográficas. Sin capturas reales que lo confirmen (R-17).
 - [ ] E8-T014 (S) Revisión al cierre de cada hito: qué hipótesis de la bitácora resultaron falsas. Hecho: sección en la nota de cada hito.
 
 ---
@@ -427,8 +427,8 @@ entre clientes, auditoría de dependencias.
 **No entra:** publicar herramientas de remoción, protección contra quien tiene la llave del cliente.
 
 ### E11-H01. Modelo de amenazas (H3, H7)
-- [ ] E11-T001 (M) `docs/seguridad/MODELO-DE-AMENAZAS.md`: activos (llaves, tokens, originales), actores (comprador que filtra, coalición de 3, adversario que conoce el algoritmo, cliente malicioso, atacante del servicio), supuestos de Kerckhoffs. Hecho: documento revisado al cierre de H3.
-- [ ] E11-T002 (S) Análisis de incriminación: probabilidad de que una coalición fabrique una copia que acuse a un inocente. Dep: E2-T018. Hecho: sección con cota y medición.
+- [x] E11-T001 (M) `docs/seguridad/MODELO-DE-AMENAZAS.md`: activos (llaves, tokens, originales), actores (comprador que filtra, coalición de 3, adversario que conoce el algoritmo, cliente malicioso, atacante del servicio), supuestos de Kerckhoffs. Hecho: documento revisado al cierre de H3. Escrito en H5. Se revisa en H6 y H7.
+- [x] E11-T002 (S) Análisis de incriminación: probabilidad de que una coalición fabrique una copia que acuse a un inocente. Dep: E2-T018. Hecho: sección con cota y medición.
 - [ ] E11-T003 (S) Revisión del modelo en H7 con cada amenaza mapeada a una prueba o a un riesgo aceptado. Dep: E11-T001. Hecho: tabla amenaza, control, prueba.
 
 ### E11-H02. Derivación criptográfica (H1)

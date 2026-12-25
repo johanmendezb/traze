@@ -36,6 +36,7 @@ pub struct FilaVideo {
     pub ataque: Option<AtaqueVideo>,
     pub mezcla: MezclaVideo,
     /// Cuantizadores de AV1 posibles; cada prueba sortea uno. Vacío: sin AV1.
+    #[cfg_attr(not(feature = "av1"), allow(dead_code))]
     pub av1: &'static [u8],
 }
 
@@ -332,6 +333,7 @@ pub struct Copia {
     /// Los cuadros ya decodificados, si pasaron por un códec entre cuadros.
     fijos: Vec<GrayImage>,
     /// Lo que ocupó el códec, en bytes.
+    #[cfg_attr(not(feature = "av1"), allow(dead_code))]
     pub bytes: usize,
 }
 

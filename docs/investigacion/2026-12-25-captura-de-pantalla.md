@@ -24,6 +24,10 @@ valores de ahí.
 No simula el mosaico de color del sensor, la distorsión del lente, el enfoque desigual, los reflejos con forma ni el
 parpadeo de la pantalla. **No reemplaza fotos reales** (R-17).
 
+![Dos fotos simuladas](2026-12-25-captura.png)
+
+A la izquierda, 5° sin moiré. A la derecha, 15° con moiré. Cada una con un detalle a tamaño real.
+
 ## Dónde se rompe
 
 | Caso | Detecta de 60 | Margen mediano, σ | Margen mínimo, σ |

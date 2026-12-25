@@ -1,6 +1,7 @@
 //! Prototipo de H5: ¿dónde deja de leerse la huella en la foto de una pantalla?
 //!
-//! Mueve un parámetro del simulador a la vez y cuenta detecciones a ciegas. Solo semillas de calibración. Uso: `-- [pruebas]`.
+//! Mueve un parámetro del simulador a la vez y cuenta detecciones a ciegas. Solo semillas de calibración. Uso: `-- [pruebas]`, o
+//! `-- ejemplo RUTA.png` para ver una foto.
 
 use traze_attacks::{aplicar_con_verdad, Ataque, Captura};
 use traze_core::{capas, imagen, rng::Rng, IdContenido, LlaveCliente};
@@ -23,7 +24,36 @@ fn probar(i: usize, ataque: &Ataque) -> (bool, f64) {
     (si, d.puntaje_maximo - d.umbral)
 }
 
+/// Dos fotos de la misma imagen marcada, 5° limpia y 15° con moiré, a un cuarto de su tamaño y con un detalle de
+/// cada una a tamaño real.
+fn ejemplo(ruta: &str) {
+    let mut r = Rng::con_semilla(0xCA11_B000_0600_0000);
+    let o = traze_synth::imagen(Escena::Figuras, LADOS.0, LADOS.1, &mut r);
+    let k = LlaveCliente::desde_bytes([1; 32]);
+    let m = capas::marcar_rgb(&o, 7, &k, &IdContenido::de_bytes(o.as_raw()));
+    let mut hoja = image::RgbImage::from_pixel(1280, 420, image::Rgb([255; 3]));
+    for (i, (inclinacion, moire)) in [(5.0, false), (15.0, true)].into_iter().enumerate() {
+        let c = Captura {
+            inclinacion,
+            moire,
+            desenfoque: 0.0,
+            ruido: 1.0,
+        };
+        let (f, _) = aplicar_con_verdad(&m, &Ataque::Captura(c), &mut r);
+        let (w, h) = f.dimensions();
+        let chica = image::DynamicImage::from(f.clone()).thumbnail(300, 400);
+        let detalle = image::imageops::crop_imm(&f, w / 2, h / 2, 300, 400).to_image();
+        let x = 640 * i as i64;
+        image::imageops::replace(&mut hoja, &chica.to_rgb8(), x + 10, 10);
+        image::imageops::replace(&mut hoja, &detalle, x + 325, 10);
+    }
+    hoja.save(ruta).unwrap();
+}
+
 fn main() {
+    if std::env::args().nth(1).as_deref() == Some("ejemplo") {
+        return ejemplo(&std::env::args().nth(2).expect("falta la ruta"));
+    }
     let n = (std::env::args().nth(1).and_then(|a| a.parse().ok())).unwrap_or(60);
     let base = Captura {
         inclinacion: 10.0,
