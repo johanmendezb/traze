@@ -147,6 +147,19 @@ mod pruebas {
         ));
     }
 
+    /// El tope de memoria al leer la cabecera no puede rechazar una imagen grande que sí cabe.
+    #[test]
+    fn una_imagen_grande_legitima_pasa() {
+        use crate::archivo::{codificar, Formato};
+        let img = image::DynamicImage::new_rgb8(8000, 5000);
+        for f in [Formato::Png, Formato::Jpeg, Formato::Webp] {
+            let b = codificar(&img, f).unwrap();
+            let l = Limites::default();
+            assert_eq!(comprobar_cabecera(&b, &l).unwrap(), (8000, 5000));
+            assert_eq!(decodificar(&b, &l).unwrap().width(), 8000, "{f:?}");
+        }
+    }
+
     #[test]
     fn rechaza_archivos_pesados_y_basura() {
         let l = Limites {
