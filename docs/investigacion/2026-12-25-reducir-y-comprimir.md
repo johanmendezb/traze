@@ -43,12 +43,22 @@ Semilla: solo calibración.
 
 | Caso | 256x256: carga | Geometría | Detecta | 1080x1080: carga | Geometría | Detecta |
 |---|---|---|---|---|---|---|
-| 1× JPEG 50 | 240 | 238 | 240 | 240 | 240 | 240 |
-| 0,75× JPEG 75 | 240 | 236 | 240 | 240 | 229 | 240 |
-| 0,75× JPEG 50 | 240 | 147 | 214 | 240 | 50 | 232 |
-| 0,5× JPEG 95 | 240 | 239 | 240 | 240 | 220 | 240 |
-| 0,5× JPEG 85 | 240 | 227 | 240 | 240 | 170 | 240 |
-| 0,5× JPEG 75 | 233 | 173 | 219 | 240 | 90 | 238 |
-| 0,5× JPEG 50 | 79 | 64 | 62 | 171 | 9 | 155 |
+| 1× JPEG 50 | 240 | 240 | 240 | 240 | 240 | 240 |
+| 0,75× JPEG 75 | 240 | 238 | 240 | 240 | 221 | 240 |
+| 0,75× JPEG 50 | 240 | 151 | 229 | 240 | 68 | 236 |
+| 0,5× JPEG 95 | 240 | 239 | 240 | 240 | 213 | 240 |
+| 0,5× JPEG 85 | 240 | 232 | 240 | 240 | 165 | 240 |
+| 0,5× JPEG 75 | 238 | 186 | 226 | 240 | 101 | 240 |
+| 0,5× JPEG 50 | 128 | 83 | 100 | 203 | 14 | 185 |
 
-A 0,5× con JPEG 75 pasa de 16 a 91 % en 256x256 y de 39 a 99 % en 1080x1080.
+A 0,5× con JPEG 75 pasa de 39 a 226 de 240 en 256x256 (16 a 94 %) y de 93 a 240 de 240 en 1080x1080 (39 a 100 %).
+Se detecta más de lo que dice la columna de geometría porque esa columna mira solo la ventana central.
+
+**Dónde sigue fallando:** a 0,5× con JPEG 50. En 256x256 la carga solo alcanza en 128 de 240 aun con la geometría
+verdadera. En 1080x1080 alcanza en 203 y se detectan 185.
+
+## Lo que se perdió y se recuperó en el camino
+
+La primera versión del formato 4 bajó la fila de rotación con recorte de la escena de textura: quedó entre 97,8 y 98,3 %.
+La plantilla pesaba sus cuatro parejas de frecuencias como si llevaran la misma energía, y con (1,1) siempre activa ya no
+era cierto. Con los pesos corregidos la fila subió a 99,67 %. Son corridas de calibración.
