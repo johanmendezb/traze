@@ -116,28 +116,37 @@ fn palabras_de_tardos() {
     comparar("tardos.txt", &l);
 }
 
-/// Los archivos de cada versión, regenerados por semilla, se detectan con el código de hoy.
+/// Los archivos de cada versión que se lee, regenerados por semilla, se detectan con el código de hoy.
 #[test]
-fn deteccion_de_todas_las_versiones() {
-    for v in [
-        VersionAlgoritmo::V1,
-        VersionAlgoritmo::V2,
-        VersionAlgoritmo::V3,
-        VersionAlgoritmo::V4,
-    ] {
+fn deteccion_de_las_versiones_vigentes() {
+    for v in [VersionAlgoritmo::V3, VersionAlgoritmo::V4] {
         for i in 0..6 {
             let (o, m, llave, contenido, id) = marcada(i, v);
             let llaves = [llave];
-            let mut ds = vec![imagen::detectar_informado_rgb(&m, &o, &contenido, &llaves)];
-            if v.es_ciega() {
-                ds.push(imagen::detectar_ciego_rgb(&m, &[contenido], &llaves));
-            }
-            for d in ds {
+            for d in [
+                imagen::detectar_informado_rgb(&m, &o, &contenido, &llaves),
+                imagen::detectar_ciego_rgb(&m, &[contenido], &llaves),
+            ] {
                 assert_eq!(d.acusados.len(), 1);
                 assert_eq!(d.acusados[0].token.0, id.to_string());
                 assert_eq!(d.acusados[0].version, v);
                 assert_eq!(d.acusados[0].id_llave, IdLlave(i as u8));
             }
+        }
+    }
+}
+
+/// Las versiones 1 y 2 están retiradas (DEC-029): sus archivos, intactos y con la llave correcta, no acusan a
+/// nadie, ni al comprador verdadero.
+#[test]
+fn las_versiones_retiradas_no_acusan() {
+    for v in [VersionAlgoritmo::V1, VersionAlgoritmo::V2] {
+        for i in 0..6 {
+            let (o, m, llave, contenido, _) = marcada(i, v);
+            let llaves = [llave];
+            let a = imagen::detectar_informado_rgb(&m, &o, &contenido, &llaves);
+            let b = imagen::detectar_ciego_rgb(&m, &[contenido], &llaves);
+            assert!(a.acusados.is_empty() && b.acusados.is_empty(), "{v:?} {i}");
         }
     }
 }

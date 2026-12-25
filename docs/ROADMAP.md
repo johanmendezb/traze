@@ -666,7 +666,8 @@ uso y de integración; release con binarios y contenedor firmados por suma; CHAN
 **Criterios de salida medibles:**
 - `cargo doc` sin advertencias con `#![deny(missing_docs)]` en `traze-core`.
 - Todas las filas del benchmark en su meta con la corrida completa de la versión 1.0.0.
-- Detecciones de archivos marcados con 0.x (formatos v1, v2 y v3) siguen funcionando (prueba dorada).
+- Detecciones de archivos marcados con 0.x (formatos v3 y v4) siguen funcionando (prueba dorada). El v1 y el
+  v2 se retiraron antes de publicar (DEC-029).
 - Binarios para Linux x86_64 y aarch64 y macOS aarch64, con sumas SHA-256 publicadas.
 - Documento técnico revisado de punta a punta y reproducible con un solo comando.
 
@@ -679,5 +680,5 @@ infalible).
 | Ataque | Parámetro | Ciego: aciertos | Ciego: falsas | Ciego: margen | Informado: aciertos | Informado: falsas |
 |---|---|---|---|---|---|---|
 | Todas las filas de H1 a H6 | corrida completa 1.0.0 | | | | | |
-| Compatibilidad formato v1 | archivo marcado en 0.1 | | | | | |
-| Compatibilidad formato v2 | archivo marcado en 0.3 | | | | | |
+| Compatibilidad formato v3 | archivo marcado con v3 | | | | | |
+| Compatibilidad formato v4 | archivo marcado con v4 | | | | | |

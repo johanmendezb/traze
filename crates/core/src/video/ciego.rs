@@ -15,7 +15,7 @@
 
 use super::{Clip, Parejo};
 use crate::{
-    acusar::Decodificador,
+    acusar::Codigo,
     afin::Afin,
     carga::{IdContenido, VersionAlgoritmo},
     ciego::{self, Blanqueada, Estimador, Parametros, Suma},
@@ -203,7 +203,7 @@ pub(super) fn geometrias(
 struct Tabla {
     version: VersionAlgoritmo,
     ens: Ensanchado,
-    codigo: Decodificador,
+    codigo: Codigo,
 }
 
 impl Tabla {
@@ -211,7 +211,7 @@ impl Tabla {
         Self {
             version: v,
             ens: Ensanchado::de_llave(v, llave, c),
-            codigo: Decodificador::de_llave(v, llave, c),
+            codigo: Codigo::de_llave(llave, c),
         }
     }
 }

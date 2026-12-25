@@ -19,7 +19,7 @@ Lee esto primero en cada sesión nueva, luego [ROADMAP.md](ROADMAP.md) y [BACKLO
   marcar toma 16 ms y detectar a ciegas entre 22 y 334 ms, en un hilo.
 - Umbral en imagen de 6,69 σ a ciegas y 7,03 σ con el original. Peor inocente visto, 6,54 σ.
 - Tamaños reales medidos aparte: 1080x1350 con 2.000 pruebas por fila y 4000x3000 con 120.
-- Se marca con el formato de carga v3. La v2 se sigue detectando en los dos modos y la v1 con el original.
+- En `desarrollo` se marca con el formato de carga v4 y se leen la v4 y la v3. La v1 y la v2 están retiradas (DEC-029).
 - Verificado con fmt, clippy, `cargo test --workspace` y `traze-bench --exigir-metas` rápido, de imagen y de video. Las doradas pasan
   en macOS ARM y en Linux x86-64.
 - Repositorio: github.com/johanmendezb/traze.
@@ -29,9 +29,11 @@ Lee esto primero en cada sesión nueva, luego [ROADMAP.md](ROADMAP.md) y [BACKLO
 Hecho: formato v4, perfil de mensajería, foto de pantalla con perspectiva, banda visible, ataque AV1 y sus filas.
 Medido solo con semilla de calibración y pocas pruebas.
 
-- [ ] Resultado de AV1 y su trabajo aparte en la CI.
-- [ ] Modelo de amenazas con el análisis de incriminación (E11-T001 y E11-T002).
-- [ ] Congelar el detector y medir de nuevo velocidad e inocentes.
+- [x] AV1 como ataque, con su trabajo aparte en la CI (sin correr todavía en GitHub).
+- [x] Modelo de amenazas con el análisis de incriminación (E11-T001 y E11-T002).
+- [x] Retirar la lectura de los formatos 1 y 2 (DEC-029).
+- [ ] Comprobar que el retiro no cambia los resultados del formato 4: mismas semillas, 300 pruebas por fila.
+- [ ] Velocidad, sola y con el equipo libre.
 - [ ] Corridas completas: imagen, pantalla, tamaños, video y AV1.
 - [ ] Tabla del ROADMAP, nota de H5, backlog, riesgos, decisiones, formato de carga y cambios.
 
@@ -39,10 +41,7 @@ Medido solo con semilla de calibración y pocas pruebas.
 
 1. Push de `desarrollo` y ver la CI en verde. Ahora son trabajos paralelos y falta comprobar que cada uno baje de 10 min.
 2. Medir video con un códec real antes de prometer nada sobre redes. El JPEG por cuadro no lo imita.
-3. Modelo de amenazas y análisis de incriminación (E11-T001 y E11-T002), abiertos desde H3.
-4. Prototipos comparativos de E8 que H1 dejó abiertos.
-5. Antes de H5: reducir y comprimir a la vez rompe el modo ciego (0,5× con JPEG 75 detecta 17 % en H2). Con tres
-   copias mezcladas ya pasa a 0,75×, 49 %. Es lo que hace una red de mensajería.
+3. Prototipos comparativos de E8 que H1 dejó abiertos.
 
 ## Lecciones
 

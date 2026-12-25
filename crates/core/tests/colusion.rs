@@ -60,10 +60,10 @@ fn mezclas_de_dos_y_tres_en_todas_las_escenas() {
 }
 
 /// Defecto del formato 2: tres copias promediadas y luego recortadas a las posiciones donde coinciden
-/// (lo que hace JPEG) también se parecen a un cuarto comprador. Se simula en el código corrector y no se
-/// acusa a nadie. La palabra de Tardos no tiene ese problema.
+/// (lo que hace JPEG) también se parecen a un cuarto comprador. Es una de las razones para no leerlo (DEC-029). La palabra
+/// de Tardos no tiene ese problema.
 #[test]
-fn tres_copias_del_formato_anterior_no_acusan_a_un_inocente() {
+fn tres_copias_acusan_a_un_inocente_con_el_codigo_viejo_y_no_con_tardos() {
     use traze_core::{acusar::Codigo, ecc};
     let coincidir = |v: [Vec<i8>; 3]| -> Vec<f32> {
         (0..v[0].len())
@@ -76,12 +76,6 @@ fn tres_copias_del_formato_anterior_no_acusan_a_un_inocente() {
     let p = ecc::puntajes(&coincidir([3, 40, 700].map(ecc::codificar_valor))).unwrap();
     let inocente = p[3 ^ 40 ^ 700];
     assert!(inocente > ecc::umbral(1), "el defecto existe: {inocente}");
-    assert!(ecc::mezcla_ambigua(&p));
-    // Con dos copias no hay ambigüedad.
-    let (a, b) = (ecc::codificar_valor(3), ecc::codificar_valor(40));
-    let z: Vec<f32> = a.iter().zip(&b).map(|(x, y)| (x + y) as f32).collect();
-    assert!(!ecc::mezcla_ambigua(&ecc::puntajes(&z).unwrap()));
-
     let (k, c) = (LlaveCliente::desde_bytes([8; 32]), IdContenido([8; 32]));
     let palabra = |j| traze_core::acusar::palabra(&k, &c, j);
     let z = coincidir([palabra(3), palabra(40), palabra(700)]);
@@ -91,10 +85,9 @@ fn tres_copias_del_formato_anterior_no_acusan_a_un_inocente() {
     }
 }
 
-/// Lo mismo de punta a punta, con JPEG de verdad.
+/// Lo mismo de punta a punta, con JPEG de verdad: nadie queda acusado.
 #[test]
 fn mezcla_de_copias_v2_con_jpeg() {
-    let mut ambiguas = 0;
     for s in 0..12u64 {
         let mut r = Rng::con_semilla(740 + s);
         let o = traze_synth::imagen(Escena::TODAS[s as usize % 6], 256, 256, &mut r);
@@ -112,14 +105,9 @@ fn mezcla_de_copias_v2_con_jpeg() {
             detectar_ciego_rgb(&m, &[c], k),
             detectar_informado_rgb(&m, &o, &c, k),
         ] {
-            ambiguas += d.mezcla_ambigua as usize;
-            assert!(d.acusados.is_empty() || !d.mezcla_ambigua);
-            for a in &d.acusados {
-                assert!(ids.contains(&a.token.0.parse().unwrap()), "{s}");
-            }
+            assert!(d.acusados.is_empty(), "{s}");
         }
     }
-    assert!(ambiguas > 0);
 }
 
 /// Con otra llave u otro contenido, la mezcla no acusa a nadie.

@@ -339,10 +339,6 @@ fn correr(cli: Cli) -> Result<(), String> {
             } else {
                 detectar_imagen(&sospechosa, original.as_deref(), &contenido, &llaves)?
             };
-            if d.mezcla_ambigua {
-                println!("mezcla de tres o más copias de un formato anterior: no se acusa a nadie porque podría señalar a un inocente");
-                return Ok(());
-            }
             let Some(primero) = d.acusados.first() else {
                 println!(
                     "sin marca (puntaje máximo {:.1} sigma, umbral {:.1})",

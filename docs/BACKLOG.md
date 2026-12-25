@@ -109,7 +109,7 @@ de Fourier, palabra de Tardos como carga, tres capas, formato de carga versionad
 
 ### E1-H09. Palabra de Tardos como carga (H3)
 - [x] E1-T029 (M) Carga v3 (la v2 es la plantilla de H2): palabra de Tardos de ~600 bits generada por comprador desde la llave. Dep: E2-T020. Hecho: 1.000 palabras distintas reproducibles desde la semilla.
-- [x] E1-T030 (S) Selección del formato por versión: v1 sigue disponible para pruebas de compatibilidad. Dep: E1-T029. Hecho: prueba dorada de un archivo v1 detectado con el código de H3.
+- [x] E1-T030 (S) Selección del formato por versión: v1 sigue disponible para pruebas de compatibilidad. Dep: E1-T029. Hecho: prueba dorada de un archivo v1 detectado con el código de H3. Ampliado en H5: la v1 y la v2 ya no se leen (DEC-029).
 
 ### E1-H10. Tres capas en una pasada (H6)
 - [ ] E1-T031 (M) `core::capas`: marca visible con el texto del comprador, rasterizador de texto propio con fuente de mapa de bits incluida en el código. Hecho: el texto aparece en la banda configurada, prueba por píxeles.
@@ -466,7 +466,7 @@ entre clientes, auditoría de dependencias.
 - [x] E12-T001 (S) Escribir la especificación del formato de carga en `docs/tecnico/FORMATO-DE-CARGA.md`. Hecho: documento con campos, tamaños y versiones.
 - [x] E12-T002 (S) Registro de versiones del algoritmo: cada versión fija parámetros (banda, período, código, plantilla). Hecho: tabla en el documento.
 - [x] E12-T003 (S) Tipo `VersionAlgoritmo` con las versiones soportadas por el detector. Hecho: prueba de que una versión desconocida da error tipado.
-- [x] E12-T004 (S) Detector que prueba las versiones soportadas en orden y corrige el umbral por el número de hipótesis. Dep: E2-T014. Hecho: archivo v1 detectado con el código de H3.
+- [x] E12-T004 (S) Detector que prueba las versiones soportadas en orden y corrige el umbral por el número de hipótesis. Dep: E2-T014. Hecho: archivo v1 detectado con el código de H3. Ampliado en H5: la v1 y la v2 ya no se leen (DEC-029).
 
 ### E12-H02. API de la librería (H6, H8)
 - [ ] E12-T005 (S) Esquema JSON de la respuesta de detección en `docs/tecnico/esquema-deteccion.json`. Hecho: prueba que valida la salida contra el esquema con un validador propio mínimo.

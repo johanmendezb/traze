@@ -72,7 +72,7 @@ pub fn marcar_rgb(
     marcar_con_version(rgb, id, llave, contenido, VersionAlgoritmo::ACTUAL)
 }
 
-/// Marca con una versión concreta. Las anteriores solo sirven para probar que se siguen detectando.
+/// Marca con una versión concreta. Las anteriores solo sirven para las pruebas.
 pub fn marcar_con_version(
     rgb: &image::RgbImage,
     id: u16,

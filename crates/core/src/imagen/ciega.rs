@@ -2,7 +2,7 @@
 
 use super::{Hallazgo, Prueba};
 use crate::{
-    acusar::Decodificador,
+    acusar::Codigo,
     afin::Afin,
     carga::VersionAlgoritmo,
     ciego::{self, Blanqueada, Candidata, Estimador, Lienzo, Parametros, Suma},
@@ -45,7 +45,7 @@ pub fn umbral_ciego(llaves: usize, contenidos: usize) -> f64 {
 }
 
 fn hipotesis(llaves: usize, contenidos: usize) -> usize {
-    GEOMETRIAS_CIEGAS * VersionAlgoritmo::NUMERO_CIEGAS * llaves * contenidos
+    GEOMETRIAS_CIEGAS * VersionAlgoritmo::CIEGAS_CONTADAS * llaves * contenidos
 }
 
 /// Una ventana de la copia ya blanqueada, con la transformación de copia a ventana.
@@ -139,7 +139,7 @@ struct Tabla<'a> {
     version: VersionAlgoritmo,
     contenido: &'a IdContenido,
     ens: Ensanchado,
-    codigo: Decodificador,
+    codigo: Codigo,
 }
 
 /// Lo que cambia con la llave: la plantilla de cada grupo de versiones que la comparten.
@@ -170,7 +170,7 @@ impl<'a> Lector<'a> {
                 version,
                 contenido,
                 ens: Ensanchado::de_llave(version, self.llave, contenido),
-                codigo: Decodificador::de_llave(version, self.llave, contenido),
+                codigo: Codigo::de_llave(self.llave, contenido),
             })
             .collect()
     }

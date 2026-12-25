@@ -29,7 +29,7 @@ Supuesto de Kerckhoffs: el algoritmo, los parámetros y el benchmark son públic
 | Amenaza | Control hoy | Estado |
 |---|---|---|
 | Acusar a un inocente desde un archivo limpio | umbral con cota que cuenta todas las geometrías, versiones y palabras (DEC-008) | medido en cada tabla |
-| Una coalición fabrica una copia que acusa a un inocente | la palabra de cada comprador es secreta. Ver abajo | acotado y medido con los formatos 3 y 4. **Abierto con los formatos 1 y 2** |
+| Una coalición fabrica una copia que acusa a un inocente | la palabra de cada comprador es secreta. Ver abajo | acotado y medido. Los formatos 1 y 2, que sí lo permitían, están retirados (DEC-029) |
 | Mezclar copias para borrar la huella | código de Tardos para 3 | medido en H3 y H4. Con más de 3 no hay promesa |
 | Pasar la huella de un archivo a otro | el contenido entra en la derivación (DEC-011) | fila "contenido equivocado" |
 | Robar la copia de otro y filtrarla | ninguno: el archivo lleva la huella de la víctima | aceptado. La acusación dice de quién era la copia, no quién la publicó |
@@ -45,6 +45,18 @@ Hasta 3 compradores, con sus copias del mismo archivo y el código fuente, sin l
 
 ### La cota
 
+**5e-4 por detección, igual a ciegas y con el original, con coaliciones de hasta 3.** Es la suma de dos partes:
+
+| Parte | Cota | Depende del tamaño de la coalición |
+|---|---|---|
+| La primera acusación | 2,5e-4 | no |
+| Buscar al segundo y al tercero, solo si ya hubo una acusación | 2,5e-4 | sí, cuenta conjuntos de hasta 3 |
+
+Los dos modos comparten la cifra porque cada uno fija su umbral para ella: el que prueba más hipótesis exige más σ. En
+imagen se cuentan todavía las hipótesis de los formatos retirados, así que la probabilidad real es menor.
+
+De dónde sale la primera parte:
+
 Con los formatos 3 y 4, la palabra de cada comprador son 600 valores sorteados con HMAC-SHA256 a partir de la llave, el
 contenido y su índice. La palabra del inocente no está en ninguna de las copias de la coalición.
 
@@ -53,14 +65,13 @@ contenido y su índice. La palabra del inocente no está en ninguna de las copia
    probabilidades secretas del archivo, es independiente de la palabra del inocente.
 3. El puntaje del inocente es entonces una suma de 600 términos independientes, acotados y de media cero, dividida por
    su escala. La desigualdad de Kearns y Saul da `P(puntaje > t) <= exp(-t²/2)`.
-4. El umbral suma esa cota sobre los 1.024 compradores y todas las geometrías y versiones. La probabilidad de acusar a
-   alguien inocente es **como mucho 2,5e-4 por detección**, haga lo que haga la coalición.
+4. El umbral suma esa cota sobre los 1.024 compradores y todas las geometrías y versiones, y el total no pasa de 2,5e-4,
+   haga lo que haga la coalición.
 
-La cota no usa el tamaño de la coalición ni supone que solo cambien lo que ven distinto entre sus copias. Con más de 3 se
-puede dejar de encontrar a los culpables, pero acusar a un inocente sigue igual de difícil.
+No supone que la coalición cambie solo lo que ve distinto entre sus copias.
 
-Buscar a los siguientes coludidos tiene su propio umbral, con ocho veces más hipótesis. Sumado al anterior, la cota por
-detección es 5e-4 como mucho.
+La segunda parte tiene su propio umbral, con ocho veces más hipótesis. Entre 3 culpables hay 6 conjuntos de uno o dos ya
+hallados y se cuentan 8. Con 4 serían más de 8 y esa mitad de la cota deja de estar demostrada. La primera sigue valiendo.
 
 ### La medición
 
@@ -84,17 +95,17 @@ y le regala a la coalición lo que tendría que estimar. No produce ningún arch
 El control comprueba que la medición puede fallar: con la palabra del inocente en la mano, lo acusa siempre. Las filas de
 mezcla del [benchmark](../BENCHMARK.md) miden lo mismo sobre imágenes y clips.
 
-### Los formatos 1 y 2 no resisten
+### Los formatos 1 y 2 no resistían, y se retiraron
 
-Usan un código público. Quien conoce su índice conoce su palabra, y con dos copias sabe qué signo corresponde a cada
+Usaban un código público. Quien conoce su índice conoce su palabra, y con dos copias sabe qué signo corresponde a cada
 valor donde las copias difieren. En la medición
 acusó al inocente elegido en 9.973 de 10.000.
 
 - Los formatos 3 y 4 no tienen ese problema porque la palabra es secreta.
 - Una copia con formato 4 no sirve para fabricar una con formato 1 o 2: cada versión deriva su propio patrón.
 - Nunca hubo una versión pública que escribiera esos formatos.
-- El detector todavía los lee. **Recomendación: dejar de aceptarlos antes de la v1.0**, o acusar con ellos solo cuando el
-  cliente lo pida. Lo decide el dueño (R-29).
+- Desde el 2026-12-25 el detector no los lee (DEC-029). Una prueba escribe la palabra fabricada en una imagen, comprueba
+  que está ahí y que con el código viejo pasaba el umbral, y exige 0 acusados en imagen y en video.
 
 ### Lo que la cota no cubre
 

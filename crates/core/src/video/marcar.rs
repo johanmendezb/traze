@@ -34,7 +34,7 @@ impl Marcador {
         Self::con_version(VersionAlgoritmo::ACTUAL, id, llave, contenido)
     }
 
-    /// Las versiones anteriores solo sirven para probar que se siguen detectando.
+    /// Las versiones anteriores solo sirven para las pruebas.
     pub fn con_version(
         version: VersionAlgoritmo,
         id: u16,

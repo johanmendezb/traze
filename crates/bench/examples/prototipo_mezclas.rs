@@ -42,13 +42,7 @@ fn main() {
         (V::V3, 8, &prom, nada.clone()),
         (V::V3, 4, &reg, nada.clone()),
         (V::V3, 5, &reg, nada.clone()),
-        (V::V3, 8, &reg, nada.clone()),
-        // El código corrector no se diseñó para mezclas.
-        (V::V2, 2, &prom, nada.clone()),
-        (V::V2, 3, &prom, nada.clone()),
-        (V::V2, 3, &prom, q75.clone()),
-        (V::V2, 2, &reg, nada.clone()),
-        (V::V2, 3, &reg, nada),
+        (V::V3, 8, &reg, nada),
     ];
     let hilos = std::thread::available_parallelism().map_or(1, |v| v.get());
     println!("{n} pruebas por fila, {lado}x{lado}. Por modo: aciertos %, identificados por prueba, pruebas con un inocente acusado, inocente más alto");

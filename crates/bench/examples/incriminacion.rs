@@ -159,7 +159,6 @@ fn main() {
 fn formatos_viejos(n: usize) -> String {
     let t = imagen::umbral_ciego(1, 1);
     let mut acusados = 0;
-    let mut abstenidos = 0;
     for i in 0..n {
         let mut r = Rng::con_semilla(0x1E0C_1000_0000 + i as u64);
         let v: Vec<u16> = (0..3).map(|_| (r.siguiente() % 1024) as u16).collect();
@@ -168,11 +167,9 @@ fn formatos_viejos(n: usize) -> String {
             .map(|((a, b), o)| if a == b { *a as f32 } else { 4.0 * *o as f32 })
             .collect();
         let Some(p) = ecc::puntajes(&z) else { continue };
-        if ecc::mezcla_ambigua(&p) {
-            abstenidos += 1;
-        } else if p[v[2] as usize] >= t && v[2] != v[0] && v[2] != v[1] {
+        if p[v[2] as usize] >= t && v[2] != v[0] && v[2] != v[1] {
             acusados += 1;
         }
     }
-    format!("Formatos 1 y 2, coalición de 2 que conoce sus índices: acusa al inocente elegido en {acusados} de {n}; el detector se abstiene en {abstenidos}.")
+    format!("Código de los formatos 1 y 2, que el detector ya no lee. Coalición de 2 que conoce sus índices: el inocente elegido pasa el umbral en {acusados} de {n}.")
 }

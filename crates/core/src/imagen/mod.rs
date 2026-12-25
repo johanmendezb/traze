@@ -10,7 +10,7 @@ pub use ciega::{
 use ciega::{Lector, Ventanas};
 
 use crate::{
-    acusar::{self, Codigo, Decodificador},
+    acusar::{self, Codigo},
     afin::Afin,
     carga::{IdContenido, VersionAlgoritmo},
     color, ecc, espectro,
@@ -36,8 +36,8 @@ pub fn umbral(llaves: usize) -> f64 {
 
 /// El modo informado también prueba las geometrías que encuentra la plantilla sin el original.
 fn hipotesis(llaves: usize) -> usize {
-    let ciegas = VersionAlgoritmo::NUMERO_CIEGAS * GEOMETRIAS_CIEGAS;
-    llaves * (VersionAlgoritmo::SOPORTADAS.len() * GEOMETRIAS_MAXIMAS + ciegas)
+    let ciegas = VersionAlgoritmo::CIEGAS_CONTADAS * GEOMETRIAS_CIEGAS;
+    llaves * (VersionAlgoritmo::CONTADAS * GEOMETRIAS_MAXIMAS + ciegas)
 }
 
 /// Detecta sobre imágenes decodificadas. `llaves` son la activa y las anteriores del cliente.
@@ -121,7 +121,6 @@ impl Hallazgo {
             transformacion: None,
             foco: None,
             puntajes: Vec::new(),
-            mezcla_ambigua: false,
         };
         let Some(m) = mejor else {
             return d;
@@ -131,12 +130,6 @@ impl Hallazgo {
         d.transformacion = Some(m.prueba.geo);
         d.foco = m.prueba.foco;
         let q = &m.prueba;
-        let tardos = q.version >= VersionAlgoritmo::V3;
-        if !tardos && m.maximo >= umbral && ecc::mezcla_ambigua(&m.puntajes) {
-            d.mezcla_ambigua = true;
-            d.puntajes = m.puntajes;
-            return d;
-        }
         let mut acusar = |valor: usize, puntaje_sigma: f64, prob_falsa: f64| {
             d.acusados.push(Acusado {
                 token: TokenComprador(valor.to_string()),
@@ -153,8 +146,7 @@ impl Hallazgo {
         for (j, u) in &v {
             acusar(*j, *u, ecc::cota_falsa(*u, hipotesis));
         }
-        // El código corrector es de una sola copia; el de Tardos admite más culpables.
-        if tardos && !v.is_empty() {
+        if !v.is_empty() {
             let culpables: Vec<usize> = v.iter().map(|x| x.0).collect();
             let codigo = Codigo::de_llave(&q.llave, &q.contenido);
             for (j, u) in codigo.siguientes(&q.suaves, &culpables, hipotesis) {
@@ -175,7 +167,7 @@ struct LectorInformado<'a> {
     /// Reparto de cada bloque del original con la máscara de la versión.
     pesos: std::rc::Rc<Vec<Reparto>>,
     correlador: Correlador,
-    codigo: Decodificador,
+    codigo: Codigo,
 }
 
 /// Lo que comparte toda la detección: el original y un correlador por hipótesis de
@@ -227,7 +219,6 @@ impl<'a> Detector<'a> {
         llaves: &'a [LlaveCliente],
     ) -> Self {
         let original = color::luminancia(original);
-        // Las tres primeras versiones comparten amplitudes; cambia el orden de las frecuencias.
         let pesos = |v: VersionAlgoritmo| {
             let c = v.celda(original.ancho, original.alto);
             let o = espectro::reducir_celda(&original, c);
@@ -247,7 +238,7 @@ impl<'a> Detector<'a> {
                     viejos.clone()
                 },
                 correlador: Correlador::nuevo(Ensanchado::de_llave(version, llave, contenido)),
-                codigo: Decodificador::de_llave(version, llave, contenido),
+                codigo: Codigo::de_llave(llave, contenido),
             })
             .collect();
         Self {

@@ -1,5 +1,23 @@
 # Cambios
 
+## H5, en curso
+
+### Agregado
+- Formato de carga v4. A ciegas resiste reducir y comprimir a la vez, como hace una red de mensajería.
+- Detección en una foto de pantalla simulada, con perspectiva, muaré, desenfoque, ruido y JPEG.
+- Perfil genérico de mensajería, banda visible y AV1 como ataques del benchmark.
+- Modelo de amenazas, con el análisis de si una coalición puede acusar a un inocente.
+
+### Cambiado
+- Se marca con la versión 4 y se lee también la 3.
+- El umbral pasa de 6,69 a 6,78 σ a ciegas y de 7,03 a 7,08 σ con el original.
+
+### Quitado
+- El detector ya no lee los formatos 1 y 2, ni informa mezclas ambiguas (DEC-029).
+
+### Seguridad
+- Dos compradores con copias de formato 1 o 2 podían fabricar una acusación contra un tercero. Ya no es posible.
+
 ## H4 (2026-12-24), sin publicar
 
 ### Agregado

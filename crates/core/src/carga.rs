@@ -33,13 +33,17 @@ const CORTO_MINIMO: usize = 256;
 impl VersionAlgoritmo {
     /// Con la que se marca hoy.
     pub const ACTUAL: Self = Self::V4;
-    /// Las que el detector prueba, en orden.
-    pub const SOPORTADAS: &'static [Self] = &[Self::V4, Self::V3, Self::V2, Self::V1];
+    /// Las que el detector prueba, en orden. La 1 y la 2 ya no se leen (DEC-029): su código es público, y una
+    /// coalición de dos podía fabricar con él una copia que acusara a un inocente. Se siguen escribiendo
+    /// solo para comprobar que no acusan.
+    pub const SOPORTADAS: &'static [Self] = &[Self::V4, Self::V3];
     /// Las que se detectan sin el original, agrupadas por plantilla: la geometría se busca una sola vez
     /// por grupo.
-    pub const CIEGAS: &'static [&'static [Self]] = &[&[Self::V4], &[Self::V3, Self::V2]];
-    /// Cuántas versiones prueba el modo ciego.
-    pub const NUMERO_CIEGAS: usize = 3;
+    pub const CIEGAS: &'static [&'static [Self]] = &[&[Self::V4], &[Self::V3]];
+    /// Versiones que cuenta el umbral de imagen con el original y sin él. Son más de las que se prueban: al
+    /// retirar la 1 y la 2 no se bajó el umbral, así que la cota real es más baja que la anunciada.
+    pub const CONTADAS: usize = 4;
+    pub const CIEGAS_CONTADAS: usize = 3;
 
     pub fn es_ciega(self) -> bool {
         Self::CIEGAS.iter().any(|g| g.contains(&self))
@@ -134,11 +138,9 @@ mod pruebas {
 
     #[test]
     fn version_desconocida_da_error_tipado() {
-        assert_eq!(VersionAlgoritmo::try_from(1).unwrap(), VersionAlgoritmo::V1);
-        assert_eq!(VersionAlgoritmo::try_from(2).unwrap(), VersionAlgoritmo::V2);
         assert_eq!(VersionAlgoritmo::try_from(3).unwrap(), VersionAlgoritmo::V3);
         assert_eq!(VersionAlgoritmo::try_from(4).unwrap(), VersionAlgoritmo::V4);
-        for n in [0u16, 5, 999] {
+        for n in [0u16, 1, 2, 5, 999] {
             assert!(matches!(
                 VersionAlgoritmo::try_from(n),
                 Err(Error::VersionDesconocida(m)) if m == n
@@ -164,6 +166,7 @@ mod pruebas {
         assert_eq!((c(6000, 600), c(6000, 200), c(0, 0)), (2, 1, 1));
         assert_eq!(VersionAlgoritmo::V3.celda(4000, 3000), 1);
         let n: usize = VersionAlgoritmo::CIEGAS.iter().map(|g| g.len()).sum();
-        assert_eq!(n, VersionAlgoritmo::NUMERO_CIEGAS);
+        assert!(n <= VersionAlgoritmo::CIEGAS_CONTADAS);
+        assert!(VersionAlgoritmo::SOPORTADAS.len() <= VersionAlgoritmo::CONTADAS);
     }
 }

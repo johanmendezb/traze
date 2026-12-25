@@ -1,4 +1,6 @@
-//! Código corrector de errores escrito a mano para la carga de una sola copia (DEC-007).
+//! Código corrector de errores escrito a mano para la carga de una sola copia (DEC-007). Lo
+//! usaban los formatos 1 y 2, que el detector ya no lee (DEC-029). Quedan el umbral, que es de todas las
+//! versiones, y lo necesario para comprobar que esas copias no acusan.
 //!
 //! Código [512, 10, 240]: las 512 palabras lineales de Reed-Muller RM(1,9) más esas mismas
 //! palabras sumadas a una forma cuadrática `Q`. Lleva 10 bits (1.024 identificadores). La
@@ -50,19 +52,6 @@ pub fn umbral(hipotesis: usize) -> f64 {
 pub fn cota_falsa(puntaje: f64, hipotesis: usize) -> f64 {
     let t = puntaje.max(0.0);
     (PALABRAS as f64 * hipotesis.max(1) as f64 * (-t * t / 2.0).exp()).min(1.0)
-}
-
-/// Puntaje desde el que una palabra cuenta como posible culpable al buscar mezclas.
-const SOSPECHA: f64 = 5.0;
-
-/// Cierto si hay tres o más palabras con señal: es una mezcla que este código no resuelve.
-///
-/// El código es casi lineal, así que el producto de tres palabras es otra palabra, la de un comprador que
-/// no participó. JPEG borra las posiciones donde tres copias promediadas no coinciden, y lo que queda se
-/// parece por igual a los tres coludidos y a ese inocente. No hay forma de distinguirlos: no se acusa a
-/// nadie. Con una o dos copias no pasa. Tardos (versión 3) no tiene esa estructura.
-pub fn mezcla_ambigua(puntajes: &[f64]) -> bool {
-    puntajes.iter().filter(|u| **u >= SOSPECHA).count() >= 3
 }
 
 /// Transformada rápida de Walsh-Hadamard en el lugar (longitud potencia de 2, sin normalizar).

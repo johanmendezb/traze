@@ -129,9 +129,10 @@ modos con una llave y un contenido, y cuenta intentos con distinto número de cu
 geometrías y posiciones del mosaico.
 
 **Ampliación 2026-12-25 (H5):** el umbral sube a 6,78σ en ciego y 7,08σ con el original, por las geometrías nuevas y la
-versión 4. La cota también responde si una coalición sin la llave puede acusar a un inocente: no más de 5e-4 por
-detección, haga lo que haga con sus copias. Medido con 10.000 coaliciones por estrategia, 0 inocentes acusados. **No vale
-con los formatos 1 y 2**, que usan un código público. Detalle en docs/seguridad/MODELO-DE-AMENAZAS.md.
+versión 4. La cota también responde si una coalición de hasta 3 sin la llave puede acusar a un inocente: no más de 5e-4
+por detección en cualquiera de los dos modos. Son 2,5e-4 por la primera acusación y otro 2,5e-4 por buscar a los
+siguientes. Medido con 10.000 coaliciones por estrategia, 0 inocentes acusados. No valía con los formatos 1 y 2, que usan
+un código público; por eso se retiraron (DEC-029). Detalle en docs/seguridad/MODELO-DE-AMENAZAS.md.
 
 ## DEC-009. Calibración separada de la medición (del plan)
 
@@ -219,10 +220,10 @@ corrector puede señalar a un comprador que no participó.
 **Por qué:** los archivos marcados viven años; cambiar el algoritmo no puede dejar sin detección lo
 ya entregado.
 
-**Ampliación 2026-12-25 (H5):** se marca con la versión 4, con palabra igual a la de la 3 y plantilla propia. El detector
-informado prueba las cuatro. El ciego prueba la 4 y, si no acusa, la 3 y la 2 con la búsqueda que ya tenían. En video
-se prueban la 4 y la 3. Pendiente del dueño: si el detector deja de aceptar la 1 y la 2 antes de la v1.0, porque una
-coalición de dos podría fabricar con ellas una acusación falsa.
+**Ampliación 2026-12-25 (H5):** se marca con la versión 4, con palabra igual a la de la 3 y plantilla propia. En imagen y
+en video se prueban la 4 y, si no acusa, la 3 con la búsqueda que ya tenía. Las versiones 1 y 2 dejan de leerse (DEC-029).
+Es una excepción a la regla de conservar las anteriores: una versión que permite acusar a un inocente se retira, y si
+alguna vez se hubiera publicado, el retiro sería cambio mayor de semver.
 
 ## DEC-016. Derivación con HMAC-SHA256 escrito a mano (aprobada por el dueño el 2026-12-23)
 
@@ -324,3 +325,22 @@ donde la huella de un archivo acusaba al mismo comprador en otro.
 
 **Ampliación 2026-12-25 (H5):** las geometrías posibles pasan de 640 a 800 por versión, y el umbral es de 6,78σ con un
 candidato y 7,43σ con 100. Reducir y comprimir a la vez ya no lo rompe hasta 0,5× con JPEG 75 en tamaños reales.
+
+## DEC-029. El detector deja de leer los formatos 1 y 2 (adoptada por delegación del dueño el 2026-12-25, reversible)
+
+Una copia marcada con los formatos 1 o 2 ya no acusa a nadie, ni en imagen ni en video. Quedan la 3 y la 4.
+
+**Por qué:** su código corrector es público. Quien conoce su índice conoce su palabra, y dos compradores que comparan sus
+copias pueden escribir la de un tercero. En la medición, 9.973 de 10.000 inocentes elegidos así pasaban el umbral. Nunca
+hubo una versión pública que escribiera esos formatos, así que no hay copias en la calle que se pierdan.
+
+**Qué se conserva:**
+- Los umbrales. Siguen contando las hipótesis de las cuatro versiones aunque se prueben dos. Sobran, y por eso la cota
+  real en imagen es menor que la declarada y todo lo medido antes del retiro sigue valiendo.
+- El código que escribe las versiones 1 y 2, y sus pruebas doradas. Sirve para comprobar que ya no acusan y para el ataque
+  de prueba `crates/core/tests/incriminacion.rs`.
+
+**Consecuencia:** ya no hace falta la respuesta "mezcla ambigua", que existía por la versión 2.
+
+**Para revertir:** volver a poner la versión en `SOPORTADAS` y `CIEGAS` (carga.rs) y restaurar su decodificador. No sube el
+umbral. Habría que aceptar la acusación fabricada.

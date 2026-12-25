@@ -10,7 +10,7 @@ Código en `crates/core/src/carga.rs`, `llaves.rs`, `ecc.rs` y `acusar/mod.rs`.
 | Versión del algoritmo | 16 bits | ligada a la derivación |
 | Identificador de llave | 8 bits, 0 a 255 | ligado a la derivación |
 | Identificador de contenido | 32 bytes, SHA-256 de los bytes del archivo original | ligado a la derivación |
-| Índice del comprador | 10 bits, 0 a 1.023 | en el código corrector (versiones 1 y 2) o como elección de la palabra de Tardos (versiones 3 y 4) |
+| Índice del comprador | 10 bits, 0 a 1.023 | como elección de la palabra de Tardos. En las versiones 1 y 2, retiradas, iba en el código corrector |
 
 Solo el índice gasta bits. Los otros tres entran en el mensaje de HMAC-SHA256 del que sale la semilla
 del ensanchado. Si uno cambia, la huella es otra y la correlación con la anterior es ruido. El
@@ -58,19 +58,22 @@ El umbral es
 t = sqrt(2 ln(1.024 H / 2,5e-4))
 ```
 
-Con una llave son 7,08 σ en modo informado y 6,78 σ en ciego con un contenido (7,43 σ con 100). Deja en 2,5e-4 la cota de acusar a alguien en una copia sin huella, cuatro
-veces menos que la meta. La cota sale de la desigualdad de Hoeffding y vale con cualquier ruido,
-siempre que los signos de la huella no dependan de la imagen. En modo ciego pide además que la geometría
-se elija solo con la plantilla, cuyos signos son independientes de los de la carga.
+`H` cuenta las cuatro versiones aunque el detector solo prueba la 4 y la 3 (DEC-029). El umbral se dejó como estaba, del
+lado conservador.
 
-La perspectiva no agrega hipótesis: cada finalista sale con una sola geometría, plana o con perspectiva. Las versiones 1
-a 3 no usan las ventanas chicas ni la extensión, y aun así se cuentan.
-
-Eso vale para las versiones 1 y 2. En la 3 y la 4 la garantía no depende de los signos ni de cómo se eligió la
+Con una llave son 7,08 σ en modo informado y 6,78 σ en ciego con un contenido (7,43 σ con 100). Deja en 2,5e-4 la
+cota de acusar a alguien en una copia sin huella, cuatro veces menos que la meta. La cota no depende de los signos de la huella ni de cómo se eligió la
 geometría: la palabra de un inocente es independiente de lo que se mide, también en una mezcla. Al buscar un
-segundo y un tercer coludido se cuentan ocho veces más hipótesis y se suma, como mucho, otro 2,5e-4.
+segundo y un tercer coludido se cuentan ocho veces más hipótesis y se suma, como mucho, otro 2,5e-4. En total, 5e-4 por
+detección en los dos modos.
+
+La perspectiva no agrega hipótesis: cada finalista sale con una sola geometría, plana o con perspectiva. La versión 3
+no usa las ventanas chicas ni la extensión, y aun así se cuentan.
 
 ## Registro de versiones
+
+Se marca con la 4 y se leen la 4 y la 3. La 1 y la 2 están retiradas: su código es público y dos compradores podían
+fabricar con él la palabra de un tercero (DEC-029). Siguen en la tabla porque un número no se reutiliza.
 
 | Versión | Hito | Banda | Mosaico | Código | Plantilla |
 |---|---|---|---|---|---|
@@ -104,12 +107,6 @@ x_j  = xoshiro256**(HMAC(S, "palabra" | índice j u16 LE))
   sus 16 bits quedan por debajo de la probabilidad, y -1 si no.
 - No se guarda nada por comprador. Una prueba dorada fija las 1.024 palabras.
 
-## Mezclas de versiones anteriores
-
-El código corrector es de una sola copia. Tres copias promediadas y comprimidas pueden parecerse por igual a
-un cuarto comprador que no participó. Con tres o más palabras sobre 5 σ el detector responde "mezcla ambigua" y
-no acusa a nadie.
-
 ## Plantilla (versiones 2 a 4)
 
 - Cada grupo de 2x2 bloques reserva uno para la plantilla. Cuál y con qué signos lo decide la semilla del
@@ -117,7 +114,6 @@ no acusa a nadie.
 - Esa semilla se deriva con el contenido en ceros. El detector ciego tiene que encontrarla antes de saber
   qué archivo es.
 - El dibujo se repite cada 8x8 bloques (64 px). La carga usa los otros tres bloques de cada grupo.
-- Una copia de versión 1 no la tiene: solo se detecta con el original.
 
 Una versión publicada no se edita. Un cambio en cualquiera de estas columnas, en la máscara o en el
 mensaje de derivación pide un número nuevo.

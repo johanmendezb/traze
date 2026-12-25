@@ -15,7 +15,7 @@ use super::{
     Clip, Parejo,
 };
 use crate::{
-    acusar::Decodificador,
+    acusar::Codigo,
     afin::Afin,
     carga::{IdContenido, VersionAlgoritmo},
     ecc,
@@ -376,7 +376,7 @@ fn por_residuo(
         .map(|k| {
             (
                 Correlador::nuevo(Ensanchado::de_llave(version, k, contenido)),
-                Decodificador::de_llave(version, k, contenido),
+                Codigo::de_llave(k, contenido),
             )
         })
         .collect();

@@ -98,9 +98,6 @@ pub struct Deteccion {
     /// Puntaje de cada índice de comprador en la mejor hipótesis, antes de buscar más coludidos. Vacío
     /// si no se pudo comparar nada.
     pub puntajes: Vec<f64>,
-    /// Mezcla de tres o más copias de un formato anterior a Tardos: hay huella, pero acusar podría
-    /// señalar a un inocente, y `acusados` queda vacío (ver `ecc::mezcla_ambigua`).
-    pub mezcla_ambigua: bool,
 }
 
 #[derive(Clone, Debug)]

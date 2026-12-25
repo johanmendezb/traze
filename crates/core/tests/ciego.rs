@@ -86,11 +86,6 @@ fn ciego_elige_el_contenido_y_no_acusa_en_los_casos_equivocados() {
     assert!(det(&m, &ids[..13], &llave).acusados.is_empty());
     assert!(det(&m, &ids, &otra).acusados.is_empty());
     assert!(det(&o, &ids, &llave).acusados.is_empty());
-    // Marcada con una versión que no tiene plantilla: el modo ciego no la ve ni acusa.
-    let v1 = capas::marcar_con_version(&o, 77, &llave, &ids[13], VersionAlgoritmo::V1);
-    assert!(det(&v1, &ids, &llave).acusados.is_empty());
-    let d = detectar_informado_rgb(&v1, &o, &ids[13], std::slice::from_ref(&llave));
-    assert_eq!(d.acusados[0].version, VersionAlgoritmo::V1);
 }
 
 /// Con la llave y el contenido correctos pero la geometría equivocada no se acusa a otro.

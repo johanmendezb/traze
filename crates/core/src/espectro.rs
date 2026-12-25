@@ -15,7 +15,7 @@
 //! sumar y antitransformar, y mucho más rápido.
 
 use crate::{
-    acusar::{self, Decodificador},
+    acusar::{self, Codigo},
     carga::{IdContenido, VersionAlgoritmo},
     dct, ecc,
     llaves::{LlaveCliente, Proposito},
@@ -437,7 +437,7 @@ impl Correlador {
         original: &PlanoY,
         pesos: &[Reparto],
         desplazamientos: &[(usize, usize)],
-        codigo: &Decodificador,
+        codigo: &Codigo,
     ) -> Vec<f64> {
         let nf = self.bases.len();
         let (bw, bh) = (original.ancho / 8, original.alto / 8);
@@ -624,15 +624,18 @@ mod pruebas {
     fn explorar_igual_a_suaves() {
         let o = plano_ruido(120, 104, 20);
         let mut m = o.clone();
-        let d = senal(&o, &ecc::codificar_valor(700), &ens(21), 1.0);
+        let (k, c) = (LlaveCliente::desde_bytes([21; 32]), IdContenido([3; 32]));
+        let v3 = || Ensanchado::de_llave(VersionAlgoritmo::V3, &k, &c);
+        let codigo = Codigo::de_llave(&k, &c);
+        let d = senal(&o, &acusar::palabra(&k, &c, 700), &v3(), 1.0);
         m.datos.iter_mut().zip(&d.datos).for_each(|(a, b)| *a += b);
-        let p = pesos_bloque(&o, &PERFIL_V1, 1.0);
+        let p = pesos_bloque(&o, VersionAlgoritmo::V3.perfil(), 1.0);
         let copia = m.recorte(11, 6, 90, 80);
-        let c = Correlador::nuevo(ens(21));
+        let c = Correlador::nuevo(v3());
         let des: Vec<(usize, usize)> = (0..=24)
             .flat_map(|y| (0..=30).map(move |x| (x, y)))
             .collect();
-        let v = c.explorar(&copia, &o, &p, &des, &Decodificador::Corrector);
+        let v = c.explorar(&copia, &o, &p, &des, &codigo);
         for (d, u) in des.iter().zip(&v) {
             let mut res = copia.clone();
             let r = o.recorte(d.0, d.1, 90, 80);
@@ -640,12 +643,9 @@ mod pruebas {
                 .iter_mut()
                 .zip(&r.datos)
                 .for_each(|(a, b)| *a -= b);
-            let e = ecc::decodificar_ml(&c.suaves(&res, d.0, d.1, &p, 120)).unwrap();
-            assert!(
-                (e.puntaje_sigma - u).abs() < 1e-2,
-                "{d:?}: {} {u}",
-                e.puntaje_sigma
-            );
+            let e = codigo.puntajes(&c.suaves(&res, d.0, d.1, &p, 120)).unwrap();
+            let e = e.into_iter().fold(f64::MIN, f64::max);
+            assert!((e - u).abs() < 1e-2, "{d:?}: {e} {u}");
         }
         let mejor = (0..v.len()).max_by(|a, b| v[*a].total_cmp(&v[*b])).unwrap();
         assert_eq!(des[mejor], (11, 6));

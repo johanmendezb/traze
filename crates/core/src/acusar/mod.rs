@@ -283,30 +283,6 @@ pub fn palabra_de(v: VersionAlgoritmo, llave: &LlaveCliente, c: &IdContenido, id
     }
 }
 
-/// Cómo se puntúan los compradores en cada versión del formato.
-pub enum Decodificador {
-    /// Versiones 1 y 2: código corrector, una sola copia.
-    Corrector,
-    /// Versión 3.
-    Tardos(Codigo),
-}
-
-impl Decodificador {
-    pub fn de_llave(v: VersionAlgoritmo, llave: &LlaveCliente, c: &IdContenido) -> Self {
-        match v {
-            VersionAlgoritmo::V1 | VersionAlgoritmo::V2 => Self::Corrector,
-            VersionAlgoritmo::V3 | VersionAlgoritmo::V4 => Self::Tardos(Codigo::de_llave(llave, c)),
-        }
-    }
-
-    pub fn puntajes(&self, suaves: &[f32]) -> Option<Vec<f64>> {
-        match self {
-            Self::Corrector => ecc::puntajes(suaves),
-            Self::Tardos(c) => c.puntajes(suaves),
-        }
-    }
-}
-
 #[cfg(test)]
 mod pruebas {
     use super::*;
