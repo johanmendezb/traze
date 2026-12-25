@@ -52,6 +52,9 @@ docs/
   DEFINICION-DE-TERMINADO.md   qué significa terminado por tarea, historia e hito
   BENCHMARK.md                 formato de la tabla, semillas y reglas de medición
   DECISIONES.md                arquitectura y decisiones
+  seguridad/                   modelo de amenazas
+  investigacion/               bitácora de experimentos
+  notas/                       cierre de cada hito, con lo que falló
 PLAN.md           plan original aprobado
 ```
 
@@ -66,13 +69,19 @@ cargo run -p traze-cli -- detect copia.jpg --contenido HEX --llave /ruta/fuera/d
 cargo run --release -p traze-cli -- embed clip.y4m salida.y4m --token 37 --llave /ruta/fuera/del/repo
 cargo run --release -p traze-cli -- detect copia.y4m --original clip.y4m --llave /ruta/fuera/del/repo
 cargo run --release -p traze-bench -- --video
+cargo run --release -p traze-bench -- --pantalla
+cargo run --release -p traze-bench --features av1 -- --av1
 ```
 
-Hoy funciona sobre imágenes y video (hitos H1 a H4): marcar, y detectar tras recorte, escala, rotación, volteo y
-JPEG. Si se mezclan 2 o 3 copias, identifica al menos a uno de los compradores que las aportaron. Se puede detectar con el original o sin él. Sin el original hace falta el identificador de
-contenido que imprime `embed`, o una lista de candidatos repitiendo `--contenido`. El resto llega por
-hitos.
+Hoy funciona sobre imágenes y video: marcar, y detectar tras recorte, escala, rotación, volteo y JPEG. También tras reducir
+y comprimir a la vez, como hace una red de mensajería, y en una foto de pantalla **simulada**. Falta probar con fotos
+reales. Si se mezclan 2 o 3 copias, identifica al menos a uno de los compradores que las aportaron.
+
+Se puede detectar con el original o sin él. Sin el original hace falta el identificador de contenido que imprime
+`embed`, o una lista de candidatos repitiendo `--contenido`. El resto llega por hitos.
 
 El video entra como Y4M 4:2:0 de 8 bits o como una carpeta de cuadros PNG numerados. Resiste cuadros perdidos o en
-otro orden, cambios de ritmo, JPEG por cuadro, recorte y escala. Todavía no hay ninguna prueba con códecs de video
-como H.264 o AV1.
+otro orden, cambios de ritmo, JPEG por cuadro, recorte y escala. Con AV1 resiste una compresión media. Si el video queda
+muy comprimido la huella desaparece y no se acusa a nadie. No se ha probado con H.264.
+
+Qué puede hacer un atacante y qué no está en el [modelo de amenazas](docs/seguridad/MODELO-DE-AMENAZAS.md).
