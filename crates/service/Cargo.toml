@@ -10,3 +10,9 @@ publish.workspace = true
 [dependencies]
 axum = { workspace = true }
 tokio = { workspace = true }
+traze-core = { workspace = true }
+
+[dev-dependencies]
+traze-core = { workspace = true, features = ["arnes"] }
+traze-synth = { path = "../synth" }
+image = { workspace = true }

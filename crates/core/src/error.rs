@@ -37,7 +37,12 @@ impl std::error::Error for Error {}
 
 impl From<image::ImageError> for Error {
     fn from(e: image::ImageError) -> Self {
-        Error::Imagen(e)
+        match e {
+            image::ImageError::Limits(_) => {
+                Error::Limite("la imagen pide más memoria de la permitida".into())
+            }
+            e => Error::Imagen(e),
+        }
     }
 }
 

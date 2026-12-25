@@ -1,17 +1,29 @@
-//! Servicio HTTP delgado (E6). Solo traduce HTTP a llamadas de traze-core.
-//! Rutas previstas: POST /v1/embed y POST /v1/detect, autenticadas por cliente.
-//! Recibe y devuelve el token opaco del comprador; nunca datos personales.
+//! Binario del servicio. Se configura con variables `TRAZE_*`; ver docs/guias/OPERACION.md.
 
-use axum::{routing::get, Router};
+use std::process::ExitCode;
 
-#[tokio::main]
-async fn main() {
-    let app = Router::new().route("/salud", get(|| async { "ok" }));
-    let direccion = std::env::var("TRAZE_DIRECCION").unwrap_or_else(|_| "127.0.0.1:8080".into());
-    let escucha = tokio::net::TcpListener::bind(&direccion)
-        .await
-        .expect("no se pudo escuchar");
-    axum::serve(escucha, app)
-        .await
-        .expect("el servidor se detuvo");
+use traze_service::{
+    config::Config,
+    correr,
+    registro::{Evento, Registro},
+};
+
+fn main() -> ExitCode {
+    // El mensaje de un pánico podría traer datos de la petición: solo sale dónde fue.
+    std::panic::set_hook(Box::new(|p| {
+        let (archivo, linea) = p.location().map_or(("", 0), |l| (l.file(), l.line()));
+        Registro::default().anotar(Evento::Panico { archivo, linea });
+    }));
+    let cfg = match Config::del_entorno(|n| std::env::var(n).ok()) {
+        Ok(c) => c,
+        Err(e) => {
+            eprintln!("traze-service: {e}");
+            return ExitCode::from(2);
+        }
+    };
+    if let Err(e) = correr(cfg, Registro::default(), |_| ()) {
+        eprintln!("traze-service: {e}");
+        return ExitCode::from(3);
+    }
+    ExitCode::SUCCESS
 }

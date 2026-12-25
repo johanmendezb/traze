@@ -21,3 +21,5 @@ image = { workspace = true }
 traze-core = { workspace = true, features = ["arnes"] }
 traze-synth = { path = "../synth" }
 traze-attacks = { path = "../attacks" }
+# Para comparar byte a byte lo que da la CLI con lo que responde el servicio.
+traze-service = { path = "../service" }
