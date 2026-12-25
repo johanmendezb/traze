@@ -150,13 +150,10 @@ pub fn mapa_error(a: &PlanoY, b: &PlanoY, k: usize) -> Vec<(f64, (usize, usize))
 /// Interpolación bilineal con su gradiente.
 #[inline]
 fn muestra(p: &PlanoY, x: f64, y: f64) -> Option<(f64, f64, f64)> {
-    if !(x >= 0.0 && y >= 0.0) {
+    if !(x >= 0.0 && y >= 0.0 && x < p.ancho as f64 - 1.0 && y < p.alto as f64 - 1.0) {
         return None;
     }
     let (ix, iy) = (x as usize, y as usize);
-    if ix + 1 >= p.ancho || iy + 1 >= p.alto {
-        return None;
-    }
     let (fx, fy) = (x - ix as f64, y - iy as f64);
     let i = iy * p.ancho + ix;
     let (a, b) = (p.datos[i] as f64, p.datos[i + 1] as f64);
