@@ -60,9 +60,9 @@ const CUBIERTAS_POR_OTRA: [&str; 7] = [
 ];
 /// Archivos por caso en la tabla de inocentes de la corrida rápida.
 const INOCENTES_RAPIDOS: usize = 40;
-/// Filas de H5 sin culpable con el original: buscar todo en 1080x1350 toma segundos por prueba. Sin falsas en
-/// 3.000, la tasa queda bajo 0,1 % con 95 % de confianza.
-const H5_INFORMADAS_SIN_CULPABLE: usize = 3000;
+/// Pruebas con el original en las filas de H5, cuya meta es a ciegas: buscar todo en 1080x1350 toma segundos por
+/// prueba. Sin falsas en 3.000, la tasa queda bajo 0,1 % con 95 % de confianza.
+const H5_INFORMADAS: usize = 3000;
 /// Hasta aquí se amplía en la corrida rápida una fila que 200 pruebas no deciden.
 const PRUEBAS_AMPLIADAS: usize = 1000;
 
@@ -375,8 +375,8 @@ fn correr<'a>(
         .map(|(f, m)| {
             let n = if a.rapido && f.sin_culpable() {
                 n.min(PRUEBAS_RAPIDAS_SIN_CULPABLE)
-            } else if f.es_h5() && f.sin_culpable() && m == Modo::Informado {
-                n.min(H5_INFORMADAS_SIN_CULPABLE)
+            } else if f.es_h5() && m == Modo::Informado {
+                n.min(H5_INFORMADAS)
             } else {
                 n
             };
@@ -896,7 +896,7 @@ fn pantalla(a: &Args, hilos: usize) -> bool {
     let rs = correr(a, &elegidas, n, (LADO, LADO), hilos, &ataques);
     let mut ok = rs.iter().all(|r| r.cumple);
     let mut md = format!(
-        "# Benchmark {VERSION}, pantalla y mensajería\n\nSemilla {}, {n} pruebas por fila, {COMPRADORES} compradores. Umbral de {} σ en modo ciego y {} σ en modo informado.\n\n{}\n",
+        "# Benchmark {VERSION}, pantalla y mensajería\n\nSemilla {}, {n} pruebas por fila a ciegas y hasta {H5_INFORMADAS} con el original, {COMPRADORES} compradores. Umbral de {} σ en modo ciego y {} σ en modo informado.\n\n{}\n",
         a.semilla,
         coma(imagen::umbral_ciego(1, 1), 2),
         coma(imagen::umbral(1), 2),

@@ -151,7 +151,7 @@ pub(super) struct Lector<'a> {
 impl<'a> Lector<'a> {
     pub(super) fn nuevo(llave: &'a LlaveCliente) -> Self {
         let est = |g: &&[VersionAlgoritmo]| {
-            Estimador::nuevo(&Plantilla::de_llave(llave, g[0]), Parametros::default())
+            Estimador::nuevo(&Plantilla::de_llave(llave, g[0]), Parametros::para(g[0]))
         };
         Self {
             est: VersionAlgoritmo::CIEGAS.iter().map(est).collect(),
@@ -290,6 +290,9 @@ impl<'a> Lector<'a> {
         vistas: &mut [(usize, (f64, f64), Candidata)],
         perfil: &Perfil,
     ) -> Vec<Leida> {
+        if !est.parametros.extendida {
+            return Vec::new();
+        }
         vistas.sort_by(|a, b| b.2.fase.total_cmp(&a.2.fase));
         let mut lienzos: [Option<Lienzo>; OCTAVAS] = Default::default();
         (vistas.iter().take(CRECIDAS))

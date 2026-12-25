@@ -185,7 +185,10 @@ pub(super) fn geometrias(
     version: VersionAlgoritmo,
     n: usize,
 ) -> Resultado<Vec<Afin>> {
-    let est = Estimador::nuevo(&Plantilla::de_llave(llave, version), Parametros::default());
+    let est = Estimador::nuevo(
+        &Plantilla::de_llave(llave, version),
+        Parametros::para(version),
+    );
     let mut v = Vec::new();
     for octava in 0..OCTAVAS {
         if let Some(p) = l.pila(0, octava, n)? {
@@ -237,7 +240,10 @@ fn buscar_version(
     umbral: f64,
     mejor: &mut Option<Hallazgo>,
 ) -> Resultado<bool> {
-    let est = Estimador::nuevo(&Plantilla::de_llave(llave, version), Parametros::default());
+    let est = Estimador::nuevo(
+        &Plantilla::de_llave(llave, version),
+        Parametros::para(version),
+    );
     let guardar = contenidos.len() <= TANDA;
     let mut tablas: Vec<Tabla> = Vec::new();
     let mut hechos = std::collections::HashSet::new();

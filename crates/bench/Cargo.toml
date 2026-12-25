@@ -18,3 +18,7 @@ traze-synth = { path = "../synth" }
 traze-attacks = { path = "../attacks" }
 image = { workspace = true }
 clap = { workspace = true }
+
+[[example]]
+name = "prototipo_av1"
+required-features = ["av1"]

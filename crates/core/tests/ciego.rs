@@ -3,8 +3,12 @@
 use traze_core::{
     afin::{bicubica, Afin},
     capas, ciego, color,
-    imagen::{detectar_ciego_forzado, detectar_ciego_rgb, detectar_informado_rgb, umbral_ciego},
+    imagen::{
+        detectar_ciego_forzado, detectar_ciego_rgb, detectar_informado_rgb, geometria_completa,
+        umbral_ciego,
+    },
     plantilla::Plantilla,
+    proyectiva::Proyectiva,
     rng::Rng,
     IdContenido, LlaveCliente, VersionAlgoritmo,
 };
@@ -136,5 +140,41 @@ fn picos_de_la_plantilla_sobre_6_db() {
         let (con, sin) = (media(&capas::marcar_rgb(&o, 5, &llave, &C)), media(&o));
         println!("{}: {con:.1} dB, {sin:.1} dB sin marca", e.nombre());
         assert!(con > sin + 3.0, "{}: {con:.1} {sin:.1}", e.nombre());
+    }
+}
+
+/// Una perspectiva fuerte, y la geometría completa que lleva las cuatro esquinas a su sitio.
+#[test]
+fn perspectiva_y_esquinas_de_la_copia_entera() {
+    let mut r = Rng::con_semilla(71);
+    let (w, h) = (900.0, 700.0);
+    let o = traze_synth::imagen(Escena::Mezcla, w as u32, h as u32, &mut r);
+    let llave = LlaveCliente::desde_bytes([6; 32]);
+    let m = color::luminancia(&capas::marcar_rgb(&o, 402, &llave, &C));
+    let de = [
+        (0.0, 0.0),
+        (w - 1.0, 0.0),
+        (0.0, h - 1.0),
+        (w - 1.0, h - 1.0),
+    ];
+    let a = [(40.0, 20.0), (880.0, 60.0), (10.0, 690.0), (940.0, 640.0)];
+    let i = Proyectiva::de_puntos(de, a).unwrap().inversa().unwrap();
+    let c = image::RgbImage::from_fn(960, 710, |x, y| {
+        let (ox, oy) = i.aplicar(x as f64, y as f64);
+        let v = bicubica(&m, ox, oy).unwrap_or(20.0);
+        image::Rgb([v.round().clamp(0.0, 255.0) as u8; 3])
+    });
+    let d = detectar_ciego_rgb(&c, &[C], std::slice::from_ref(&llave));
+    assert_eq!(d.acusados[0].token.0, "402");
+    let t = geometria_completa(&c, &d, &llave)
+        .unwrap()
+        .inversa()
+        .unwrap();
+    let v = a.map(|(x, y)| t.aplicar(x, y));
+    // La posición se conoce módulo un mosaico de 256.
+    let k = [v[0].0, v[0].1].map(|u| (u / 256.0).round() * 256.0);
+    for ((x, y), (ox, oy)) in v.into_iter().zip(de) {
+        let e = (x - k[0] - ox).hypot(y - k[1] - oy);
+        assert!(e < 2.0, "{ox} {oy}: {e:.2}");
     }
 }

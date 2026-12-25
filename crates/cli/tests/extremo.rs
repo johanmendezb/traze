@@ -98,7 +98,7 @@ fn embed_ataque_y_detect() {
     );
     let t = texto(&r);
     assert!(r.status.success() && t.contains("comprador: 731 "), "{t}");
-    assert!(t.contains("llave 1, versión 3"), "{t}");
+    assert!(t.contains("llave 1, versión 4"), "{t}");
 
     // Por variable de entorno, sin la llave que marcó.
     let t = texto(&traze(&[&"detect", &s, &"--original", &o], Some(&k)));

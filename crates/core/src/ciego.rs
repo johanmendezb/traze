@@ -13,6 +13,7 @@
 
 use crate::{
     afin::{bicubica, cubicos, Afin},
+    carga::VersionAlgoritmo,
     dct,
     espectro::{indice_tesela, punto, Ensanchado, MOSAICO_BLOQUES as M},
     fft::{Complejo, Fft2d},
@@ -31,6 +32,9 @@ pub struct Parametros {
     pub paso_ln: f64,
     pub candidatas: usize,
     pub ventana: usize,
+    /// Escalas sin giro una por una y región creciente. Solo se midieron con la plantilla de la versión 4 y
+    /// buscar todo cuesta el doble, así que las anteriores se leen como siempre.
+    pub extendida: bool,
 }
 
 impl Default for Parametros {
@@ -41,6 +45,16 @@ impl Default for Parametros {
             paso_ln: 0.01,
             candidatas: 40,
             ventana: 340,
+            extendida: true,
+        }
+    }
+}
+
+impl Parametros {
+    pub fn para(v: VersionAlgoritmo) -> Self {
+        Self {
+            extendida: v >= VersionAlgoritmo::V4,
+            ..Self::default()
         }
     }
 }
@@ -815,7 +829,7 @@ impl Estimador {
             }
         }
         let mut v = vistas;
-        if v.iter().all(|c| c.fase < FASE_SEGURA) {
+        if q.extendida && v.iter().all(|c| c.fase < FASE_SEGURA) {
             v.extend(self.ejes(g));
         }
         v.sort_by(|a, b| b.fase.total_cmp(&a.fase));
