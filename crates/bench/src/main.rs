@@ -63,6 +63,15 @@ const INOCENTES_RAPIDOS: usize = 40;
 /// Pruebas con el original en las filas de H5, cuya meta es a ciegas: buscar todo en 1080x1350 toma segundos por
 /// prueba. Sin falsas en 3.000, la tasa queda bajo 0,1 % con 95 % de confianza.
 const H5_INFORMADAS: usize = 3000;
+/// Filas de H5 que la corrida rápida salta, y el modo informado: otra más dura cubre lo mismo.
+const H5_CUBIERTAS: [&str; 6] = [
+    "msj-simple",
+    "msj-doble",
+    "pantalla-leve",
+    "pantalla-moire",
+    "banda-recorte",
+    "h5-contenido",
+];
 /// Hasta aquí se amplía en la corrida rápida una fila que 200 pruebas no deciden.
 const PRUEBAS_AMPLIADAS: usize = 1000;
 
@@ -371,7 +380,7 @@ fn correr<'a>(
     filas
         .iter()
         .flat_map(|f| MODOS.map(|m| (*f, m)))
-        .filter(|(f, m)| f.en_modo(*m))
+        .filter(|(f, m)| f.en_modo(*m) && !(a.rapido && f.es_h5() && *m == Modo::Informado))
         .map(|(f, m)| {
             let n = if a.rapido && f.sin_culpable() {
                 n.min(PRUEBAS_RAPIDAS_SIN_CULPABLE)
@@ -383,7 +392,7 @@ fn correr<'a>(
             let r = correr_fila(a, f, m, n, lados, hilos, ataques);
             let ampliar = a.rapido
                 && a.pruebas.is_none()
-                && n == PRUEBAS_RAPIDAS
+                && (n == PRUEBAS_RAPIDAS || f.es_h5())
                 && !f.sin_culpable()
                 && indecisa(r.aciertos, r.falsas, n, f.meta());
             if !ampliar {
@@ -892,6 +901,7 @@ fn pantalla(a: &Args, hilos: usize) -> bool {
     let elegidas: Vec<&Fila> = todas
         .iter()
         .filter(|f| a.solo.as_ref().map_or(true, |s| f.id.starts_with(s)))
+        .filter(|f| !(a.rapido && H5_CUBIERTAS.contains(&f.id.as_str())))
         .collect();
     let rs = correr(a, &elegidas, n, (LADO, LADO), hilos, &ataques);
     let mut ok = rs.iter().all(|r| r.cumple);
