@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Respuesta de detección de Traze",
+  "description": "La devuelven POST /v1/detect y traze detect --formato json. Los campos puntaje_maximo, umbral y acusados solo aparecen si se pide el detalle completo.",
+  "type": "object",
+  "required": ["esquema", "marca", "compradores", "contenido"],
+  "additionalProperties": false,
+  "properties": {
+    "esquema": { "const": 1 },
+    "marca": { "description": "Si se acusa a alguien.", "type": "boolean" },
+    "compradores": {
+      "description": "Tokens acusados. Vacío si no se encontró marca, dos o tres si es una mezcla de copias.",
+      "type": "array",
+      "items": { "type": "string", "minLength": 1, "maxLength": 4 }
+    },
+    "contenido": {
+      "description": "Identificador del archivo original al que corresponde la copia.",
+      "type": ["string", "null"],
+      "minLength": 64,
+      "maxLength": 64
+    },
+    "puntaje_maximo": { "type": ["number", "null"] },
+    "umbral": { "type": "number" },
+    "acusados": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["token", "puntaje_sigma", "prob_falsa", "id_llave", "version"],
+        "additionalProperties": false,
+        "properties": {
+          "token": { "type": "string" },
+          "puntaje_sigma": { "type": "number" },
+          "prob_falsa": { "type": "number" },
+          "id_llave": { "type": "integer" },
+          "version": { "type": "integer" }
+        }
+      }
+    }
+  }
+}

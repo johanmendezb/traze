@@ -1,7 +1,7 @@
 //! Tres capas en una pasada: visible (disuade), invisible (prueba) y metadatos (barata).
 //! Solo la invisible es investigación; las otras dos se asumen borrables.
 //!
-//! H1 escribe solo la capa invisible: `texto_visible` y `con_metadatos` se ignoran hasta H6.
+//! Los metadatos viven en el archivo y no en los píxeles, así que los escribe [`crate::archivo`].
 
 use crate::{
     acusar,
@@ -9,6 +9,7 @@ use crate::{
     color, ecc,
     espectro::{self, Ensanchado},
     llaves::LlaveCliente,
+    visible::{self, Posicion},
     Resultado, TokenComprador,
 };
 
@@ -19,6 +20,7 @@ pub struct PedidoMarca {
     pub contenido: IdContenido,
     /// Texto de la marca visible (por ejemplo, el usuario del comprador). `None` la omite.
     pub texto_visible: Option<String>,
+    /// Aquí no tiene efecto: ver [`crate::archivo::marcar`].
     pub con_metadatos: bool,
 }
 
@@ -37,10 +39,22 @@ pub fn indice_de_token(t: &TokenComprador) -> Resultado<u16> {
         })
 }
 
-/// Escribe las capas sobre una imagen en una sola pasada (en H1, solo la invisible).
+/// Escribe la capa visible, si se pide, y la invisible.
 pub fn marcar_imagen(
     img: &image::DynamicImage,
     pedido: &PedidoMarca,
+    llave: &LlaveCliente,
+) -> Resultado<image::DynamicImage> {
+    marcar_capas(img, pedido, Posicion::default(), true, llave)
+}
+
+/// Las capas que van en los píxeles, en orden: el texto va primero para que la máscara de la huella lo
+/// tenga en cuenta.
+pub(crate) fn marcar_capas(
+    img: &image::DynamicImage,
+    pedido: &PedidoMarca,
+    posicion: Posicion,
+    invisible: bool,
     llave: &LlaveCliente,
 ) -> Resultado<image::DynamicImage> {
     let id = indice_de_token(&pedido.token)?;
@@ -49,7 +63,13 @@ pub fn marcar_imagen(
             "la imagen debe medir al menos 8x8".into(),
         ));
     }
-    let marcada = marcar_rgb(&img.to_rgb8(), id, llave, &pedido.contenido);
+    let mut marcada = img.to_rgb8();
+    if let Some(t) = &pedido.texto_visible {
+        visible::escribir(&mut marcada, t, posicion)?;
+    }
+    if invisible {
+        marcada = marcar_rgb(&marcada, id, llave, &pedido.contenido);
+    }
     if !img.color().has_alpha() {
         return Ok(image::DynamicImage::ImageRgb8(marcada));
     }

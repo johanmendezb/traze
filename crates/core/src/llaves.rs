@@ -43,7 +43,30 @@ impl Proposito {
     }
 }
 
-/// Llave secreta de un cliente con su identificador no secreto.
+/// Largo de la referencia que va en los metadatos.
+pub const REFERENCIA_BYTES: usize = 16;
+/// Dominio aparte del de las semillas: la referencia se publica y no puede decir nada de ellas.
+const DOMINIO_REFERENCIA: &[u8] = b"traze/referencia";
+/// Cabecera del archivo de llave. Cambia si cambia el formato.
+const CABECERA: &str = "traze1";
+
+/// Compara en un tiempo que no depende de dónde difieren.
+pub fn iguales(a: &[u8; 32], b: &[u8; 32]) -> bool {
+    let d = a.iter().zip(b).fold(0u8, |d, (x, y)| d | (x ^ y));
+    std::hint::black_box(d) == 0
+}
+
+/// 32 bytes de la entropía del sistema operativo.
+#[cfg(unix)]
+pub fn entropia() -> Resultado<[u8; 32]> {
+    use std::io::Read;
+    let mut b = [0; 32];
+    std::fs::File::open("/dev/urandom")?.read_exact(&mut b)?;
+    Ok(b)
+}
+
+/// Llave secreta de un cliente con su identificador no secreto. Al soltarla se borran sus bytes; es un
+/// borrado de mejor esfuerzo, porque el compilador pudo dejar copias en la pila.
 #[derive(Clone)]
 pub struct LlaveCliente {
     id: IdLlave,
@@ -64,18 +87,57 @@ impl LlaveCliente {
         self.id
     }
 
-    /// Lee `[ID:]HEX`: 64 caracteres hexadecimales con un identificador de 0 a 255 opcional por
-    /// delante (0 si falta). Se ignoran espacios y saltos de línea.
+    /// Llave nueva de la entropía del sistema.
+    #[cfg(unix)]
+    pub fn generar(id: IdLlave) -> Resultado<Self> {
+        Ok(Self::nueva(id, entropia()?))
+    }
+
+    /// Contenido del archivo de llave, con el secreto en claro.
+    pub fn a_texto(&self) -> String {
+        let hex: String = self.bytes.iter().map(|b| format!("{b:02x}")).collect();
+        format!("{CABECERA}:{}:{hex}\n", self.id.0)
+    }
+
+    /// Si las dos tienen el mismo secreto, aunque cambie el identificador.
+    pub fn mismo_secreto(&self, otra: &Self) -> bool {
+        iguales(&self.bytes, &otra.bytes)
+    }
+
+    /// Referencia opaca de un comprador en un archivo, para los metadatos (DEC-010). Sin la llave no se
+    /// puede ligar a un comprador ni a otra copia suya.
+    pub fn referencia(&self, contenido: &IdContenido, indice: u16) -> [u8; REFERENCIA_BYTES] {
+        let mut m = vec![DOMINIO_REFERENCIA.len() as u8];
+        m.extend_from_slice(DOMINIO_REFERENCIA);
+        m.push(self.id.0);
+        m.extend_from_slice(&contenido.0);
+        m.extend_from_slice(&indice.to_le_bytes());
+        let h = sha256::hmac_sha256(&self.bytes, &m);
+        std::array::from_fn(|i| h[i])
+    }
+
+    /// Lee `[traze1:][ID:]HEX`: 64 caracteres hexadecimales con un identificador de 0 a 255 opcional por
+    /// delante (0 si falta). Con cabecera, el identificador es obligatorio y una versión que no conoce se
+    /// rechaza. Se ignoran espacios y saltos de línea.
     pub fn desde_texto(texto: &str) -> Resultado<Self> {
         let mal = |m: &str| Error::FormatoInvalido(m.into());
         let limpio: String = texto.chars().filter(|c| !c.is_ascii_whitespace()).collect();
-        let (id, hex) = match limpio.split_once(':') {
+        let sin_cabecera = match limpio.split_once(':') {
+            Some((c, resto)) if resto.contains(':') => {
+                if c != CABECERA {
+                    return Err(mal("versión del archivo de llave desconocida"));
+                }
+                resto
+            }
+            _ => limpio.as_str(),
+        };
+        let (id, hex) = match sin_cabecera.split_once(':') {
             Some((i, h)) => (
                 i.parse::<u8>()
                     .map_err(|_| mal("el identificador de la llave debe ir de 0 a 255"))?,
                 h,
             ),
-            None => (0, limpio.as_str()),
+            None => (0, sin_cabecera),
         };
         if hex.len() != 64 || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
             return Err(mal("la llave debe tener 64 caracteres hexadecimales"));
@@ -110,6 +172,13 @@ impl LlaveCliente {
     /// Generador sembrado con [`Self::derivar`].
     pub fn rng(&self, v: VersionAlgoritmo, c: &IdContenido, p: Proposito) -> Rng {
         Rng::desde_bytes(self.derivar(v, c, p))
+    }
+}
+
+impl Drop for LlaveCliente {
+    fn drop(&mut self) {
+        self.bytes = [0; 32];
+        std::hint::black_box(&self.bytes);
     }
 }
 
@@ -205,6 +274,52 @@ mod pruebas {
             &"é".repeat(32),
         ] {
             assert!(LlaveCliente::desde_texto(malo).is_err(), "{malo}");
+        }
+    }
+
+    #[test]
+    fn archivo_de_llave_con_version() {
+        let k = LlaveCliente::nueva(IdLlave(9), [0x5A; 32]);
+        let t = k.a_texto();
+        let v = LlaveCliente::desde_texto(&t).unwrap();
+        assert!(v.id() == IdLlave(9) && v.mismo_secreto(&k));
+        for malo in [
+            t.replace("traze1", "traze2"),
+            t.replace(":9:", ":"),
+            format!("x{t}"),
+        ] {
+            assert!(LlaveCliente::desde_texto(&malo).is_err());
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn mil_llaves_distintas() {
+        let v: std::collections::HashSet<_> = (0..1000).map(|_| entropia().unwrap()).collect();
+        assert_eq!(v.len(), 1000);
+    }
+
+    #[test]
+    fn iguales_mira_todos_los_bytes() {
+        let a = [7u8; 32];
+        assert!(iguales(&a, &a));
+        for i in 0..256 {
+            let mut b = a;
+            b[i / 8] ^= 1 << (i % 8);
+            assert!(!iguales(&a, &b), "{i}");
+        }
+    }
+
+    #[test]
+    fn la_referencia_separa_comprador_contenido_y_llave() {
+        let mut vistas = std::collections::HashSet::new();
+        for k in [[1; 32], [2; 32]] {
+            for id in [0, 1] {
+                let k = LlaveCliente::nueva(IdLlave(id), k);
+                for c in [IdContenido([3; 32]), IdContenido([4; 32])] {
+                    assert!((0..1024).all(|i| vistas.insert(k.referencia(&c, i))));
+                }
+            }
         }
     }
 

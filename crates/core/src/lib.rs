@@ -4,12 +4,13 @@
 //! devuelve el token opaco del comprador con su nivel de confianza. Ni la CLI ni el servicio HTTP
 //! contienen lógica de marca: solo llaman a este crate.
 //!
-//! Marcar y detectar imágenes funciona con el original (modo informado) y sin él (modo ciego). Tardos,
-//! video y el servicio llegan por épicas (ver `docs/BACKLOG.md`).
+//! Marcar y detectar funciona con el original (modo informado) y sin él (modo ciego), en imagen y en video.
+//! [`archivo`] es la entrada de más alto nivel: recibe y devuelve bytes de archivos.
 #![allow(clippy::needless_range_loop)]
 
 pub mod acusar;
 pub mod afin;
+pub mod archivo;
 pub mod capas;
 pub mod carga;
 pub mod ciego;
@@ -21,10 +22,12 @@ pub mod error;
 pub mod espectro;
 pub mod fft;
 pub mod imagen;
+pub mod json;
 pub mod llaves;
 pub mod logpolar;
 pub mod mascara;
 pub mod mate;
+pub mod metadatos;
 pub mod metricas;
 pub mod plantilla;
 pub mod proyectiva;
@@ -32,9 +35,11 @@ pub mod proyectiva;
 pub mod prueba;
 pub mod registro;
 pub mod remuestreo;
+pub mod respuesta;
 pub mod rng;
 pub mod sha256;
 pub mod video;
+pub mod visible;
 
 pub use carga::{IdContenido, IdLlave, VersionAlgoritmo};
 pub use error::{Error, Resultado};

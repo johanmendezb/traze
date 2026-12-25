@@ -56,25 +56,48 @@ impl Limites {
     }
 }
 
-/// Decodifica una imagen PNG, JPEG o WebP dentro de los límites.
-pub fn decodificar(bytes: &[u8], limites: &Limites) -> Resultado<image::DynamicImage> {
-    limites.comprobar_bytes(bytes.len() as u64)?;
-    let lector = || image::ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format();
-    let (w, h) = lector()?.into_dimensions()?;
-    if w > limites.lado || h > limites.lado || w as u64 * h as u64 > limites.pixeles {
-        return Err(Error::Limite(format!(
-            "la imagen declara {w}x{h}; el máximo es {} por lado y {} píxeles",
-            limites.lado, limites.pixeles
-        )));
-    }
-    let mut r = lector()?;
+type Lector<'a> = image::ImageReader<std::io::Cursor<&'a [u8]>>;
+
+/// Lector con los límites puestos desde la cabecera: el decodificador los comprueba antes de reservar.
+fn lector<'a>(bytes: &'a [u8], limites: &Limites, memoria: u64) -> Resultado<Lector<'a>> {
+    let mut r = image::ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format()?;
     let mut l = image::Limits::default();
     l.max_image_width = Some(limites.lado);
     l.max_image_height = Some(limites.lado);
-    // Hasta 8 bytes por píxel (RGBA de 16 bits) más margen de trabajo del decodificador.
-    l.max_alloc = Some(limites.pixeles * 8 + (64 << 20));
+    l.max_alloc = Some(memoria);
     r.limits(l);
-    Ok(r.decode()?)
+    Ok(r)
+}
+
+/// Memoria para leer la cabecera, con su perfil de color.
+const MEMORIA_DE_CABECERA: u64 = 16 << 20;
+
+/// Lee solo la cabecera y comprueba peso y medidas. Devuelve ancho y alto.
+pub fn comprobar_cabecera(bytes: &[u8], limites: &Limites) -> Resultado<(u32, u32)> {
+    limites.comprobar_bytes(bytes.len() as u64)?;
+    let fuera = |que: String| {
+        Error::Limite(format!(
+            "{que}; el máximo es {} por lado y {} píxeles",
+            limites.lado, limites.pixeles
+        ))
+    };
+    let (w, h) = match lector(bytes, limites, MEMORIA_DE_CABECERA)?.into_dimensions() {
+        Err(image::ImageError::Limits(_)) => {
+            return Err(fuera("la cabecera de la imagen pasa de los límites".into()))
+        }
+        r => r?,
+    };
+    if w > limites.lado || h > limites.lado || w as u64 * h as u64 > limites.pixeles {
+        return Err(fuera(format!("la imagen declara {w}x{h}")));
+    }
+    Ok((w, h))
+}
+
+/// Decodifica una imagen PNG, JPEG o WebP dentro de los límites.
+pub fn decodificar(bytes: &[u8], limites: &Limites) -> Resultado<image::DynamicImage> {
+    comprobar_cabecera(bytes, limites)?;
+    // Hasta 8 bytes por píxel (RGBA de 16 bits) más margen de trabajo del decodificador.
+    Ok(lector(bytes, limites, limites.pixeles * 8 + (64 << 20))?.decode()?)
 }
 
 #[cfg(test)]
