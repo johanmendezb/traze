@@ -17,5 +17,7 @@ traze-core = { workspace = true }
 image = { workspace = true }
 
 [dev-dependencies]
+# Lector y validador de JSON para comprobar la salida.
+traze-core = { workspace = true, features = ["arnes"] }
 traze-synth = { path = "../synth" }
 traze-attacks = { path = "../attacks" }

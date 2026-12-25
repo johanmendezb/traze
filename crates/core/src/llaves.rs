@@ -95,8 +95,7 @@ impl LlaveCliente {
 
     /// Contenido del archivo de llave, con el secreto en claro.
     pub fn a_texto(&self) -> String {
-        let hex: String = self.bytes.iter().map(|b| format!("{b:02x}")).collect();
-        format!("{CABECERA}:{}:{hex}\n", self.id.0)
+        format!("{CABECERA}:{}:{}\n", self.id.0, sha256::hex(&self.bytes))
     }
 
     /// Si las dos tienen el mismo secreto, aunque cambie el identificador.

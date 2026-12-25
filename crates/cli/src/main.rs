@@ -1,16 +1,23 @@
 //! CLI delgada sobre traze-core. Las llaves se leen de un archivo fuera del repositorio o de una
 //! variable de entorno, nunca de argumentos que queden en el historial.
+//!
+//! Códigos de salida: 0 bien (en `detect`, hay marca), 1 sin marca, 2 entrada o argumentos inválidos y 3
+//! error interno o de escritura.
 
-use std::io::{BufReader, BufWriter, Read};
+use std::io::{BufReader, BufWriter, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use clap::{Parser, Subcommand};
+use clap::{Parser, Subcommand, ValueEnum};
 use traze_core::{
+    archivo::{self, Formato, PedidoArchivo, Referencia},
     capas,
-    entrada::{decodificar, Limites},
-    imagen,
-    sha256::Sha256,
+    entrada::{comprobar_cabecera, Limites},
+    json,
+    llaves::entropia,
+    metadatos,
+    respuesta::{self, Detalle},
+    sha256::{hex, sha256, Sha256},
     video::{
         self,
         marcar::{en_orden, marcar_y4m},
@@ -18,17 +25,53 @@ use traze_core::{
         y4m::{Escritor, Indexado, Lector},
         Clip, Marcador,
     },
-    Deteccion, IdContenido, LlaveCliente, Modo, TokenComprador,
+    visible::Posicion,
+    Deteccion, IdContenido, IdLlave, LlaveCliente, TokenComprador,
 };
 
 /// Variable de entorno con la ruta del archivo de llave, si no se pasa `--llave`.
 const VARIABLE_LLAVE: &str = "TRAZE_LLAVE_ARCHIVO";
 
+const SIN_MARCA: u8 = 1;
+const ENTRADA_INVALIDA: u8 = 2;
+const ERROR_INTERNO: u8 = 3;
+
+/// Error con su código de salida. Un texto suelto es una entrada inválida.
+struct Falla(u8, String);
+
+impl From<String> for Falla {
+    fn from(m: String) -> Self {
+        Self(ENTRADA_INVALIDA, m)
+    }
+}
+
+impl From<&str> for Falla {
+    fn from(m: &str) -> Self {
+        m.to_string().into()
+    }
+}
+
+#[derive(Clone, Copy, Default, PartialEq, ValueEnum)]
+enum Salida {
+    #[default]
+    Texto,
+    Json,
+}
+
+#[derive(Clone, Copy, Default, ValueEnum)]
+enum Banda {
+    #[default]
+    Abajo,
+    Centro,
+    Arriba,
+}
+
 #[derive(Parser)]
 #[command(
     name = "traze",
     version,
-    about = "Marca de agua por comprador y rastreo de filtraciones"
+    about = "Marca de agua por comprador y rastreo de filtraciones",
+    after_help = "Códigos de salida: 0 bien (en detect, hay marca), 1 sin marca, 2 entrada inválida, 3 error interno."
 )]
 struct Cli {
     #[command(subcommand)]
@@ -52,6 +95,20 @@ enum Orden {
         /// Hilos para marcar video (por defecto, todos los núcleos).
         #[arg(long)]
         hilos: Option<usize>,
+        /// Texto que se ve en la copia, por ejemplo el usuario del comprador. Solo imágenes.
+        #[arg(long)]
+        visible: Option<String>,
+        /// Banda del texto visible.
+        #[arg(long, value_enum, default_value_t)]
+        posicion: Banda,
+        /// Escribe una referencia opaca en los metadatos. Solo PNG y JPEG.
+        #[arg(long)]
+        metadatos: bool,
+        /// No escribe la huella. La copia no se podrá rastrear.
+        #[arg(long)]
+        sin_invisible: bool,
+        #[arg(long, value_enum, default_value_t)]
+        formato: Salida,
     },
     /// Detecta qué comprador corresponde a una copia sospechosa, de imagen o de video.
     Detect {
@@ -67,6 +124,37 @@ enum Orden {
         /// ruta de TRAZE_LLAVE_ARCHIVO.
         #[arg(long)]
         llave: Vec<PathBuf>,
+        /// En JSON sale lo mismo que responde el servicio, sin puntajes.
+        #[arg(long, value_enum, default_value_t)]
+        formato: Salida,
+        /// Agrega los puntajes al JSON. No los muestres a un comprador: con ellos puede ajustar una copia
+        /// hasta borrar la huella.
+        #[arg(long)]
+        puntaje: bool,
+    },
+    /// Crea una llave de cliente con permisos 0600. No escribe sobre un archivo que ya existe.
+    Keygen {
+        salida: PathBuf,
+        /// Identificador de la llave, no secreto. Al rotar usa uno nuevo.
+        #[arg(long, default_value_t = 0)]
+        id: u8,
+        /// Crea en su lugar un acceso para el servicio HTTP e imprime la línea que va en el archivo de
+        /// clientes.
+        #[arg(long, conflicts_with = "id")]
+        acceso: bool,
+    },
+    /// Muestra lo que se sabe de un archivo sin detectar: medidas, contenido y metadatos, o el
+    /// identificador de una llave.
+    Inspect {
+        archivo: PathBuf,
+        /// Contenido del original. Con --llave, busca a qué comprador apunta la referencia de los
+        /// metadatos. Es una pista y no una prueba.
+        #[arg(long, requires = "llave")]
+        contenido: Option<String>,
+        #[arg(long, requires = "contenido")]
+        llave: Option<PathBuf>,
+        #[arg(long, value_enum, default_value_t)]
+        formato: Salida,
     },
 }
 
@@ -97,20 +185,37 @@ fn leer_llave(ruta: &Path) -> Result<LlaveCliente, String> {
     LlaveCliente::desde_texto(&texto).map_err(|e| e.to_string())
 }
 
-/// Lee y decodifica dentro de los límites de DEC-024. Devuelve también el identificador del
-/// contenido, que sale de los bytes del archivo.
-fn abrir(ruta: &Path) -> Result<(image::DynamicImage, IdContenido), String> {
-    let limites = Limites::default();
+/// Lee un archivo dentro del peso máximo de DEC-024. Los demás límites los comprueba el núcleo.
+fn leer(ruta: &Path) -> Result<Vec<u8>, String> {
     let mal = |e: String| format!("no se pudo abrir {}: {e}", ruta.display());
     let peso = std::fs::metadata(ruta)
         .map_err(|e| mal(e.to_string()))?
         .len();
-    limites
-        .comprobar_bytes(peso)
-        .map_err(|e| mal(e.to_string()))?;
-    let bytes = std::fs::read(ruta).map_err(|e| mal(e.to_string()))?;
-    let img = decodificar(&bytes, &limites).map_err(|e| mal(e.to_string()))?;
-    Ok((img, IdContenido::de_bytes(&bytes)))
+    (Limites::default().comprobar_bytes(peso)).map_err(|e| mal(e.to_string()))?;
+    std::fs::read(ruta).map_err(|e| mal(e.to_string()))
+}
+
+/// Escribir sobre la entrada destruiría el original, que hace falta para detectar.
+fn comprobar_salida(entrada: &Path, salida: &Path) -> Result<(), String> {
+    match (entrada.canonicalize(), salida.canonicalize()) {
+        (Ok(a), Ok(b)) if a == b => Err("la salida no puede ser la misma que la entrada".into()),
+        _ => Ok(()),
+    }
+}
+
+/// Crea un archivo que solo puede leer su dueño. Falla si ya existe.
+fn crear_secreto(ruta: &Path, texto: &str) -> Result<(), Falla> {
+    let mut o = std::fs::OpenOptions::new();
+    o.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        o.mode(0o600);
+    }
+    let mal = |e| format!("no se pudo crear {}: {e}", ruta.display());
+    let mut f = o.open(ruta).map_err(mal)?;
+    (f.write_all(texto.as_bytes()).and_then(|()| f.sync_all()))
+        .map_err(|e| Falla(ERROR_INTERNO, mal(e)))
 }
 
 fn es_y4m(ruta: &Path) -> bool {
@@ -154,12 +259,6 @@ fn marcar_video(
 ) -> Result<(IdContenido, usize), String> {
     let mal = |e: traze_core::Error| format!("no se pudo marcar {}: {e}", entrada.display());
     let id = capas::indice_de_token(token).map_err(|e| e.to_string())?;
-    // Escribir sobre la entrada la destruiría antes de leerla.
-    if let (Ok(a), Ok(b)) = (entrada.canonicalize(), salida.canonicalize()) {
-        if a == b {
-            return Err("la salida no puede ser la misma que la entrada".into());
-        }
-    }
     let contenido = contenido_de_video(entrada).map_err(mal)?;
     let m = Marcador::nuevo(id, llave, &contenido);
     let n = if entrada.is_dir() {
@@ -250,44 +349,121 @@ fn leer_contenidos(v: &[String]) -> Result<Vec<IdContenido>, String> {
     c.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())
 }
 
-fn guardar(img: &image::DynamicImage, ruta: &Path) -> Result<(), String> {
-    let ext = ruta
-        .extension()
-        .and_then(|e| e.to_str())
-        .unwrap_or("")
-        .to_ascii_lowercase();
-    let r = if ext == "jpg" || ext == "jpeg" {
-        // Calidad alta: la copia entregada no debería gastar margen de la huella.
-        std::fs::File::create(ruta)
-            .map_err(image::ImageError::IoError)
-            .and_then(|f| {
-                image::codecs::jpeg::JpegEncoder::new_with_quality(std::io::BufWriter::new(f), 95)
-                    .encode_image(&img.to_rgb8())
-            })
-    } else {
-        img.save(ruta)
-    };
-    r.map_err(|e| format!("no se pudo guardar {}: {e}", ruta.display()))
-}
-
 fn detectar_imagen(
     copia: &Path,
     original: Option<&Path>,
     contenido: &[String],
     llaves: &[LlaveCliente],
 ) -> Result<Deteccion, String> {
-    let (s, _) = abrir(copia)?;
-    let (o, contenidos, modo) = match original {
-        Some(r) => {
-            let (o, c) = abrir(r)?;
-            (Some(o), vec![c], Modo::Informado)
+    let limites = Limites::default();
+    let s = leer(copia)?;
+    let r = match original {
+        Some(r) => archivo::detectar(&s, Referencia::Original(&leer(r)?), llaves, &limites),
+        None => {
+            let c = leer_contenidos(contenido)?;
+            archivo::detectar(&s, Referencia::Contenidos(&c), llaves, &limites)
         }
-        None => (None, leer_contenidos(contenido)?, Modo::Ciego),
     };
-    imagen::detectar(&s, o.as_ref(), modo, &contenidos, llaves).map_err(|e| e.to_string())
+    r.map_err(|e| format!("no se pudo detectar en {}: {e}", copia.display()))
 }
 
-fn correr(cli: Cli) -> Result<(), String> {
+fn imprimir_deteccion(d: &Deteccion) {
+    let Some(primero) = d.acusados.first() else {
+        println!(
+            "sin marca (puntaje máximo {:.1} sigma, umbral {:.1})",
+            d.puntaje_maximo, d.umbral
+        );
+        return;
+    };
+    if d.acusados.len() > 1 {
+        println!("mezcla de copias de {} compradores", d.acusados.len());
+    }
+    for a in &d.acusados {
+        println!(
+            "comprador: {} (puntaje {:.1} sigma, umbral {:.1}, probabilidad de acusar por error menor que {:.0e}, llave {}, versión {})",
+            a.token.0,
+            a.puntaje_sigma,
+            d.umbral,
+            a.prob_falsa,
+            a.id_llave.0,
+            a.version.numero()
+        );
+    }
+    println!("contenido: {}", primero.contenido.a_hex());
+}
+
+fn imprimir_embed(formato: Salida, salida: &Path, contenido: &IdContenido, cuadros: Option<usize>) {
+    let (ruta, c) = (salida.display().to_string(), contenido.a_hex());
+    if formato == Salida::Json {
+        println!(
+            "{{\"esquema\":1,\"salida\":{},\"contenido\":\"{c}\",\"cuadros\":{}}}",
+            json::cadena(&ruta),
+            cuadros.map_or("null".into(), |n| n.to_string())
+        );
+        return;
+    }
+    match cuadros {
+        Some(n) => println!("marcada: {ruta} ({n} cuadros)"),
+        None => println!("marcada: {ruta}"),
+    }
+    println!("contenido: {c}");
+}
+
+fn inspeccionar(
+    ruta: &Path,
+    pista: Option<(IdContenido, LlaveCliente)>,
+    formato: Salida,
+) -> Result<(), Falla> {
+    // Campos en orden, con el valor ya en JSON.
+    let mut campos: Vec<(&str, String)> = Vec::new();
+    if es_video(ruta) {
+        let mal = |e: traze_core::Error| format!("no se pudo abrir {}: {e}", ruta.display());
+        let n = abrir_clip(ruta).map_err(mal)?.cuadros();
+        campos.push(("tipo", json::cadena("video")));
+        campos.push(("cuadros", n.to_string()));
+        let c = contenido_de_video(ruta).map_err(mal)?;
+        campos.push(("contenido", json::cadena(&c.a_hex())));
+    } else {
+        let bytes = leer(ruta)?;
+        if let Ok(f) = Formato::de_bytes(&bytes) {
+            let (w, h) = comprobar_cabecera(&bytes, &Limites::default())
+                .map_err(|e| format!("no se pudo abrir {}: {e}", ruta.display()))?;
+            campos.push(("tipo", json::cadena("imagen")));
+            campos.push(("formato", json::cadena(f.nombre())));
+            campos.push(("ancho", w.to_string()));
+            campos.push(("alto", h.to_string()));
+            let c = IdContenido::de_bytes(&bytes).a_hex();
+            campos.push(("contenido", json::cadena(&c)));
+            let m = metadatos::leer(&bytes);
+            if let Some(m) = &m {
+                campos.push(("version", m.version.to_string()));
+                campos.push(("id_llave", m.id_llave.0.to_string()));
+                campos.push(("referencia", json::cadena(&m.referencia_hex())));
+            }
+            if let Some((c, k)) = &pista {
+                let t = m.and_then(|m| archivo::comprador_de(&m, c, k));
+                let t = t.map_or("null".into(), |t| json::cadena(&t.0));
+                campos.push(("comprador_segun_metadatos", t));
+            }
+        } else {
+            let k = leer_llave(ruta)
+                .map_err(|e| format!("no es una imagen, un video ni una llave válida: {e}"))?;
+            campos.push(("tipo", json::cadena("llave")));
+            campos.push(("id_llave", k.id().0.to_string()));
+        }
+    }
+    if formato == Salida::Json {
+        let c: Vec<String> = campos.iter().map(|(k, v)| format!("\"{k}\":{v}")).collect();
+        println!("{{\"esquema\":1,{}}}", c.join(","));
+    } else {
+        for (k, v) in campos {
+            println!("{}: {}", k.replace('_', " "), v.trim_matches('"'));
+        }
+    }
+    Ok(())
+}
+
+fn correr(cli: Cli) -> Result<ExitCode, Falla> {
     match cli.orden {
         Orden::Embed {
             entrada,
@@ -295,36 +471,57 @@ fn correr(cli: Cli) -> Result<(), String> {
             token,
             llave,
             hilos,
+            visible,
+            posicion,
+            metadatos,
+            sin_invisible,
+            formato,
         } => {
             let llave = leer_llave(&llave.map_or_else(ruta_del_entorno, Ok)?)?;
+            comprobar_salida(&entrada, &salida)?;
+            let token = TokenComprador(token);
             if es_video(&entrada) {
+                if visible.is_some() || metadatos || sin_invisible {
+                    return Err("en video solo se escribe la capa invisible".into());
+                }
                 let hilos = hilos
                     .unwrap_or_else(|| std::thread::available_parallelism().map_or(1, |v| v.get()));
-                let token = TokenComprador(token);
                 let (contenido, n) = marcar_video(&entrada, &salida, &token, &llave, hilos)?;
-                println!("marcada: {} ({n} cuadros)", salida.display());
-                println!("contenido: {}", contenido.a_hex());
-                return Ok(());
+                imprimir_embed(formato, &salida, &contenido, Some(n));
+                return Ok(ExitCode::SUCCESS);
             }
-            let (img, contenido) = abrir(&entrada)?;
-            let pedido = capas::PedidoMarca {
-                token: TokenComprador(token),
-                contenido,
-                texto_visible: None,
-                con_metadatos: false,
+            let extension = salida.extension().and_then(|e| e.to_str()).unwrap_or("");
+            let pedido = PedidoArchivo {
+                token,
+                visible,
+                posicion: match posicion {
+                    Banda::Abajo => Posicion::Abajo,
+                    Banda::Centro => Posicion::Centro,
+                    Banda::Arriba => Posicion::Arriba,
+                },
+                invisible: !sin_invisible,
+                metadatos,
+                formato: Some(Formato::de_nombre(extension).map_err(|e| e.to_string())?),
             };
-            let marcada = capas::marcar_imagen(&img, &pedido, &llave).map_err(|e| e.to_string())?;
-            guardar(&marcada, &salida)?;
-            println!("marcada: {}", salida.display());
-            println!("contenido: {}", contenido.a_hex());
-            Ok(())
+            let m = archivo::marcar(&leer(&entrada)?, &pedido, &llave, &Limites::default())
+                .map_err(|e| format!("no se pudo marcar {}: {e}", entrada.display()))?;
+            std::fs::write(&salida, &m.bytes).map_err(|e| {
+                let m = format!("no se pudo guardar {}: {e}", salida.display());
+                Falla(ERROR_INTERNO, m)
+            })?;
+            imprimir_embed(formato, &salida, &m.contenido, None);
         }
         Orden::Detect {
             sospechosa,
             original,
             contenido,
             llave,
+            formato,
+            puntaje,
         } => {
+            if puntaje && formato != Salida::Json {
+                return Err("--puntaje solo aplica con --formato json".into());
+            }
             let rutas = if llave.is_empty() {
                 vec![ruta_del_entorno()?]
             } else {
@@ -339,39 +536,54 @@ fn correr(cli: Cli) -> Result<(), String> {
             } else {
                 detectar_imagen(&sospechosa, original.as_deref(), &contenido, &llaves)?
             };
-            let Some(primero) = d.acusados.first() else {
-                println!(
-                    "sin marca (puntaje máximo {:.1} sigma, umbral {:.1})",
-                    d.puntaje_maximo, d.umbral
-                );
-                return Ok(());
+            match (formato, puntaje) {
+                (Salida::Texto, _) => imprimir_deteccion(&d),
+                (Salida::Json, false) => print!("{}", respuesta::json(&d, Detalle::Reducido)),
+                (Salida::Json, true) => print!("{}", respuesta::json(&d, Detalle::Completo)),
+            }
+            if d.acusados.is_empty() {
+                return Ok(ExitCode::from(SIN_MARCA));
+            }
+        }
+        Orden::Keygen { salida, id, acceso } => {
+            let interno = |e: traze_core::Error| Falla(ERROR_INTERNO, e.to_string());
+            if acceso {
+                let acceso = hex(&entropia().map_err(interno)?);
+                crear_secreto(&salida, &format!("{acceso}\n"))?;
+                println!("acceso {}", hex(&sha256(acceso.as_bytes())));
+            } else {
+                let k = LlaveCliente::generar(IdLlave(id)).map_err(interno)?;
+                crear_secreto(&salida, &k.a_texto())?;
+                println!("llave {id} creada: {}", salida.display());
+            }
+        }
+        Orden::Inspect {
+            archivo,
+            contenido,
+            llave,
+            formato,
+        } => {
+            let pista = match (contenido, llave) {
+                (Some(c), Some(k)) => {
+                    let c = IdContenido::desde_hex(&c).map_err(|e| e.to_string())?;
+                    Some((c, leer_llave(&k)?))
+                }
+                _ => None,
             };
-            if d.acusados.len() > 1 {
-                println!("mezcla de copias de {} compradores", d.acusados.len());
-            }
-            for a in &d.acusados {
-                println!(
-                    "comprador: {} (puntaje {:.1} sigma, umbral {:.1}, probabilidad de acusar por error menor que {:.0e}, llave {}, versión {})",
-                    a.token.0,
-                    a.puntaje_sigma,
-                    d.umbral,
-                    a.prob_falsa,
-                    a.id_llave.0,
-                    a.version.numero()
-                );
-            }
-            println!("contenido: {}", primero.contenido.a_hex());
-            Ok(())
+            inspeccionar(&archivo, pista, formato)?;
         }
     }
+    Ok(ExitCode::SUCCESS)
 }
 
 fn main() -> ExitCode {
-    match correr(Cli::parse()) {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(e) => {
-            eprintln!("traze: {e}");
-            ExitCode::from(2)
+    let cli = Cli::parse();
+    match std::panic::catch_unwind(|| correr(cli)) {
+        Ok(Ok(c)) => c,
+        Ok(Err(Falla(codigo, m))) => {
+            eprintln!("traze: {m}");
+            ExitCode::from(codigo)
         }
+        Err(_) => ExitCode::from(ERROR_INTERNO),
     }
 }

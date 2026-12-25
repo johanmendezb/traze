@@ -34,9 +34,8 @@ fn marcar(o: &[u8], p: &PedidoArchivo, k: &LlaveCliente) -> archivo::ArchivoMarc
 /// Con el original y sin él.
 fn detectar(copia: &[u8], o: &[u8], k: &LlaveCliente) -> [Deteccion; 2] {
     let c = [IdContenido::de_bytes(o)];
-    [Referencia::Original(o), Referencia::Contenidos(&c)].map(|r| {
-        archivo::detectar(copia, r, std::slice::from_ref(k), &Limites::default()).unwrap()
-    })
+    [Referencia::Original(o), Referencia::Contenidos(&c)]
+        .map(|r| archivo::detectar(copia, r, std::slice::from_ref(k), &Limites::default()).unwrap())
 }
 
 fn tokens(d: &Deteccion) -> Vec<&str> {

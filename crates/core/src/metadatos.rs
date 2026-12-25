@@ -28,7 +28,7 @@ impl Metadato {
     }
 
     pub fn referencia_hex(&self) -> String {
-        self.referencia.iter().map(|b| format!("{b:02x}")).collect()
+        crate::sha256::hex(&self.referencia)
     }
 
     fn de_texto(t: &[u8]) -> Option<Self> {
