@@ -34,6 +34,7 @@ materializados se anotan con fecha y lo que se hizo. Los IDs son fijos.
 | R-26 | La marca se presenta como prueba infalible | H8 | Media | Alto | Documentación o respuesta sin la cota de error | Campo de probabilidad de falsa acusación en la respuesta; documento de límites de la prueba |
 | R-27 | Resultados no reproducibles entre máquinas por flotantes y SIMD | H1, H7 | Media | Alto | Doradas distintas entre x86_64 y aarch64 | Doradas sobre el camino escalar; tolerancia documentada para el SIMD |
 | R-28 | Benchmark completo demasiado lento para correr al cerrar cada hito | H3 en adelante | Media | Medio | Corrida completa >2 h | Paralelismo por prueba, corrida completa semanal en la CI |
+| R-29 | Una coalición de dos con copias de formato 1 o 2 fabrica una acusación falsa, porque el código es público | H5, H8 | Baja | Alto | Que exista una copia real marcada con esos formatos | Los formatos 3 y 4 usan palabras secretas. Recomendado: dejar de leer el 1 y el 2 antes de la v1.0 |
 
 ## Revisión al cerrar H1 (2026-12-23)
 

@@ -37,6 +37,15 @@ coeficientes de frecuencia media (bajas se ven, altas no sobreviven a JPEG). La 
 coeficiente la da una máscara perceptual por textura y luminancia. La carga se repite en un mosaico
 periódico: da redundancia contra el recorte y permite recuperar la traslación por autocorrelación.
 
+**Ampliación 2026-12-25 (H5):** el formato 4 escribe primero la frecuencia (1,1) en todos los bloques y sube un poco la
+amplitud mínima. En un bloque plano, las demás se pierden cuando la copia se reduce a la mitad y pasa por JPEG. En fotos
+de más de 1.400 píxeles de lado largo la huella se escribe en celdas de varios píxeles, a la escala que tendrá la copia
+después de una app. Bitácora: docs/investigacion/2026-12-25-reducir-y-comprimir.md.
+
+AV1 se mide con los cuadros reconstruidos de rav1e, que solo codifica. Son los que ve quien reproduce: se comprobó
+decodificando cuatro cuadros intra con un visor ajeno al repositorio, y la diferencia máxima fue de 1 nivel por el
+redondeo del visor (`crates/attacks/examples/av1_a_avif.rs`).
+
 ## DEC-006. Resincronización: ciega e informada (del plan)
 
 - Ciega: plantilla de picos en la magnitud de la DFT, sembrada por la llave. La magnitud de la DFT no
@@ -59,6 +68,12 @@ ventanas ya blanqueadas de varios cuadros y la plantilla se busca en ese promedi
 se elige por parecido de miniaturas. El rasgo de un cuadro es su luminancia media en 16x9 celdas, y el
 emparejamiento es programación dinámica con un costo fijo por salto. Un clip con zoom o recorte que cambia de un
 cuadro a otro no está cubierto.
+
+**Ampliación 2026-12-25 (H5):** la geometría es una homografía. En cada ventana primero se ajusta plana y la perspectiva se
+acepta solo si mejora la correlación más de 4 %. Si ninguna escala da una candidata segura se prueban, una por una, las
+escalas sin giro, que es lo que hace una app. Si ninguna ventana basta, las dos mejores geometrías se extienden a
+toda la copia. Todo eso mira solo la plantilla. Después de acusar, `imagen::geometria_completa` ajusta la geometría a la
+foto entera, sin cambiar la acusación.
 
 ## DEC-007. Carga, código corrector y decodificación suave
 
@@ -112,6 +127,11 @@ normaliza una vez, por la energía de la suma. No se suman puntajes por cuadro: 
 esa cuenta acusaría a inocentes. La cota no supone independencia entre cuadros. El umbral es de 6,64 σ en los dos
 modos con una llave y un contenido, y cuenta intentos con distinto número de cuadros, ventanas, octavas,
 geometrías y posiciones del mosaico.
+
+**Ampliación 2026-12-25 (H5):** el umbral sube a 6,78σ en ciego y 7,08σ con el original, por las geometrías nuevas y la
+versión 4. La cota también responde si una coalición sin la llave puede acusar a un inocente: no más de 5e-4 por
+detección, haga lo que haga con sus copias. Medido con 10.000 coaliciones por estrategia, 0 inocentes acusados. **No vale
+con los formatos 1 y 2**, que usan un código público. Detalle en docs/seguridad/MODELO-DE-AMENAZAS.md.
 
 ## DEC-009. Calibración separada de la medición (del plan)
 
@@ -198,6 +218,11 @@ corrector puede señalar a un comprador que no participó.
 
 **Por qué:** los archivos marcados viven años; cambiar el algoritmo no puede dejar sin detección lo
 ya entregado.
+
+**Ampliación 2026-12-25 (H5):** se marca con la versión 4, con palabra igual a la de la 3 y plantilla propia. El detector
+informado prueba las cuatro. El ciego prueba la 4 y, si no acusa, la 3 y la 2 con la búsqueda que ya tenían. En video
+se prueban la 4 y la 3. Pendiente del dueño: si el detector deja de aceptar la 1 y la 2 antes de la v1.0, porque una
+coalición de dos podría fabricar con ellas una acusación falsa.
 
 ## DEC-016. Derivación con HMAC-SHA256 escrito a mano (aprobada por el dueño el 2026-12-23)
 
@@ -296,3 +321,6 @@ donde la huella de un archivo acusaba al mismo comprador en otro.
 - Cubre escalas de 0,45 a 2,2. Reducir y además comprimir fuerte lo rompe, sin acusar a nadie.
 - El umbral vale mientras la geometría se elija solo con la plantilla. Si algún día se elige mirando la
   carga, hay que contar esas pruebas también.
+
+**Ampliación 2026-12-25 (H5):** las geometrías posibles pasan de 640 a 800 por versión, y el umbral es de 6,78σ con un
+candidato y 7,43σ con 100. Reducir y comprimir a la vez ya no lo rompe hasta 0,5× con JPEG 75 en tamaños reales.

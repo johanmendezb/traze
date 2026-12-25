@@ -107,3 +107,27 @@ cargo run --release -p traze-bench -- --velocidad
 cargo run --release -p traze-bench -- --video [--rapido] [--exigir-metas] [--solo <fila>] [--limites] [--velocidad]
 cargo run --release -p traze-fuzz -- [--entradas 1000000] [--semilla N]
 ```
+
+## Pantalla y mensajería (H5)
+
+`--pantalla` corre las filas de H5. Cada fila fija su tamaño: 1080x1350 o 2000x1500. Son 10.000 pruebas a ciegas y 3.000
+con el original.
+
+- **Mensajería**: reduce el lado largo a 1.280 píxeles, solo si es mayor, y comprime en JPEG 4:2:0 con calidad 70. Hay otra
+  versión a 1.600. Es un perfil genérico: tamaño, calidad y submuestreo son valores corrientes, no los de una app
+  concreta. Las fotos de 4000x3000 van en `--tamanos`.
+- **Captura de pantalla**: el modelo y sus parámetros están en la
+  [bitácora](investigacion/2026-12-25-captura-de-pantalla.md).
+- **Error de esquina**: distancia mayor entre dónde pone la geometría hallada las cuatro esquinas del original y dónde
+  están, sobre el lado corto. Se mide con la geometría extendida a la foto entera, y los fallos cuentan.
+- **Banda visible**: una franja clara de 8 % del alto, puesta antes de la huella, que se recorta o se difumina. La capa
+  visible de verdad llega en H6.
+- Las filas sin culpable sortean uno de los ataques de H5, menos el recorte de la banda, que deja un archivo limpio
+  idéntico al original.
+
+## AV1 (H5)
+
+`cargo run --release -p traze-bench --features av1 -- --av1`. Clips de 3 s en 480x270, con los tres canales. rav1e 0.7 con
+velocidad 10 y cuantizador constante: 120 es la calidad media y 180 la baja. Equivalen a 30 y 45 en la escala de 0 a 63
+del codificador de referencia. Van 1.000 pruebas a ciegas, 300 con el original y 1.000 por fila sin culpable: codificar
+manda en el tiempo. Con 0 falsas en 1.000 la tasa queda bajo 0,3 % con 95 % de confianza, y no alcanza para afirmar 0,1 %.
