@@ -112,10 +112,10 @@ de Fourier, palabra de Tardos como carga, tres capas, formato de carga versionad
 - [x] E1-T030 (S) Selección del formato por versión: v1 sigue disponible para pruebas de compatibilidad. Dep: E1-T029. Hecho: prueba dorada de un archivo v1 detectado con el código de H3. Ampliado en H5: la v1 y la v2 ya no se leen (DEC-029).
 
 ### E1-H10. Tres capas en una pasada (H6)
-- [ ] E1-T031 (M) `core::capas`: marca visible con el texto del comprador, rasterizador de texto propio con fuente de mapa de bits incluida en el código. Hecho: el texto aparece en la banda configurada, prueba por píxeles.
-- [ ] E1-T032 (S) Metadatos: escribir el token opaco en un campo de texto PNG o comentario JPEG mediante el crate `image` o escritura propia del segmento. Hecho: el token se lee de vuelta del archivo.
-- [ ] E1-T033 (M) Orden de la pasada: visible, luego invisible, luego metadatos, con la máscara calculada sobre la imagen con visible. Dep: E1-T031, E1-T023. Hecho: fila "Tres capas, sin ataque" en meta.
-- [ ] E1-T034 (S) Opción para desactivar cada capa. Dep: E1-T033. Hecho: prueba con las 8 combinaciones.
+- [x] E1-T031 (M) `core::capas`: marca visible con el texto del comprador, rasterizador de texto propio con fuente de mapa de bits incluida en el código. Hecho: el texto aparece en la banda configurada, prueba por píxeles.
+- [x] E1-T032 (S) Metadatos: escribir el token opaco en un campo de texto PNG o comentario JPEG mediante el crate `image` o escritura propia del segmento. Hecho: el token se lee de vuelta del archivo. Lleva una referencia opaca en vez del token (DEC-032).
+- [ ] E1-T033 (M) Orden de la pasada: visible, luego invisible, luego metadatos, con la máscara calculada sobre la imagen con visible. Dep: E1-T031, E1-T023. Hecho: fila "Tres capas, sin ataque" en meta. El orden está hecho y probado en `crates/core/tests/capas.rs`. Falta la fila del benchmark.
+- [x] E1-T034 (S) Opción para desactivar cada capa. Dep: E1-T033. Hecho: prueba con las 8 combinaciones.
 
 ---
 
@@ -249,12 +249,12 @@ legible y JSON.
 - [x] E5-T003 (S) Lectura de la llave desde `TRAZE_LLAVE_ARCHIVO` o archivo; rechazo si los permisos son más abiertos que 0600 en Unix. Dep: E11-T008. Hecho: prueba con permisos 0644 que falla con mensaje claro.
 
 ### E5-H02. CLI completa (H6)
-- [ ] E5-T004 (S) `--formato json` con el esquema de E12-T005. Hecho: salida válida contra el esquema.
+- [x] E5-T004 (S) `--formato json` con el esquema de E12-T005. Hecho: salida válida contra el esquema.
 - [x] E5-T005 (M) Carpetas de cuadros PNG e Y4M como entrada y salida. Dep: E7-T002. Hecho: prueba con clip sintético.
-- [ ] E5-T006 (S) `traze keygen` que escribe una llave nueva con permisos 0600 desde la fuente de entropía del sistema. Dep: E11-T007. Hecho: archivo de 32 bytes más cabecera, permisos correctos.
-- [ ] E5-T007 (S) `traze inspect` que muestra versión de carga e identificador de llave sin revelar la llave. Hecho: prueba de que la salida no contiene bytes de la llave.
-- [ ] E5-T008 (S) Códigos de salida documentados (0 detectado, 1 sin marca, 2 error de entrada, 3 error interno). Hecho: prueba por código.
-- [ ] E5-T009 (S) Pruebas de integración de la CLI en `crates/cli/tests/`. Hecho: `cargo test -p traze-cli` cubre los cuatro subcomandos.
+- [x] E5-T006 (S) `traze keygen` que escribe una llave nueva con permisos 0600 desde la fuente de entropía del sistema. Dep: E11-T007. Hecho: archivo de 32 bytes más cabecera, permisos correctos.
+- [x] E5-T007 (S) `traze inspect` que muestra versión de carga e identificador de llave sin revelar la llave. Hecho: prueba de que la salida no contiene bytes de la llave.
+- [x] E5-T008 (S) Códigos de salida documentados (0 detectado, 1 sin marca, 2 error de entrada, 3 error interno). Hecho: prueba por código.
+- [x] E5-T009 (S) Pruebas de integración de la CLI en `crates/cli/tests/`. Hecho: `cargo test -p traze-cli` cubre los cuatro subcomandos.
 
 ---
 
@@ -267,23 +267,23 @@ cliente, límites, aislamiento, contenedor.
 integraciones con productos concretos.
 
 ### E6-H01. Endpoints (H6)
-- [ ] E6-T001 (M) `POST /v1/embed` multipart con archivo y token; devuelve el archivo marcado. Dep: E1-T033. Hecho: bytes iguales a la CLI con la misma entrada.
-- [ ] E6-T002 (M) `POST /v1/detect` con sospechoso, original opcional y lista de tokens candidatos. Dep: E2-T022. Hecho: JSON igual a `traze detect --formato json`.
-- [ ] E6-T003 (S) `GET /salud` sin autenticación y sin datos internos. Hecho: responde 200 con versión.
-- [ ] E6-T004 (S) Errores con cuerpo JSON estable y sin trazas internas. Hecho: prueba por cada código 4xx.
+- [x] E6-T001 (M) `POST /v1/embed` multipart con archivo y token; devuelve el archivo marcado. Dep: E1-T033. Hecho: bytes iguales a la CLI con la misma entrada.
+- [x] E6-T002 (M) `POST /v1/detect` con sospechoso, original opcional y lista de tokens candidatos. Dep: E2-T022. Hecho: JSON igual a `traze detect --formato json`. Los candidatos son contenidos y no tokens (DEC-028).
+- [x] E6-T003 (S) `GET /salud` sin autenticación y sin datos internos. Hecho: responde 200 con versión.
+- [x] E6-T004 (S) Errores con cuerpo JSON estable y sin trazas internas. Hecho: prueba por cada código 4xx.
 
 ### E6-H02. Clientes y llaves (H6)
-- [ ] E6-T005 (M) Autenticación por cliente con token de acceso comparado en tiempo constante. Dep: E11-T010. Hecho: prueba de integración con token válido, inválido y ausente.
-- [ ] E6-T006 (M) Almacén de llaves en archivo externo montado o variables de entorno, nunca en la imagen. Dep: E11-T009. Hecho: el contenedor arranca sin llaves y rechaza peticiones.
-- [ ] E6-T007 (S) Un cliente no detecta con la llave de otro. Hecho: prueba de integración y fila del benchmark.
-- [ ] E6-T008 (S) Detección con llaves anteriores registradas tras rotación. Dep: E11-T011. Hecho: fila "Llave rotada" en meta.
+- [x] E6-T005 (M) Autenticación por cliente con token de acceso comparado en tiempo constante. Dep: E11-T010. Hecho: prueba de integración con token válido, inválido y ausente.
+- [x] E6-T006 (M) Almacén de llaves en archivo externo montado o variables de entorno, nunca en la imagen. Dep: E11-T009. Hecho: el contenedor arranca sin llaves y rechaza peticiones.
+- [ ] E6-T007 (S) Un cliente no detecta con la llave de otro. Hecho: prueba de integración y fila del benchmark. Prueba de integración hecha. Falta la fila del benchmark.
+- [ ] E6-T008 (S) Detección con llaves anteriores registradas tras rotación. Dep: E11-T011. Hecho: fila "Llave rotada" en meta. Prueba de integración hecha. Falta la fila del benchmark.
 
 ### E6-H03. Límites y robustez (H6)
-- [ ] E6-T009 (S) Límite de cuerpo configurable con rechazo temprano. Dep: E11-T013. Hecho: 1 GB rechazado en <100 ms.
-- [ ] E6-T010 (S) Límite de píxeles y cuadros antes de decodificar. Dep: E11-T012. Hecho: 50.000×50.000 rechazado sin reservar memoria.
-- [ ] E6-T011 (S) Concurrencia máxima por cliente y global con cola acotada. Hecho: petición 51 recibe 429.
-- [ ] E6-T012 (S) Tiempo máximo por petición. Hecho: petición lenta cortada con 503.
-- [ ] E6-T013 (M) Pruebas de integración HTTP en `crates/service/tests/` levantando el servidor en un puerto local. Hecho: `cargo test -p traze-service` en verde.
+- [x] E6-T009 (S) Límite de cuerpo configurable con rechazo temprano. Dep: E11-T013. Hecho: 1 GB rechazado en <100 ms.
+- [x] E6-T010 (S) Límite de píxeles y cuadros antes de decodificar. Dep: E11-T012. Hecho: 50.000×50.000 rechazado sin reservar memoria.
+- [x] E6-T011 (S) Concurrencia máxima por cliente y global con cola acotada. Hecho: petición 51 recibe 429.
+- [x] E6-T012 (S) Tiempo máximo por petición. Hecho: petición lenta cortada con 503.
+- [x] E6-T013 (M) Pruebas de integración HTTP en `crates/service/tests/` levantando el servidor en un puerto local. Hecho: `cargo test -p traze-service` en verde.
 
 ---
 
@@ -382,7 +382,7 @@ HTTP, cobertura.
 - [ ] E9-T018 (S) Fuzzing nocturno en la CI con tiempo acotado por objetivo. Hecho: flujo nocturno con artefacto de fallos.
 
 ### E9-H05. Integración y cobertura (H6)
-- [ ] E9-T019 (S) Prueba de punta a punta: synth, embed CLI, ataque, detect HTTP. Dep: E6-T013. Hecho: en verde en la CI.
+- [ ] E9-T019 (S) Prueba de punta a punta: synth, embed CLI, ataque, detect HTTP. Dep: E6-T013. Hecho: en verde en la CI. Hecha en `crates/cli/tests/servicio.rs`. Falta verla en la CI de GitHub.
 - [ ] E9-T020 (S) Medición de cobertura con la instrumentación de `rustc` (`-C instrument-coverage`) y `llvm-profdata` del toolchain. Hecho: informe en la CI; `traze-core` ≥85 % de líneas.
 - [ ] E9-T021 (S) Pruebas de pánico: ninguna función pública de `core` entra en pánico con entradas válidas en tipo. Hecho: propiedades sobre las funciones públicas.
 
@@ -434,25 +434,25 @@ entre clientes, auditoría de dependencias.
 ### E11-H02. Derivación criptográfica (H1)
 - [x] E11-T004 (M) `core::llaves::derivar`: HMAC-SHA256 escrito a mano (DEC-016) para derivar semillas por (llave, versión, contenido, propósito). Hecho: vectores de prueba oficiales de SHA-256 (FIPS 180-4) y HMAC (RFC 4231) en verde.
 - [x] E11-T005 (S) Separación de dominio por propósito con etiquetas fijas (`traze/espectro/v1`, etc.). Dep: E11-T004. Hecho: semillas distintas por propósito, prueba.
-- [ ] E11-T006 (S) Comparación en tiempo constante para tokens de acceso y llaves. Hecho: función propia con prueba de igualdad y desigualdad.
+- [x] E11-T006 (S) Comparación en tiempo constante para tokens de acceso y llaves. Hecho: función propia con prueba de igualdad y desigualdad.
 
 ### E11-H03. Gestión de llaves (H6)
-- [ ] E11-T007 (S) Generación de llaves desde la entropía del sistema (`/dev/urandom` o `getrandom` del sistema operativo vía std) sin crates. Hecho: 1.000 llaves distintas y prueba de lectura.
-- [ ] E11-T008 (S) Formato del archivo de llave: cabecera con versión e identificador de llave, 32 bytes, permisos 0600. Hecho: lector rechaza versiones desconocidas.
-- [ ] E11-T009 (S) `LlaveCliente` sin `Debug` ni `Display` con bytes; borrado de memoria al soltar. Hecho: prueba de que `format!("{:?}")` no contiene bytes.
-- [ ] E11-T010 (S) Tokens de acceso del servicio guardados como hash, nunca en claro. Dep: E11-T004. Hecho: el almacén contiene solo hashes.
-- [ ] E11-T011 (M) Rotación: llave activa para embeber, llaves anteriores solo para detectar, elegidas por el identificador de llave de la carga (DEC-018). Hecho: archivo marcado con la llave anterior se detecta tras rotar.
+- [x] E11-T007 (S) Generación de llaves desde la entropía del sistema (`/dev/urandom` o `getrandom` del sistema operativo vía std) sin crates. Hecho: 1.000 llaves distintas y prueba de lectura.
+- [x] E11-T008 (S) Formato del archivo de llave: cabecera con versión e identificador de llave, 32 bytes, permisos 0600. Hecho: lector rechaza versiones desconocidas.
+- [x] E11-T009 (S) `LlaveCliente` sin `Debug` ni `Display` con bytes; borrado de memoria al soltar. Hecho: prueba de que `format!("{:?}")` no contiene bytes.
+- [x] E11-T010 (S) Tokens de acceso del servicio guardados como hash, nunca en claro. Dep: E11-T004. Hecho: el almacén contiene solo hashes.
+- [x] E11-T011 (M) Rotación: llave activa para embeber, llaves anteriores solo para detectar, elegidas por el identificador de llave de la carga (DEC-018). Hecho: archivo marcado con la llave anterior se detecta tras rotar.
 
 ### E11-H04. Entradas hostiles (H4, H6)
 - [x] E11-T012 (S) Límites de DEC-024 aplicados antes de decodificar (dimensiones de la cabecera, píxeles totales, cuadros). Hecho: pruebas por límite.
-- [ ] E11-T013 (S) Límite de bytes de entrada y de memoria de decodificación configurado en `image`. Hecho: bomba de descompresión PNG sintética rechazada.
-- [ ] E11-T014 (S) Aislamiento entre clientes: ninguna caché ni estado compartido indexado sin el cliente. Dep: E6-T005. Hecho: prueba de integración con dos clientes concurrentes.
+- [x] E11-T013 (S) Límite de bytes de entrada y de memoria de decodificación configurado en `image`. Hecho: bomba de descompresión PNG sintética rechazada.
+- [x] E11-T014 (S) Aislamiento entre clientes: ninguna caché ni estado compartido indexado sin el cliente. Dep: E6-T005. Hecho: prueba de integración con dos clientes concurrentes.
 
 ### E11-H05. Dependencias (H6, H7)
-- [ ] E11-T015 (S) `deny.toml` con licencias permitidas, fuentes solo de crates.io y prohibición de duplicados innecesarios. Hecho: `cargo deny check` en verde en la CI.
-- [ ] E11-T016 (S) `cargo audit` en la CI de cada PR y semanal. Hecho: flujo verde.
-- [ ] E11-T017 (S) Lista de dependencias transitivas con su motivo en `docs/seguridad/DEPENDENCIAS.md`. Hecho: generada con `cargo tree` y revisada.
-- [ ] E11-T018 (S) `SECURITY.md` con cómo reportar vulnerabilidades. Hecho: archivo en la raíz.
+- [ ] E11-T015 (S) `deny.toml` con licencias permitidas, fuentes solo de crates.io y prohibición de duplicados innecesarios. Hecho: `cargo deny check` en verde en la CI. En verde en local. Falta verla en la CI de GitHub.
+- [ ] E11-T016 (S) `cargo audit` en la CI de cada PR y semanal. Hecho: flujo verde. Lo cubre cargo-deny, con la misma base de avisos. Falta ver el flujo en GitHub.
+- [x] E11-T017 (S) Lista de dependencias transitivas con su motivo en `docs/seguridad/DEPENDENCIAS.md`. Hecho: generada con `cargo tree` y revisada.
+- [x] E11-T018 (S) `SECURITY.md` con cómo reportar vulnerabilidades. Hecho: archivo en la raíz.
 
 ---
 
@@ -469,12 +469,12 @@ entre clientes, auditoría de dependencias.
 - [x] E12-T004 (S) Detector que prueba las versiones soportadas en orden y corrige el umbral por el número de hipótesis. Dep: E2-T014. Hecho: archivo v1 detectado con el código de H3. Ampliado en H5: la v1 y la v2 ya no se leen (DEC-029).
 
 ### E12-H02. API de la librería (H6, H8)
-- [ ] E12-T005 (S) Esquema JSON de la respuesta de detección en `docs/tecnico/esquema-deteccion.json`. Hecho: prueba que valida la salida contra el esquema con un validador propio mínimo.
+- [x] E12-T005 (S) Esquema JSON de la respuesta de detección en `docs/tecnico/esquema-deteccion.json`. Hecho: prueba que valida la salida contra el esquema con un validador propio mínimo.
 - [ ] E12-T006 (S) Revisar la superficie pública de `traze-core`: lo interno pasa a `pub(crate)`. Hecho: lista de items públicos en el CHANGELOG.
 - [ ] E12-T007 (S) `#[non_exhaustive]` en enums y structs de opciones públicos. Hecho: clippy en verde.
 - [ ] E12-T008 (S) MSRV declarada en `rust-version` y probada en la CI. Hecho: flujo con la MSRV en verde.
-- [ ] E12-T009 (S) Política semver en `docs/tecnico/VERSIONADO.md`: qué es cambio mayor (formato de carga sin compatibilidad, API pública). Hecho: documento.
-- [ ] E12-T010 (S) Versionado de la API HTTP por prefijo `/v1/` y regla de deprecación. Hecho: documentado en la guía de integración.
+- [x] E12-T009 (S) Política semver en `docs/tecnico/VERSIONADO.md`: qué es cambio mayor (formato de carga sin compatibilidad, API pública). Hecho: documento.
+- [x] E12-T010 (S) Versionado de la API HTTP por prefijo `/v1/` y regla de deprecación. Hecho: documentado en la guía de integración.
 
 ---
 
@@ -485,12 +485,12 @@ entre clientes, auditoría de dependencias.
 **No entra:** crates de trazas o métricas externos (DEC-021), envío a servicios de terceros.
 
 ### E13-H01. Logs y métricas
-- [ ] E13-T001 (M) Logger propio de líneas JSON a stderr con nivel, campo `peticion_id`, cliente por identificador y duración. Hecho: prueba que parsea la línea.
-- [ ] E13-T002 (S) Lista blanca de campos: nunca token, llave, nombre de archivo ni bytes. Dep: E13-T001. Hecho: prueba que captura los logs de una corrida completa y busca token y llave.
-- [ ] E13-T003 (M) `GET /metricas` en formato de texto de exposición estándar escrito a mano: peticiones por endpoint y código, duración por cubetas, detecciones con y sin marca. Hecho: prueba del formato.
-- [ ] E13-T004 (S) Identificador de petición devuelto en la cabecera `x-peticion-id`. Hecho: prueba.
+- [x] E13-T001 (M) Logger propio de líneas JSON a stderr con nivel, campo `peticion_id`, cliente por identificador y duración. Hecho: prueba que parsea la línea.
+- [x] E13-T002 (S) Lista blanca de campos: nunca token, llave, nombre de archivo ni bytes. Dep: E13-T001. Hecho: prueba que captura los logs de una corrida completa y busca token y llave.
+- [x] E13-T003 (M) `GET /metricas` en formato de texto de exposición estándar escrito a mano: peticiones por endpoint y código, duración por cubetas, detecciones con y sin marca. Hecho: prueba del formato.
+- [x] E13-T004 (S) Identificador de petición devuelto en la cabecera `x-peticion-id`. Hecho: prueba.
 - [ ] E13-T005 (S) Medición por etapa (decodificar, alinear, detectar) en los logs de nivel depuración. Hecho: campos presentes.
-- [ ] E13-T006 (S) Guía de operación con alertas sugeridas (tasa de 5xx, p99, memoria). Hecho: `docs/guias/OPERACION.md`.
+- [x] E13-T006 (S) Guía de operación con alertas sugeridas (tasa de 5xx, p99, memoria). Hecho: `docs/guias/OPERACION.md`.
 
 ---
 
@@ -501,9 +501,9 @@ entre clientes, auditoría de dependencias.
 **No entra:** publicación en registros de paquetes de sistemas operativos, orquestación concreta.
 
 ### E14-H01. Contenedor (H6)
-- [ ] E14-T001 (M) `Dockerfile` en dos etapas con binario estático (musl) sobre imagen mínima, usuario sin privilegios. Hecho: imagen <50 MB.
-- [ ] E14-T002 (S) Construcción reproducible con `SOURCE_DATE_EPOCH` y `--remap-path-prefix`. Hecho: dos construcciones dan el mismo hash del binario.
-- [ ] E14-T003 (S) Sistema de archivos de solo lectura y llaves por volumen. Hecho: el contenedor corre con `--read-only`.
+- [x] E14-T001 (M) `Dockerfile` en dos etapas con binario estático (musl) sobre imagen mínima, usuario sin privilegios. Hecho: imagen <50 MB.
+- [x] E14-T002 (S) Construcción reproducible con `SOURCE_DATE_EPOCH` y `--remap-path-prefix`. Hecho: dos construcciones dan el mismo hash del binario.
+- [x] E14-T003 (S) Sistema de archivos de solo lectura y llaves por volumen. Hecho: el contenedor corre con `--read-only`.
 
 ### E14-H02. Releases (H6, H8)
 - [x] E14-T004 (S) `CHANGELOG.md` con formato de secciones por versión (agregado, cambiado, corregido, seguridad). Hecho: entrada por hito desde H1.

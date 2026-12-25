@@ -1,5 +1,26 @@
 # Cambios
 
+## H6, en curso
+
+### Agregado
+- Servicio HTTP con `POST /v1/embed`, `POST /v1/detect`, `GET /salud` y `GET /metricas`. Cada cliente entra con su acceso y
+  usa solo sus llaves, con rotación. Solo imágenes.
+- Límites de tamaño, memoria, peticiones y tiempo por cliente y en total, y un cupo de detecciones.
+- Tres capas en una pasada: texto visible con tipografía propia, huella invisible y una referencia opaca en los metadatos.
+- `traze keygen` y `traze inspect`, salida JSON en `embed`, `detect` e `inspect`, y opciones para cada capa.
+- Contenedor con un binario estático, sin privilegios y con construcción reproducible.
+- Revisión de dependencias en la CI, guías de integración y operación, y política de versiones.
+
+### Cambiado
+- `traze detect` sale con código 1 si no hay marca. Antes salía con 0.
+- `traze embed` se niega a escribir sobre la imagen de entrada. Antes solo protegía el video.
+- El archivo de llave nuevo lleva cabecera con versión. Los anteriores se siguen leyendo.
+
+### Seguridad
+- La respuesta HTTP de una detección no trae puntaje, para que no sirva de guía a quien ajusta una copia (DEC-030).
+- Las llaves se borran de la memoria al soltarlas.
+- Los límites de tamaño se aplican al leer la cabecera de la imagen, también a su perfil de color.
+
 ## H5, en curso
 
 ### Agregado

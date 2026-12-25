@@ -42,7 +42,7 @@ crates/
   attacks/   suite de ataques (rav1e solo con la feature `av1`)
   bench/     benchmark reproducible, falla si una fila queda bajo su meta
   fuzz-propio/  fuzzing de los lectores de entrada
-  cli/       binario `traze` (embed, detect)
+  cli/       binario `traze` (embed, detect, keygen, inspect)
   service/   servicio HTTP delgado con axum (embed y detect, llaves por cliente)
 docs/
   ESTADO.md                    dónde va el proyecto y cómo retomar
@@ -52,7 +52,8 @@ docs/
   DEFINICION-DE-TERMINADO.md   qué significa terminado por tarea, historia e hito
   BENCHMARK.md                 formato de la tabla, semillas y reglas de medición
   DECISIONES.md                arquitectura y decisiones
-  seguridad/                   modelo de amenazas
+  guias/                       integración y operación del servicio HTTP
+  seguridad/                   modelo de amenazas y dependencias
   investigacion/               bitácora de experimentos
   notas/                       cierre de cada hito, con lo que falló
 PLAN.md           plan original aprobado
@@ -60,8 +61,11 @@ PLAN.md           plan original aprobado
 
 ## Uso
 
+Para integrar el servicio HTTP, ver la [guía de integración](docs/guias/INTEGRACION.md).
+
 ```
 cargo test --workspace
+cargo run -p traze-cli -- keygen /ruta/fuera/del/repo
 cargo run --release -p traze-bench -- --semilla 20261213
 cargo run -p traze-cli -- embed entrada.png salida.png --token 37 --llave /ruta/fuera/del/repo
 cargo run -p traze-cli -- detect copia.jpg --original entrada.png --llave /ruta/fuera/del/repo

@@ -11,6 +11,9 @@ DCT, FFT, log-polar, máscara, código corrector, Tardos, resincronización, Y4M
 generador pseudoaleatorio y pruebas de propiedades se escriben a mano. Sin ffmpeg ni binarios del
 sistema.
 
+**Ampliación 2026-12-25 (H6):** axum se usa con sus features `http1`, `tokio` y `multipart`, y sin las de por defecto.
+`multipart` trae `multer`, `encoding_rs` y `spin`. Quitar las demás deja fuera `serde_json` y `tracing`.
+
 **Por qué:** el proyecto es investigación propia y auditable; una dependencia de marca de agua o de
 procesamiento de señal escondería justo lo que se quiere demostrar.
 
@@ -344,3 +347,37 @@ hubo una versión pública que escribiera esos formatos, así que no hay copias 
 
 **Para revertir:** volver a poner la versión en `SOPORTADAS` y `CIEGAS` (carga.rs) y restaurar su decodificador. No sube el
 umbral. Habría que aceptar la acusación fabricada.
+
+## DEC-030. La detección por HTTP no muestra puntaje y tiene cupo (propuesta el 2026-12-25 al construir H6, reversible, por revisar con el dueño)
+
+`POST /v1/detect` responde a quién se acusa, o a nadie, y el contenido. No trae puntaje, umbral ni nada que dependa de
+ellos. Cada cliente tiene 100 detecciones cada 24 horas por defecto, en una ventana que se desliza. `traze detect --formato
+json` da los mismos bytes, y `--puntaje` agrega el detalle en la CLI, donde quien corre ya tiene la llave.
+
+El operador puede mostrar puntajes con `TRAZE_MOSTRAR_PUNTAJE=acepto-el-riesgo`. `/metricas` pide un acceso de operador,
+porque sus contadores dicen si una detección acertó.
+
+**Por qué:** la cota de acusar a un inocente supone que nadie ajusta el archivo mirando el puntaje. Sin puntaje, la cota
+se suma por consulta. El argumento está en el modelo de amenazas.
+
+## DEC-031. Un cálculo cortado conserva su turno (propuesta el 2026-12-25 al construir H6, reversible, por revisar con el dueño)
+
+El cálculo corre fuera del runtime asíncrono y no se puede interrumpir sin tocar el detector. Al pasar el tiempo máximo se
+responde 503 y el cálculo sigue hasta terminar, con su turno, su lugar y su memoria reservada. Un cliente usa como mucho la
+mitad de los turnos y de la memoria.
+
+**Descartado:** liberar el turno al cortar. Cada reintento sumaría un cálculo más y la máquina se saturaría.
+
+## DEC-032. Capa visible y metadatos (propuesta el 2026-12-25 al construir H6, reversible, por revisar con el dueño)
+
+- El orden es visible, invisible y metadatos. La máscara de la huella ya ve el texto.
+- El texto usa una tipografía propia de 5x8 con letras latinas. Lo que no puede dibujar es un error y no un hueco.
+- Los metadatos llevan versión, identificador de llave y una referencia: HMAC de la llave sobre el contenido y el índice,
+  recortado a 16 bytes. El plan ponía el token. La referencia no dice el índice ni liga dos archivos del mismo comprador,
+  y quien tiene la llave la resuelve con `traze inspect`.
+- WebP no lleva metadatos.
+
+## DEC-033. El servicio solo recibe imágenes (propuesta el 2026-12-25 al construir H6, reversible, por revisar con el dueño)
+
+Un Y4M de 1080p ocupa 3,1 MB por cuadro y llena los 256 MB en menos de 90. El video se responde con 415
+`video_no_admitido` y se marca con la CLI. Reabrirlo pide leer y escribir en streaming y otro límite de tiempo.

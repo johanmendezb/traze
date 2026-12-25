@@ -1,7 +1,7 @@
 # Modelo de amenazas
 
-Alcance: la librería, la CLI y el formato de carga hasta la H5. El servicio HTTP se revisa en H6 y todo el documento en
-H7 (E11-T003).
+Alcance: la librería, la CLI, el formato de carga y el servicio HTTP. Todo el documento se vuelve a revisar en H7
+(E11-T003).
 
 ## Qué se protege
 
@@ -20,7 +20,7 @@ H7 (E11-T003).
 | Coalición de hasta 3 | sus copias y el código fuente | lo mismo, o que acusen a otro |
 | Adversario sin copia marcada | el código fuente | hacer ruido o acusar a alguien |
 | Cliente malicioso | su propia llave | acusar a un comprador que no filtró |
-| Atacante del servicio | la red | la llave, o usar el detector como oráculo (H6) |
+| Atacante del servicio | la red | la llave, o usar el detector como oráculo |
 
 Supuesto de Kerckhoffs: el algoritmo, los parámetros y el benchmark son públicos. Solo la llave es secreta.
 
@@ -34,9 +34,13 @@ Supuesto de Kerckhoffs: el algoritmo, los parámetros y el benchmark son públic
 | Pasar la huella de un archivo a otro | el contenido entra en la derivación (DEC-011) | fila "contenido equivocado" |
 | Robar la copia de otro y filtrarla | ninguno: el archivo lleva la huella de la víctima | aceptado. La acusación dice de quién era la copia, no quién la publicó |
 | El cliente acusa en falso | ninguno: tiene la llave y puede marcar en nombre de cualquiera | aceptado. Ver "Qué prueba una acusación" |
-| Leer la llave de un registro o de un volcado | `LlaveCliente` no muestra sus bytes | falta borrar la memoria (E11-T009) |
-| Archivo que agota memoria o cuelga el proceso | límites de entrada (DEC-024) y un millón de entradas mutadas en la CI | hecho en Y4M. Falta el servicio |
-| Usar el detector como oráculo | la CLI es local | por resolver en H6. Ver abajo |
+| Leer la llave de un registro o de un volcado | `LlaveCliente` no muestra sus bytes, y se borra al soltarla | mejor esfuerzo: puede quedar una copia en la pila |
+| Archivo que agota memoria o cuelga el proceso | límites de entrada (DEC-024) y un millón de entradas mutadas en la CI | hecho en Y4M y en el servicio. Falta fuzzing del cuerpo multipart |
+| Usar el detector como oráculo | la respuesta HTTP no trae puntaje y hay cupo por cliente (DEC-030) | acotado, no eliminado. Ver "El servicio como oráculo" |
+| Un cliente usa la llave de otro | cada petición solo ve las llaves de quien se autenticó, y no arranca si dos clientes comparten llave o acceso | probado con dos clientes a la vez |
+| Agotar el servicio | límites antes de leer, lugares, memoria y turnos por cliente, tiempo máximo (DEC-031) | probado con pocas peticiones. Conexiones y cabeceras lentas le tocan al proxy |
+| Leer el acceso o los archivos en la red | ninguno: el servicio habla HTTP | exige un proxy con HTTPS |
+| Datos en los logs | lista blanca por tipos | probado sobre el binario |
 | Quitar la huella sin degradar la imagen | ninguno probado | aceptado y sin receta publicada (DEC-002) |
 
 ## ¿Puede una coalición acusar a un inocente? (E11-T002)
@@ -111,9 +115,34 @@ acusó al inocente elegido en 9.973 de 10.000.
 
 - **Muchos intentos.** Vale por detección. Revisar 1.000 archivos preparados por la coalición multiplica por 1.000.
 - **Un oráculo.** Si la coalición puede subir archivos y ver el puntaje, puede ajustar la copia paso a paso y la
-  independencia se pierde. El servicio de H6 no debe mostrar puntajes a compradores ni responder sin límite.
+  independencia se pierde. Ver "El servicio como oráculo".
 - **La copia robada.** Con el archivo de la víctima no hace falta fabricar nada.
 - **La llave filtrada.** Hay que rotarla y desconfiar de toda detección posterior con ella (DEC-018).
+
+## El servicio como oráculo
+
+**Qué se ve.** A quién se acusa, o a nadie. No sale el puntaje, ni lo cerca que quedó.
+
+**Acusar a un inocente.** Sin puntaje, repetir consultas ayuda poco. Mientras el inocente no ha sido acusado, su palabra
+no cambió ninguna respuesta: si hubiera sido la de mayor puntaje sobre el umbral, estaría acusado, y si no llegó al umbral
+el resultado es el mismo que sin él. Lo que el atacante aprendió hasta ahí es independiente de esa palabra, y la cota
+vuelve a valer en la consulta siguiente. Con N consultas la probabilidad no pasa de N × 5e-4, aunque cada una se elija
+según las anteriores. Con el cupo de 100 son 5e-2 por cliente y día en el peor caso. Es un argumento y una cota, no una
+medición. Lo medido por detección está muy por debajo.
+
+**Con el puntaje a la vista** cada respuesta depende de la palabra del inocente y ese argumento se cae. Por eso
+`TRAZE_MOSTRAR_PUNTAJE` pide aceptar el riesgo.
+
+**Borrar la huella propia.** Aquí el oráculo sí sirve: quien tiene una copia prueba cambios hasta que deja de acusar. El
+cupo solo lo hace lento. La defensa es que la plataforma no ofrezca la detección a sus compradores, y la
+[guía de integración](../guias/INTEGRACION.md) lo exige.
+
+**Lo que queda:**
+
+- El cupo vive en memoria. Reiniciar lo pone en cero y cada réplica tiene el suyo.
+- Quien consigue el acceso de un cliente tiene su cupo y puede marcar en su nombre.
+- El tiempo de respuesta cambia con la imagen y con si hubo marca. No se midió cuánto dice sobre el puntaje.
+- Un 503 en una detección también gasta cupo.
 
 ## Qué prueba una acusación
 
