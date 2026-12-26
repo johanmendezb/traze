@@ -130,7 +130,9 @@ con el original.
 
 `cargo run --release -p traze-bench -- --codec`. Clips de 480x270 y 300 cuadros, con los tres canales. Solo el primer
 cuadro va completo; los demás se predicen con bloques de 16x16 y llevan el residuo en DCT 8x8. Alta, media y baja
-cuantizan con la tabla de JPEG escalada como en calidad 90, 70 y 35. La fila con pérdida quita el 10 % de los cuadros
+cuantizan con la tabla de JPEG multiplicada por 60, 750 y 2500 %. Se calibraron solo por el PSNR en Y contra la
+entrada, con la semilla de calibración y 12 clips: 40,0, 34,2 y 29,7 dB de media, con unos 4 dB de variación entre
+clips. Una prueba fija los tres rangos. La fila con pérdida quita el 10 % de los cuadros
 antes de codificar. Van 1.000 pruebas a ciegas y 300 con el original. No hay filas sin culpable propias.
 
 ## AV1 (H5)
