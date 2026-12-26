@@ -54,29 +54,41 @@ jobs:
       - run: cargo run --release -p traze-bench -- --semilla 20261213 --rapido --exigir-metas --parte ${{ matrix.parte }}
   video:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        parte: [1/2, 2/2]
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       # 100 clips por fila a ciegas y 75 con el original.
-      - run: cargo run --release -p traze-bench -- --video --semilla 20261213 --rapido --exigir-metas
+      - run: cargo run --release -p traze-bench -- --video --semilla 20261213 --rapido --exigir-metas --parte ${{ matrix.parte }}
   pantalla:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        parte: [1/2, 2/2]
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       # 75 pruebas por fila a ciegas en tamaños reales de mensajería.
-      - run: cargo run --release -p traze-bench -- --pantalla --semilla 20261213 --rapido --exigir-metas
+      - run: cargo run --release -p traze-bench -- --pantalla --semilla 20261213 --rapido --exigir-metas --parte ${{ matrix.parte }}
   # Códec propio, tres capas y llaves. Las filas de imagen van con 100 pruebas en los dos modos y las de video con 75
   # a ciegas.
   integracion:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        parte: [1/2, 2/2]
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      - run: cargo run --release -p traze-bench -- --integracion --semilla 20261213 --rapido --exigir-metas
+      - run: cargo run --release -p traze-bench -- --integracion --semilla 20261213 --rapido --exigir-metas --parte ${{ matrix.parte }}
   # Aparte: rav1e alarga la compilación y solo se usa como ataque. La calidad baja no llega a la meta y se mide al
   # cerrar cada hito.
   av1:

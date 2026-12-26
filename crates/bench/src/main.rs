@@ -123,9 +123,9 @@ struct Args {
     /// rotacion, geometria, volteo, cien, plana, mezcla, limpio, llave, original, registro).
     #[arg(long)]
     solo: Option<String>,
-    /// Reparte las filas de imagen entre varias máquinas: `1/2` corre la primera mitad y las tablas comunes,
-    /// `2/2` el resto.
-    #[arg(long, value_parser = leer_parte, conflicts_with_all = ["video", "tamanos", "solo"])]
+    /// Reparte las filas entre varias máquinas: `1/2` corre la primera mitad y las tablas comunes, `2/2` el
+    /// resto. Vale para imagen, video, pantalla e integración.
+    #[arg(long, value_parser = leer_parte, conflicts_with_all = ["tamanos", "solo", "limites"])]
     parte: Option<(usize, usize)>,
     /// Imprime los fallos de cada fila por escena.
     #[arg(long)]
@@ -134,7 +134,7 @@ struct Args {
     #[arg(long)]
     tamanos: bool,
     /// Filas de pantalla, mensajería y capas borrables (H5) en lugar de las de imagen.
-    #[arg(long, conflicts_with_all = ["video", "tamanos", "parte"])]
+    #[arg(long, conflicts_with_all = ["video", "tamanos"])]
     pantalla: bool,
     /// Filas de video en lugar de las de imagen.
     #[arg(long)]
@@ -143,7 +143,7 @@ struct Args {
     #[arg(long, conflicts_with_all = ["video", "tamanos", "parte", "pantalla"])]
     codec: bool,
     /// Filas de H6: códec propio, tres capas y llaves.
-    #[arg(long, conflicts_with_all = ["video", "tamanos", "parte", "pantalla", "codec"])]
+    #[arg(long, conflicts_with_all = ["video", "tamanos", "pantalla", "codec"])]
     integracion: bool,
     /// Filas de video tras AV1. Solo con la función `av1`.
     #[cfg(feature = "av1")]
@@ -161,6 +161,26 @@ struct Args {
     /// Número de hilos (por defecto, todos los núcleos).
     #[arg(long)]
     hilos: Option<usize>,
+}
+
+impl Args {
+    /// Si la fila `i` de las elegidas va en esta parte.
+    fn le_toca(&self, i: usize) -> bool {
+        self.parte.is_none_or(|(k, n)| i % n == k - 1)
+    }
+
+    /// Si toca correr las tablas que no son de una fila.
+    fn con_comunes(&self) -> bool {
+        self.solo.is_none() && self.parte.is_none_or(|p| p.0 == 1)
+    }
+
+    fn sufijo(&self) -> &'static str {
+        if self.solo.is_some() || self.parte.is_some() {
+            "-parcial"
+        } else {
+            ""
+        }
+    }
 }
 
 fn leer_parte(s: &str) -> Result<(usize, usize), String> {
@@ -910,6 +930,9 @@ fn pantalla(a: &Args, hilos: usize) -> bool {
         .iter()
         .filter(|f| a.solo.as_ref().is_none_or(|s| f.id.starts_with(s)))
         .filter(|f| !(a.rapido && H5_CUBIERTAS.contains(&f.id.as_str())))
+        .enumerate()
+        .filter(|(i, _)| a.le_toca(*i))
+        .map(|x| x.1)
         .collect();
     let rs = correr(a, &elegidas, n, (LADO, LADO), hilos, &ataques);
     let mut ok = rs.iter().all(|r| r.cumple);
@@ -940,7 +963,7 @@ fn pantalla(a: &Args, hilos: usize) -> bool {
         }
     }
     let _ = writeln!(md, "\n{}", umbrales(&rs, a.calibracion));
-    let sufijo = if a.solo.is_some() { "-parcial" } else { "" };
+    let sufijo = a.sufijo();
     escribir(
         &format!("bench-{VERSION}-pantalla{sufijo}.csv"),
         &tabla_csv(&rs),
@@ -959,7 +982,7 @@ fn principal(a: &Args, todas: &[Fila], ataques: &[Ataque], hilos: usize) -> bool
         .filter(|f| a.solo.as_ref().is_none_or(|s| f.id.starts_with(s)))
         .filter(|f| !(a.rapido && CUBIERTAS_POR_OTRA.contains(&f.id.as_str())))
         .enumerate()
-        .filter(|(i, _)| a.parte.is_none_or(|(k, n)| i % n == k - 1))
+        .filter(|(i, _)| a.le_toca(*i))
         .map(|x| x.1)
         .collect();
     eprintln!(
@@ -981,12 +1004,8 @@ fn principal(a: &Args, todas: &[Fila], ataques: &[Ataque], hilos: usize) -> bool
     );
     md.push_str(&tabla_coludidos(&rs));
     let _ = writeln!(md, "{}", umbrales(&rs, a.calibracion));
-    let sufijo = if a.solo.is_some() || a.parte.is_some() {
-        "-parcial"
-    } else {
-        ""
-    };
-    if a.solo.is_none() && a.parte.is_none_or(|p| p.0 == 1) {
+    let sufijo = a.sufijo();
+    if a.con_comunes() {
         let casos = if a.rapido {
             n.min(INOCENTES_RAPIDOS)
         } else {
@@ -1286,6 +1305,9 @@ fn correr_codec<'a>(
 ) -> (Vec<Resultado<'a>>, String, [usize; 3]) {
     let filas: Vec<_> = (todas.iter())
         .filter(|f| a.solo.as_ref().is_none_or(|s| f.fila.id.starts_with(s)))
+        .enumerate()
+        .filter(|(i, _)| a.le_toca(*i))
+        .map(|x| x.1)
         .collect();
     let base = if a.rapido {
         PRUEBAS_CODEC_RAPIDAS
@@ -1328,8 +1350,11 @@ fn integracion(a: &Args, hilos: usize) -> bool {
     let video = video::filas_codec();
     let (mut rs, _, _) = correr_codec(a, &video, hilos);
     let imagen = integracion::filas();
-    let elegidas =
-        (imagen.iter()).filter(|f| a.solo.as_ref().is_none_or(|s| f.fila.id.starts_with(s)));
+    let elegidas = (imagen.iter())
+        .filter(|f| a.solo.as_ref().is_none_or(|s| f.fila.id.starts_with(s)))
+        .enumerate()
+        .filter(|(i, _)| a.le_toca(*i))
+        .map(|x| x.1);
     for (f, modo) in elegidas.flat_map(|f| MODOS.map(|m| (f, m))) {
         let grande = f.lados == filas::LADOS_REALES;
         let n = a.pruebas.unwrap_or(match (a.rapido, modo) {
@@ -1358,7 +1383,7 @@ fn integracion(a: &Args, hilos: usize) -> bool {
         tabla_md(&rs),
         inocentes_video(&rs)
     );
-    let sufijo = if a.solo.is_some() { "-parcial" } else { "" };
+    let sufijo = a.sufijo();
     let nombre = format!("bench-{VERSION_INTEGRACION}-integracion{sufijo}");
     escribir(&format!("{nombre}.csv"), &tabla_csv(&rs));
     escribir(&format!("{nombre}.md"), &md);
@@ -1374,6 +1399,9 @@ fn principal_video(a: &Args, hilos: usize) -> bool {
     let elegidas: Vec<_> = (todas.iter())
         .filter(|f| (a.solo.as_ref()).is_none_or(|s| f.fila.id.starts_with(s)))
         .filter(|f| !(a.rapido && VIDEO_CUBIERTAS.contains(&f.fila.id.as_str())))
+        .enumerate()
+        .filter(|(i, _)| a.le_toca(*i))
+        .map(|x| x.1)
         .collect();
     let base = if a.rapido {
         PRUEBAS_VIDEO_RAPIDAS
@@ -1395,12 +1423,12 @@ fn principal_video(a: &Args, hilos: usize) -> bool {
         tabla_coludidos(&rs),
         inocentes_video(&rs)
     );
-    let sufijo = if a.solo.is_some() { "-parcial" } else { "" };
+    let sufijo = a.sufijo();
     escribir(
         &format!("bench-video-{VERSION_VIDEO}{sufijo}.csv"),
         &tabla_csv(&rs),
     );
-    if a.solo.is_none() {
+    if a.con_comunes() {
         let (t, bien) = calidad_video(a, if a.rapido { 20 } else { 200 }, (w, h), hilos);
         let _ = writeln!(md, "{t}");
         ok &= bien;
@@ -1410,7 +1438,7 @@ fn principal_video(a: &Args, hilos: usize) -> bool {
         md.push_str(&texto_velocidad_video(&v, hilos));
         ok &= v.marcar >= META_CPS_1080 && v.completo[0] >= META_CPS_1080;
     }
-    if !a.rapido && a.solo.is_none() {
+    if !a.rapido && a.con_comunes() {
         let f: Vec<_> = (todas.iter())
             .filter(|f| FILAS_1080.contains(&f.fila.id.as_str()))
             .collect();
