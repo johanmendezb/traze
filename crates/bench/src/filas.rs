@@ -346,7 +346,10 @@ pub fn filas() -> Vec<Fila> {
 }
 
 /// Lado largo y calidad del perfil de mensajería, y los de un primer reenvío con más resolución.
-const PERFIL: Ataque = Ataque::Mensajeria {
+/// Tamaño de las filas de H6 que necesitan una foto de verdad para que la mensajería reduzca.
+pub const LADOS_REALES: (u32, u32) = (1080, 1350);
+
+pub const PERFIL: Ataque = Ataque::Mensajeria {
     lado: 1280,
     calidad: 70,
 };

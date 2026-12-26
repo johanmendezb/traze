@@ -202,7 +202,7 @@ ataques sobre archivos arbitrarios, cualquier cosa pensada para quitar marcas.
 ### E3-H06. Códec propio (H6)
 - [x] E3-T020 (L) `attacks::codec`: compensación de movimiento por bloques 16×16 con búsqueda en rombo. Hecho: PSNR del predicho >25 dB en paneo sintético.
 - [x] E3-T021 (M) Residuo DCT 8x8 cuantizado con escala de calidad. Dep: E3-T020. Hecho: tasa de bits estimada baja con la calidad.
-- [x] E3-T022 (S) Cuadros I cada N y P entre ellos. Dep: E3-T021. Hecho: filas "Códec propio" corren. Comprobado con 30 pruebas por fila; la corrida completa queda pendiente.
+- [x] E3-T022 (S) Cuadros I cada N y P entre ellos. Dep: E3-T021. Hecho: filas "Códec propio" corren. Comprobado con 100 pruebas por fila y semilla de calibración; la corrida completa queda pendiente.
 
 ---
 
@@ -275,8 +275,8 @@ integraciones con productos concretos.
 ### E6-H02. Clientes y llaves (H6)
 - [x] E6-T005 (M) Autenticación por cliente con token de acceso comparado en tiempo constante. Dep: E11-T010. Hecho: prueba de integración con token válido, inválido y ausente.
 - [x] E6-T006 (M) Almacén de llaves en archivo externo montado o variables de entorno, nunca en la imagen. Dep: E11-T009. Hecho: el contenedor arranca sin llaves y rechaza peticiones.
-- [ ] E6-T007 (S) Un cliente no detecta con la llave de otro. Hecho: prueba de integración y fila del benchmark. Prueba de integración hecha. Falta la fila del benchmark.
-- [ ] E6-T008 (S) Detección con llaves anteriores registradas tras rotación. Dep: E11-T011. Hecho: fila "Llave rotada" en meta. Prueba de integración hecha. Falta la fila del benchmark.
+- [x] E6-T007 (S) Un cliente no detecta con la llave de otro. Hecho: prueba de integración y fila del benchmark. Prueba de integración hecha. Fila en `--integracion`, comprobada con 100 pruebas.
+- [x] E6-T008 (S) Detección con llaves anteriores registradas tras rotación. Dep: E11-T011. Hecho: fila "Llave rotada" en meta. Prueba de integración hecha. Fila en `--integracion`, comprobada con 100 pruebas.
 
 ### E6-H03. Límites y robustez (H6)
 - [x] E6-T009 (S) Límite de cuerpo configurable con rechazo temprano. Dep: E11-T013. Hecho: 1 GB rechazado en <100 ms.

@@ -45,6 +45,15 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       # 75 pruebas por fila a ciegas en tamaños reales de mensajería.
       - run: cargo run --release -p traze-bench -- --pantalla --semilla 20261213 --rapido --exigir-metas
+  # Códec propio, tres capas y llaves. Las filas de imagen van con 100 pruebas en los dos modos y las de video con 75
+  # a ciegas.
+  integracion:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo run --release -p traze-bench -- --integracion --semilla 20261213 --rapido --exigir-metas
   # Aparte: rav1e alarga la compilación y solo se usa como ataque. La calidad baja no llega a la meta y se mide al
   # cerrar cada hito.
   av1:

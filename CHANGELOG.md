@@ -12,10 +12,14 @@
 - Revisión de dependencias en la CI, guías de integración y operación, y política de versiones.
 - Códec propio entre cuadros como ataque del benchmark (`--codec`), en calidad alta, baja y media con cuadros
   perdidos.
+- Filas de H6 en el benchmark (`--integracion`): códec propio con sus casos sin culpable, tres capas y llaves de
+  cliente, con su trabajo propio en la CI.
 - Pruebas de robustez: imágenes extremas contra el detector (con una corrida larga aparte), 5.000 cuerpos dañados
   contra el servicio y un pánico forzado en el cálculo, que responde 500 sin detalles y libera el turno.
 
 ### Cambiado
+- Las calidades del códec propio se calibraron por PSNR: cerca de 40, 34 y 30 dB. Las anteriores eran demasiado
+  suaves para medir algo.
 - `traze detect` sale con código 1 si no hay marca. Antes salía con 0.
 - `traze embed` se niega a escribir sobre la imagen de entrada. Antes solo protegía el video.
 - El archivo de llave nuevo lleva cabecera con versión. Los anteriores se siguen leyendo.

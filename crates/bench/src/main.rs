@@ -2,6 +2,7 @@
 //! código 1 si alguna fila queda bajo su meta (así falla la CI). Formato en docs/BENCHMARK.md.
 
 mod filas;
+mod integracion;
 mod velocidad;
 mod video;
 
@@ -31,6 +32,7 @@ pub const SEMILLA_CALIBRACION: u64 = 0xCA11_B000_0000_0000;
 
 const VERSION: &str = "h5";
 const VERSION_VIDEO: &str = "h5";
+const VERSION_INTEGRACION: &str = "h6";
 const LADO: u32 = 256;
 const META_FALSAS: f64 = 0.001;
 const META_MS_12MP: f64 = 300.0;
@@ -140,9 +142,12 @@ struct Args {
     /// Filas de video tras el códec propio.
     #[arg(long, conflicts_with_all = ["video", "tamanos", "parte", "pantalla"])]
     codec: bool,
+    /// Filas de H6: códec propio, tres capas y llaves.
+    #[arg(long, conflicts_with_all = ["video", "tamanos", "parte", "pantalla", "codec"])]
+    integracion: bool,
     /// Filas de video tras AV1. Solo con la función `av1`.
     #[cfg(feature = "av1")]
-    #[arg(long, conflicts_with_all = ["video", "tamanos", "parte", "pantalla", "codec"])]
+    #[arg(long, conflicts_with_all = ["video", "tamanos", "parte", "pantalla", "codec", "integracion"])]
     av1: bool,
     /// Con `--video`, casos fuera de la tabla que muestran dónde deja de funcionar.
     #[arg(long, requires = "video")]
@@ -1142,6 +1147,7 @@ fn correr_video<'a>(
     let mut sinc = String::from("| Ataque | Parámetro | Cuadros emparejados | Con el suyo | Acusado sin recurrir al modo ciego |\n|---|---|---|---|---|\n");
     for (f, modo) in filas.iter().flat_map(|f| MODOS.map(|m| (*f, m))) {
         let n = match (f.fila.sin_culpable(), modo) {
+            (_, Modo::Informado) if pruebas[1] == 0 => continue,
             (true, _) => pruebas[2],
             (_, Modo::Informado) => pruebas[1],
             _ => pruebas[0],
@@ -1266,14 +1272,18 @@ fn av1(a: &Args, hilos: usize) -> bool {
     })
 }
 
-/// Pruebas por fila tras el códec propio: a ciegas y con el original. La tercera no se usa: todas sus filas tienen
-/// culpable.
-const PRUEBAS_CODEC: [usize; 3] = [1000, 300, 0];
-const PRUEBAS_CODEC_RAPIDAS: [usize; 3] = [100, 20, 0];
+/// Pruebas por fila tras el códec propio: a ciegas, con el original y sin culpable.
+const PRUEBAS_CODEC: [usize; 3] = [1000, 300, 1000];
+/// En la corrida rápida solo va el modo ciego, para que la CI baje de 10 minutos. Con 75 aciertos de 75 el intervalo
+/// ya queda sobre la meta.
+const PRUEBAS_CODEC_RAPIDAS: [usize; 3] = [75, 0, 10];
 
-/// Filas tras el códec propio.
-fn codec(a: &Args, hilos: usize) -> bool {
-    let todas = video::filas_codec();
+/// Corre las filas de video tras el códec propio.
+fn correr_codec<'a>(
+    a: &Args,
+    todas: &'a [video::FilaVideo],
+    hilos: usize,
+) -> (Vec<Resultado<'a>>, String, [usize; 3]) {
     let filas: Vec<_> = (todas.iter())
         .filter(|f| a.solo.as_ref().map_or(true, |s| f.fila.id.starts_with(s)))
         .collect();
@@ -1283,19 +1293,75 @@ fn codec(a: &Args, hilos: usize) -> bool {
         PRUEBAS_CODEC
     };
     let pruebas = a.pruebas.map_or(base, |n| [n; 3]);
+    let (rs, sinc) = correr_video(a, todas, &filas, pruebas, LADOS_VIDEO, hilos);
+    (rs, sinc, pruebas)
+}
+
+/// Filas tras el códec propio.
+fn codec(a: &Args, hilos: usize) -> bool {
+    let todas = video::filas_codec();
+    let (rs, sinc, pruebas) = correr_codec(a, &todas, hilos);
     let (w, h) = LADOS_VIDEO;
-    let (rs, sinc) = correr_video(a, &todas, &filas, pruebas, (w, h), hilos);
     let md = format!(
-        "# Benchmark {VERSION_VIDEO}, códec propio\n\nSemilla {}. Clips de {w}x{h}, {} cuadros a 30 por segundo. Pruebas por fila: {} a ciegas y {} con el original.\n\n{}\n{}\n{sinc}\n",
+        "# Benchmark {VERSION_VIDEO}, códec propio\n\nSemilla {}. Clips de {w}x{h}, {} cuadros a 30 por segundo. Pruebas por fila: {} a ciegas, {} con el original y {} sin culpable.\n\n{}\n{}\n{sinc}\n",
         a.semilla,
         video::CUADROS,
         pruebas[0],
         pruebas[1],
+        pruebas[2],
         tabla_md(&rs),
         inocentes_video(&rs)
     );
     escribir(&format!("bench-{VERSION_VIDEO}-codec.csv"), &tabla_csv(&rs));
     escribir(&format!("bench-{VERSION_VIDEO}-codec.md"), &md);
+    println!("{md}");
+    rs.iter().all(|r| r.cumple)
+}
+
+/// Pruebas por fila de las filas de imagen de H6.
+const PRUEBAS_INTEGRACION: usize = 10_000;
+const PRUEBAS_INTEGRACION_RAPIDAS: usize = 100;
+
+/// Todas las filas de H6. La detección por HTTP contra la CLI no es una fila: la cubre byte a byte la prueba
+/// `crates/cli/tests/servicio.rs`.
+fn integracion(a: &Args, hilos: usize) -> bool {
+    let video = video::filas_codec();
+    let (mut rs, _, _) = correr_codec(a, &video, hilos);
+    let imagen = integracion::filas();
+    let elegidas =
+        (imagen.iter()).filter(|f| a.solo.as_ref().map_or(true, |s| f.fila.id.starts_with(s)));
+    for (f, modo) in elegidas.flat_map(|f| MODOS.map(|m| (f, m))) {
+        let grande = f.lados == filas::LADOS_REALES;
+        let n = a.pruebas.unwrap_or(match (a.rapido, modo) {
+            (true, _) => PRUEBAS_INTEGRACION_RAPIDAS,
+            (false, Modo::Informado) if grande => H5_INFORMADAS,
+            (false, _) => PRUEBAS_INTEGRACION,
+        });
+        let correr = |n| {
+            let t0 = Instant::now();
+            let p = en_paralelo(n, hilos, |i| {
+                integracion::una_prueba(f, modo, a.semilla, i as u64)
+            });
+            resumir(a, &f.fila, modo, &p, t0)
+        };
+        let mut r = correr(n);
+        let ampliar = a.rapido && a.pruebas.is_none() && !f.fila.sin_culpable();
+        if ampliar && indecisa(r.aciertos, r.falsas, n, f.fila.meta()) {
+            r = correr(4 * n);
+        }
+        rs.push(r);
+    }
+    let md = format!(
+        "# Benchmark {VERSION_INTEGRACION}, integración\n\nSemilla {}{}. La columna de pruebas de cada fila está en el CSV.\n\n{}\n{}\nDetección por HTTP igual a la CLI: la cubre byte a byte `crates/cli/tests/servicio.rs`.\n",
+        a.semilla,
+        if a.rapido { " (rápida)" } else { "" },
+        tabla_md(&rs),
+        inocentes_video(&rs)
+    );
+    let sufijo = if a.solo.is_some() { "-parcial" } else { "" };
+    let nombre = format!("bench-{VERSION_INTEGRACION}-integracion{sufijo}");
+    escribir(&format!("{nombre}.csv"), &tabla_csv(&rs));
+    escribir(&format!("{nombre}.md"), &md);
     println!("{md}");
     rs.iter().all(|r| r.cumple)
 }
@@ -1401,7 +1467,9 @@ fn main() {
         eprintln!("total: {:.0} s", t0.elapsed().as_secs_f64());
         std::process::exit((a.exigir_metas && !ok) as i32);
     }
-    let ok = if a.codec {
+    let ok = if a.integracion {
+        integracion(&a, hilos)
+    } else if a.codec {
         codec(&a, hilos)
     } else if a.video {
         principal_video(&a, hilos)

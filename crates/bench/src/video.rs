@@ -247,10 +247,11 @@ pub fn limites() -> Vec<FilaVideo> {
     .collect()
 }
 
-/// El códec propio sobre el clip entero. La pérdida de cuadros ocurre antes de codificar, como en una copia que
+/// El códec propio sobre el clip entero. Las filas sin culpable van en calidad media. La pérdida de cuadros ocurre antes de codificar, como en una copia que
 /// se vuelve a comprimir.
 pub fn filas_codec() -> Vec<FilaVideo> {
-    [
+    let media = CalidadCodec::Media;
+    let mut v: Vec<FilaVideo> = [
         (
             "codec-alta",
             "Códec propio",
@@ -285,7 +286,33 @@ pub fn filas_codec() -> Vec<FilaVideo> {
         av1: &[],
         codec: Some(calidad),
     })
-    .collect()
+    .collect();
+    for (id, que, caso) in [
+        (
+            "codec-limpio",
+            "Clip limpio tras el códec propio",
+            Caso::Limpia,
+        ),
+        (
+            "codec-llave",
+            "Llave equivocada tras el códec propio",
+            Caso::LlaveEquivocada,
+        ),
+        (
+            "codec-contenido",
+            "Contenido equivocado tras el códec propio",
+            Caso::OriginalEquivocado,
+        ),
+    ] {
+        v.push(FilaVideo {
+            fila: Fila::de_video(id, que, "calidad media", caso, 1),
+            ataque: Some(AtaqueVideo::Cadena(Vec::new())),
+            mezcla: MezclaVideo::Promedio,
+            av1: &[],
+            codec: Some(media),
+        });
+    }
+    v
 }
 
 /// Cuantizador constante de AV1, de 0 a 255. El codificador de referencia numera de 0 a 63 y reparte ese rango casi

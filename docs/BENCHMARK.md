@@ -106,6 +106,7 @@ cargo run --release -p traze-bench -- --semilla 20261213 [--rapido] [--exigir-me
 cargo run --release -p traze-bench -- --tamanos
 cargo run --release -p traze-bench -- --velocidad
 cargo run --release -p traze-bench -- --video [--rapido] [--exigir-metas] [--solo <fila>] [--limites] [--velocidad]
+cargo run --release -p traze-bench -- --integracion [--rapido] [--exigir-metas] [--solo <fila>]
 cargo run --release -p traze-fuzz -- [--entradas 1000000] [--semilla N]
 ```
 
@@ -133,7 +134,23 @@ cuadro va completo; los demás se predicen con bloques de 16x16 y llevan el resi
 cuantizan con la tabla de JPEG multiplicada por 60, 750 y 2500 %. Se calibraron solo por el PSNR en Y contra la
 entrada, con la semilla de calibración y 12 clips: 40,0, 34,2 y 29,7 dB de media, con unos 4 dB de variación entre
 clips. Una prueba fija los tres rangos. La fila con pérdida quita el 10 % de los cuadros
-antes de codificar. Van 1.000 pruebas a ciegas y 300 con el original. No hay filas sin culpable propias.
+antes de codificar. Van 1.000 pruebas a ciegas, 300 con el original y 1.000 en cada fila sin culpable: clip limpio,
+llave equivocada y contenido equivocado, los tres en calidad media.
+
+## Integración (H6)
+
+`cargo run --release -p traze-bench -- --integracion` corre las filas del códec propio y estas filas de imagen, que
+marcan y detectan por `traze_core::archivo`, sobre los bytes del archivo:
+
+- **Tres capas** (texto visible, huella y metadatos) en 1080x1350: sin ataque, con la banda recortada, con la banda
+  difuminada y tras el perfil de mensajería a 1.280. Al volver a guardar la imagen se pierden los metadatos.
+- **Llave de otro cliente** y **llave rotada**, en 256x256 y solo con la huella.
+
+La corrida completa usa 10.000 pruebas por fila de imagen (3.000 con el original en 1080x1350) y las del códec ya
+indicadas. Con `--rapido`, que es lo que corre la CI, las filas de imagen van con 100 pruebas y las de video con 75 a
+ciegas y 10 en cada fila sin culpable.
+
+La detección por HTTP igual a la CLI no es una fila: la cubre byte a byte `crates/cli/tests/servicio.rs`.
 
 ## AV1 (H5)
 
