@@ -568,7 +568,13 @@ impl Estimador {
                 for i in i0..i1 {
                     let cx = cx0 + i as f64 * a.m[0];
                     let cy = cy0 + i as f64 * a.m[2];
-                    let (ix, iy) = (cx as usize, cy as usize);
+                    let (mut ix, mut iy) = (cx as usize, cy as usize);
+                    // Con un giro de 90 grados el redondeo puede dejar el punto un ulp fuera del
+                    // tramo. Solo en ese caso se lee desde la última pareja de píxeles.
+                    if (iy + 1) * g.ancho + ix + 2 > g.datos.len() {
+                        ix = ix.min(g.ancho - 2);
+                        iy = iy.min(g.alto - 2);
+                    }
                     let (fx, fy) = ((cx - ix as f64) as f32, (cy - iy as f64) as f32);
                     let k = iy * g.ancho + ix;
                     let (p, q) = (&g.datos[k..k + 2], &g.datos[k + g.ancho..k + g.ancho + 2]);
@@ -1211,5 +1217,23 @@ mod pruebas {
             est.plegar(&p, &g, region, 2);
             sumar_region(&[(&p, &p)], &g, region, v.perfil());
         }
+    }
+
+    #[test]
+    fn un_giro_recto_no_lee_fuera_por_redondeo() {
+        let mut p = PlanoY::nuevo(59, 247);
+        p.datos.iter_mut().for_each(|v| *v = 1.0);
+        let v = VersionAlgoritmo::ACTUAL;
+        let plantilla = Plantilla::de_llave(&LlaveCliente::desde_bytes([1; 32]), v);
+        let est = Estimador::nuevo(&plantilla, Parametros::default());
+        let c = 6.123233995736766e-17;
+        let g = Proyectiva::from(Afin {
+            m: [c, -1.0, 1.0, c],
+            t: [29.0, 123.0],
+        });
+        let pliegue = est.plegar(&p, &g, [-123.0, -29.0, 123.0, -28.0], 1);
+        let (tesela, _, _, n) = &pliegue.zonas[0];
+        assert!(*n > 0);
+        assert!((tesela.iter().sum::<f32>() - *n as f32).abs() < 1e-3);
     }
 }

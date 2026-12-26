@@ -21,6 +21,10 @@
 - Las llaves se borran de la memoria al soltarlas.
 - Los límites de tamaño se aplican al leer la cabecera de la imagen, también a su perfil de color.
 
+### Corregido
+- El detector a ciegas ya no se detiene cuando un giro de 90 grados deja un punto un ulp fuera de la copia. No cambia
+  ningún puntaje. Lo encontró la prueba de imágenes extremas.
+
 ## H5, en curso
 
 ### Agregado
