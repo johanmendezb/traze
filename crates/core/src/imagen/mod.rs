@@ -102,7 +102,7 @@ pub(crate) struct Hallazgo {
 impl Hallazgo {
     pub fn proponer(mejor: &mut Option<Self>, puntajes: Vec<f64>, prueba: impl FnOnce() -> Prueba) {
         let maximo = puntajes.iter().copied().fold(f64::MIN, f64::max);
-        if mejor.as_ref().map_or(true, |m| maximo > m.maximo) {
+        if mejor.as_ref().is_none_or(|m| maximo > m.maximo) {
             *mejor = Some(Self {
                 maximo,
                 puntajes,

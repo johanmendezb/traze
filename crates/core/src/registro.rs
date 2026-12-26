@@ -456,7 +456,7 @@ pub fn buscar_escala_espectral(copia: &PlanoY, original: &PlanoY) -> Vec<(f64, G
                 w: tc as f64 / s,
             };
             let (e, r) = afinar(&region, &z, inicial, (1.0, 1.0), 1.0);
-            if mejor.map_or(true, |(m, _)| e < m) {
+            if mejor.is_none_or(|(m, _)| e < m) {
                 // De la baldosa a la copia entera.
                 let k = r.w / tc as f64;
                 let entera = Rect {

@@ -148,7 +148,7 @@ fn aplicar_afin(img: &image::RgbImage, ataque: &Ataque, rng: &mut Rng) -> (image
             },
         ),
         Ataque::Rotacion { grados } => {
-            let g = if rng.siguiente() % 2 == 0 {
+            let g = if rng.siguiente().is_multiple_of(2) {
                 *grados
             } else {
                 -*grados

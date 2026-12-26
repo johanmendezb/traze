@@ -144,7 +144,13 @@ pub fn frecuencia_v2(t: usize, j: usize) -> usize {
 /// cada pareja se turnan entre bloques vecinos.
 #[inline]
 pub fn frecuencia_v4(t: usize, j: usize) -> usize {
-    let par = |a: usize, b: usize, k: usize| if (t + t / 8 + k) % 2 == 0 { a } else { b };
+    let par = |a: usize, b: usize, k: usize| {
+        if (t + t / 8 + k).is_multiple_of(2) {
+            a
+        } else {
+            b
+        }
+    };
     match j {
         0 => 1,
         1 | 2 => par(0, 3, j),

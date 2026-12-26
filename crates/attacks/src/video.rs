@@ -156,7 +156,7 @@ impl Plan {
     fn remuestrear(&mut self, paso: f64, rng: &mut Rng) {
         let v = std::mem::take(&mut self.cuadros);
         // Mezclar un cuadro que ya era mezcla daría tres orígenes: en ese caso se toma el más cercano.
-        let mezclar = rng.siguiente() % 2 == 0 && v.iter().all(|o| o.peso == 0.0);
+        let mezclar = rng.siguiente().is_multiple_of(2) && v.iter().all(|o| o.peso == 0.0);
         let n = (v.len() as f64 / paso).round().max(1.0) as usize;
         self.cuadros = (0..n)
             .map(|k| {

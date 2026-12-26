@@ -438,7 +438,7 @@ impl Estimador {
             filas.push((ds, acc));
         }
         let dentro = |g: usize| {
-            solo_angulos.map_or(true, |t| {
+            solo_angulos.is_none_or(|t| {
                 let gr = 180.0 * g as f64 / a as f64;
                 gr <= t || gr >= 180.0 - t
             })

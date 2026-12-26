@@ -162,7 +162,7 @@ fn figuras(l: &mut Lienzo, rng: &mut Rng) {
         let cx = rng.uniforme() as f32 * l.w as f32;
         let cy = rng.uniforme() as f32 * l.h as f32;
         let r = (0.05 + 0.25 * rng.uniforme() as f32) * l.w.min(l.h) as f32;
-        let circulo = rng.siguiente() % 2 == 0;
+        let circulo = rng.siguiente().is_multiple_of(2);
         let (rx, ry) = (r, r * (0.4 + rng.uniforme() as f32 * 1.2));
         for y in 0..l.h {
             for x in 0..l.w {

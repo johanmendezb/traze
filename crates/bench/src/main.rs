@@ -870,7 +870,7 @@ fn tamanos(a: &Args, todas: &[Fila], ataques: &[Ataque], hilos: usize) -> bool {
         let elegidas: Vec<&Fila> = (todas.iter())
             .filter(|f| FILAS_TAMANOS.contains(&f.id.as_str()))
             .chain(grandes.iter().filter(|_| w > 2000))
-            .filter(|f| a.solo.as_ref().map_or(true, |s| f.id.starts_with(s)))
+            .filter(|f| a.solo.as_ref().is_none_or(|s| f.id.starts_with(s)))
             .collect();
         let rs = correr(a, &elegidas, n, (w, h), hilos, ataques);
         let total: usize = rs.iter().map(|r| r.pruebas).sum();
@@ -908,7 +908,7 @@ fn pantalla(a: &Args, hilos: usize) -> bool {
     let n = a.pruebas.unwrap_or(if a.rapido { 75 } else { 10_000 });
     let elegidas: Vec<&Fila> = todas
         .iter()
-        .filter(|f| a.solo.as_ref().map_or(true, |s| f.id.starts_with(s)))
+        .filter(|f| a.solo.as_ref().is_none_or(|s| f.id.starts_with(s)))
         .filter(|f| !(a.rapido && H5_CUBIERTAS.contains(&f.id.as_str())))
         .collect();
     let rs = correr(a, &elegidas, n, (LADO, LADO), hilos, &ataques);
@@ -956,10 +956,10 @@ fn principal(a: &Args, todas: &[Fila], ataques: &[Ataque], hilos: usize) -> bool
         .unwrap_or(if a.rapido { PRUEBAS_RAPIDAS } else { 10_000 });
     let elegidas: Vec<&Fila> = todas
         .iter()
-        .filter(|f| a.solo.as_ref().map_or(true, |s| f.id.starts_with(s)))
+        .filter(|f| a.solo.as_ref().is_none_or(|s| f.id.starts_with(s)))
         .filter(|f| !(a.rapido && CUBIERTAS_POR_OTRA.contains(&f.id.as_str())))
         .enumerate()
-        .filter(|(i, _)| a.parte.map_or(true, |(k, n)| i % n == k - 1))
+        .filter(|(i, _)| a.parte.is_none_or(|(k, n)| i % n == k - 1))
         .map(|x| x.1)
         .collect();
     eprintln!(
@@ -986,7 +986,7 @@ fn principal(a: &Args, todas: &[Fila], ataques: &[Ataque], hilos: usize) -> bool
     } else {
         ""
     };
-    if a.solo.is_none() && a.parte.map_or(true, |p| p.0 == 1) {
+    if a.solo.is_none() && a.parte.is_none_or(|p| p.0 == 1) {
         let casos = if a.rapido {
             n.min(INOCENTES_RAPIDOS)
         } else {
@@ -1238,7 +1238,7 @@ const PRUEBAS_AV1_RAPIDAS: [usize; 3] = [100, 20, 10];
 fn av1(a: &Args, hilos: usize) -> bool {
     let todas = video::filas_av1();
     let filas: Vec<_> = (todas.iter())
-        .filter(|f| a.solo.as_ref().map_or(true, |s| f.fila.id.starts_with(s)))
+        .filter(|f| a.solo.as_ref().is_none_or(|s| f.fila.id.starts_with(s)))
         .collect();
     let base = if a.rapido {
         PRUEBAS_AV1_RAPIDAS
@@ -1285,7 +1285,7 @@ fn correr_codec<'a>(
     hilos: usize,
 ) -> (Vec<Resultado<'a>>, String, [usize; 3]) {
     let filas: Vec<_> = (todas.iter())
-        .filter(|f| a.solo.as_ref().map_or(true, |s| f.fila.id.starts_with(s)))
+        .filter(|f| a.solo.as_ref().is_none_or(|s| f.fila.id.starts_with(s)))
         .collect();
     let base = if a.rapido {
         PRUEBAS_CODEC_RAPIDAS
@@ -1329,7 +1329,7 @@ fn integracion(a: &Args, hilos: usize) -> bool {
     let (mut rs, _, _) = correr_codec(a, &video, hilos);
     let imagen = integracion::filas();
     let elegidas =
-        (imagen.iter()).filter(|f| a.solo.as_ref().map_or(true, |s| f.fila.id.starts_with(s)));
+        (imagen.iter()).filter(|f| a.solo.as_ref().is_none_or(|s| f.fila.id.starts_with(s)));
     for (f, modo) in elegidas.flat_map(|f| MODOS.map(|m| (f, m))) {
         let grande = f.lados == filas::LADOS_REALES;
         let n = a.pruebas.unwrap_or(match (a.rapido, modo) {
@@ -1372,7 +1372,7 @@ fn principal_video(a: &Args, hilos: usize) -> bool {
     }
     let todas = video::filas();
     let elegidas: Vec<_> = (todas.iter())
-        .filter(|f| (a.solo.as_ref()).map_or(true, |s| f.fila.id.starts_with(s)))
+        .filter(|f| (a.solo.as_ref()).is_none_or(|s| f.fila.id.starts_with(s)))
         .filter(|f| !(a.rapido && VIDEO_CUBIERTAS.contains(&f.fila.id.as_str())))
         .collect();
     let base = if a.rapido {

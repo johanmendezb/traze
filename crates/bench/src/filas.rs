@@ -601,7 +601,7 @@ pub fn semilla_prueba(base: u64, id: &str, indice: u64) -> u64 {
 /// Llave de prueba derivada de la semilla en código (nunca escrita en archivos).
 pub fn llave_prueba(rng: &mut Rng) -> LlaveCliente {
     let mut b = [0u8; 32];
-    for c in b.chunks_exact_mut(8) {
+    for c in b.as_chunks_mut::<8>().0 {
         c.copy_from_slice(&rng.siguiente().to_le_bytes());
     }
     LlaveCliente::desde_bytes(b)

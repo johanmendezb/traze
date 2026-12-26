@@ -88,7 +88,7 @@ fn bits(secreto: &Hmac, prob: &[u16], indice: u16) -> [u8; BYTES] {
     m[7..].copy_from_slice(&indice.to_le_bytes());
     let mut rng = Rng::desde_bytes(secreto.firmar(&m));
     let mut out = [0u8; BYTES];
-    for (k, cuatro) in prob.chunks_exact(4).enumerate() {
+    for (k, cuatro) in prob.as_chunks::<4>().0.iter().enumerate() {
         let v = rng.siguiente();
         for (i, p) in cuatro.iter().enumerate() {
             let uno = ((v >> (16 * i)) as u16) < *p;
@@ -175,7 +175,7 @@ impl Codigo {
             .sum();
         // Ocho posiciones a la vez: la suma de cada combinación de bits se calcula una sola vez.
         let mut total = vec![0f32; PALABRAS];
-        for (k, fila) in self.palabras.chunks_exact(PALABRAS).enumerate() {
+        for (k, fila) in self.palabras.as_chunks::<PALABRAS>().0.iter().enumerate() {
             let mut t = [0f32; 256];
             for i in 0..8 {
                 let d = suaves[8 * k + i] * self.salto[8 * k + i];

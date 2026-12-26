@@ -15,6 +15,14 @@ jobs:
       - run: cargo test --workspace
       # Un millón de entradas mutadas al lector Y4M.
       - run: cargo run --release -p traze-fuzz
+  # La versión mínima declarada en `rust-version` (Cargo.toml). Si cambia allá, cambia aquí.
+  msrv:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.88.0
+      - run: cargo check --workspace --locked
   # Falla si una fila, la invisibilidad o la velocidad queda bajo su meta. La corrida completa se hace al
   # cerrar cada hito.
   imagen:

@@ -38,7 +38,7 @@ impl Default for Sha256 {
 
 fn comprimir(h: &mut [u32; 8], bloque: &[u8]) {
     let mut w = [0u32; 64];
-    for (v, b) in w.iter_mut().zip(bloque.chunks_exact(4)) {
+    for (v, b) in w.iter_mut().zip(bloque.as_chunks::<4>().0) {
         *v = u32::from_be_bytes([b[0], b[1], b[2], b[3]]);
     }
     for i in 16..64 {
@@ -91,8 +91,7 @@ impl Sha256 {
             comprimir(&mut self.h, &self.resto);
             self.en_resto = 0;
         }
-        let bloques = datos.chunks_exact(64);
-        let cola = bloques.remainder();
+        let (bloques, cola) = datos.as_chunks::<64>();
         for b in bloques {
             comprimir(&mut self.h, b);
         }
@@ -109,7 +108,7 @@ impl Sha256 {
         self.agregar(&cola[..9 + ceros]);
         debug_assert_eq!(self.en_resto, 0);
         let mut out = [0u8; 32];
-        for (o, v) in out.chunks_exact_mut(4).zip(self.h) {
+        for (o, v) in out.as_chunks_mut::<4>().0.iter_mut().zip(self.h) {
             o.copy_from_slice(&v.to_be_bytes());
         }
         out

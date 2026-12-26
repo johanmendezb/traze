@@ -63,6 +63,8 @@ PLAN.md           plan original aprobado
 
 Para integrar el servicio HTTP, ver la [guía de integración](docs/guias/INTEGRACION.md).
 
+Se compila con Rust 1.88 o posterior.
+
 ```
 cargo test --workspace
 cargo run -p traze-cli -- keygen /ruta/fuera/del/repo

@@ -14,7 +14,8 @@ members = [
 version = "0.0.0"
 edition = "2021"
 license = "MIT"
-rust-version = "1.80"
+# Mínima real: la exige `image`. La CI la comprueba en el trabajo `msrv`.
+rust-version = "1.88"
 publish = false
 
 [workspace.dependencies]

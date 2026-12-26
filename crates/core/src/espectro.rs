@@ -348,7 +348,7 @@ pub fn senal(y: &PlanoY, bits: &[i8], ens: &Ensanchado, fuerza: f32) -> PlanoY {
 #[inline]
 pub(crate) fn punto(a: &[f32; 64], b: &[f32; 64]) -> f32 {
     let mut s = [0f32; 8];
-    for (x, y) in a.chunks_exact(8).zip(b.chunks_exact(8)) {
+    for (x, y) in a.as_chunks::<8>().0.iter().zip(b.as_chunks::<8>().0) {
         for i in 0..8 {
             s[i] += x[i] * y[i];
         }
@@ -358,7 +358,7 @@ pub(crate) fn punto(a: &[f32; 64], b: &[f32; 64]) -> f32 {
 
 pub(crate) fn leer_bloque(y: &PlanoY, x0: usize, y0: usize) -> [f32; 64] {
     let mut b = [0f32; 64];
-    for (fy, fila) in b.chunks_exact_mut(8).enumerate() {
+    for (fy, fila) in b.as_chunks_mut::<8>().0.iter_mut().enumerate() {
         let o = (y0 + fy) * y.ancho + x0;
         fila.copy_from_slice(&y.datos[o..o + 8]);
     }

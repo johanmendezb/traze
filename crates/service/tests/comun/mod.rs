@@ -19,7 +19,9 @@ use traze_synth::Escena;
 pub fn llave(id: u8, semilla: u64) -> LlaveCliente {
     let mut r = Rng::con_semilla(semilla);
     let mut b = [0; 32];
-    b.chunks_exact_mut(8)
+    b.as_chunks_mut::<8>()
+        .0
+        .iter_mut()
         .for_each(|c| c.copy_from_slice(&r.siguiente().to_le_bytes()));
     LlaveCliente::nueva(IdLlave(id), b)
 }

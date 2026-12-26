@@ -26,7 +26,7 @@ pub fn separar(rgb: &image::RgbImage) -> (PlanoY, Vec<f32>, Vec<f32>) {
 pub fn luminancia(rgb: &image::RgbImage) -> PlanoY {
     let (w, h) = (rgb.width() as usize, rgb.height() as usize);
     let mut y = PlanoY::nuevo(w, h);
-    for (d, p) in y.datos.iter_mut().zip(rgb.as_raw().chunks_exact(3)) {
+    for (d, p) in y.datos.iter_mut().zip(rgb.as_raw().as_chunks::<3>().0) {
         *d = y_de(p[0] as f32, p[1] as f32, p[2] as f32);
     }
     y
@@ -54,7 +54,12 @@ pub fn unir(y: &PlanoY, cb: &[f32], cr: &[f32]) -> image::RgbImage {
 /// así que no hace falta pasar por YCbCr completo.
 pub fn sumar_a_luminancia(rgb: &image::RgbImage, delta_y: &PlanoY) -> image::RgbImage {
     let mut out = rgb.clone();
-    for (p, d) in out.chunks_exact_mut(3).zip(delta_y.datos.iter()) {
+    for (p, d) in out
+        .as_chunks_mut::<3>()
+        .0
+        .iter_mut()
+        .zip(delta_y.datos.iter())
+    {
         for c in p.iter_mut() {
             *c = a_u8(*c as f32 + d);
         }

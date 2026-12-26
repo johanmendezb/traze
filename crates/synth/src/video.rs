@@ -99,11 +99,11 @@ impl Video {
             .into_iter()
             .map(|inicio| {
                 // Una de cada tres tomas tiene la cámara fija: cuadros casi iguales.
-                let fija = rng.siguiente() % 3 == 0;
+                let fija = rng.siguiente().is_multiple_of(3);
                 let v = if fija { 0.0 } else { lado / 150.0 };
                 let objetos = (0..1 + rng.siguiente() % 3)
                     .map(|_| Objeto {
-                        circulo: rng.siguiente() % 2 == 0,
+                        circulo: rng.siguiente().is_multiple_of(2),
                         yuv: yuv(color(rng, 0.0, 255.0)).map(|v| v.round() as u8),
                         centro: [entre(rng, 0.0, ancho as f32), entre(rng, 0.0, alto as f32)],
                         radio: [entre(rng, 0.04, 0.15) * lado, entre(rng, 0.04, 0.15) * lado],

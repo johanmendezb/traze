@@ -85,9 +85,9 @@ impl Marcador {
             let (bx, by) = (k % bw, k / bw);
             let tb = (by % MOSAICO_BLOQUES) * MOSAICO_BLOQUES + bx % MOSAICO_BLOQUES;
             let p = &self.patrones[tb * nf + r.activos - 1];
-            for (f, p) in p.chunks_exact(8).enumerate() {
+            for (f, p) in p.as_chunks::<8>().0.iter().enumerate() {
                 let i = 3 * ((by * 8 + f) * w + bx * 8);
-                for (px, p) in datos[i..i + 24].chunks_exact_mut(3).zip(p) {
+                for (px, p) in datos[i..i + 24].as_chunks_mut::<3>().0.iter_mut().zip(p) {
                     for c in px {
                         *c = (*c as f32 + r.amplitud * p).round().clamp(0.0, 255.0) as u8;
                     }
@@ -107,7 +107,7 @@ impl Marcador {
                 let tb = (by % MOSAICO_BLOQUES) * MOSAICO_BLOQUES + bx % MOSAICO_BLOQUES;
                 let p = &self.patrones[tb * nf + r.activos - 1];
                 let a = r.amplitud * k;
-                for (f, p) in p.chunks_exact(8).enumerate() {
+                for (f, p) in p.as_chunks::<8>().0.iter().enumerate() {
                     let d = &mut franja[f * l.ancho + bx * 8..][..8];
                     for (d, p) in d.iter_mut().zip(p) {
                         // Sumar 0,5 y truncar redondea igual que `round` en valores positivos.
@@ -171,7 +171,7 @@ fn pesos(l: &Lienzo, alto: usize, perfil: &Perfil, celda: usize) -> Vec<Reparto>
         s2.fill(0);
         for fy in 0..8 {
             let fila = &l.datos[(by * 8 + fy) * l.ancho..][..bw * 8];
-            for ((b, s), s2) in fila.chunks_exact(8).zip(&mut s).zip(&mut s2) {
+            for ((b, s), s2) in fila.as_chunks::<8>().0.iter().zip(&mut s).zip(&mut s2) {
                 *s += b.iter().map(|v| *v as u32).sum::<u32>();
                 *s2 += b.iter().map(|v| *v as u32 * *v as u32).sum::<u32>();
             }

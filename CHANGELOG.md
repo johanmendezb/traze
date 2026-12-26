@@ -20,6 +20,7 @@
 ### Cambiado
 - Las calidades del códec propio se calibraron por PSNR: cerca de 40, 34 y 30 dB. Las anteriores eran demasiado
   suaves para medir algo.
+- La versión mínima de Rust declarada es la 1.88. Antes decía 1.80, que no alcanzaba para compilar.
 - `traze detect` sale con código 1 si no hay marca. Antes salía con 0.
 - `traze embed` se niega a escribir sobre la imagen de entrada. Antes solo protegía el video.
 - El archivo de llave nuevo lleva cabecera con versión. Los anteriores se siguen leyendo.
