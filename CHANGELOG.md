@@ -34,6 +34,9 @@
 - El detector a ciegas ya no se detiene cuando un giro de 90 grados deja un punto un ulp fuera de la copia. No cambia
   ningún puntaje. Lo encontró la prueba de imágenes extremas.
 
+### Cobertura
+- `docs/guias/medir-cobertura.sh` mide las líneas de `traze-core` que cubren las pruebas y la CI falla bajo el 85 %.
+
 ### Versión del binario
 - `traze --version` muestra el commit y su fecha. Si se compila fuera de un repositorio git, lo dice.
 

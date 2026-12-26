@@ -6,3 +6,4 @@
 .env
 *.key
 .DS_Store
+*.profraw

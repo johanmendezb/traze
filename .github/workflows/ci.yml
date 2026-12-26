@@ -23,6 +23,21 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@1.88.0
       - run: cargo check --workspace --locked
+  # Líneas de traze-core cubiertas por las pruebas. Falla bajo el 85 %.
+  cobertura:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: llvm-tools
+      - run: docs/guias/medir-cobertura.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cobertura
+          path: target/cobertura/total.lcov
   # Falla si una fila, la invisibilidad o la velocidad queda bajo su meta. La corrida completa se hace al
   # cerrar cada hito.
   imagen:
