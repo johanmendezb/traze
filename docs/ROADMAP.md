@@ -549,21 +549,45 @@ realista da números optimistas), R-18 (rav1e alarga la CI).
 
 **Entregables:** ataques en `traze-attacks`, estimación de perspectiva en `registro`, tabla.
 
-| Ataque | Parámetro | Ciego: aciertos | Ciego: falsas | Ciego: margen | Informado: aciertos | Informado: falsas |
-|---|---|---|---|---|---|---|
-| Mensajería | perfil por defecto | | | | | |
-| Mensajería doble | reenviada dos veces | | | | | |
-| Mensajería + recorte | perfil y 25 % | | | | | |
-| Captura de pantalla | perspectiva leve, gamma | | | | | |
-| Captura de pantalla | perspectiva fuerte (15°) | | | | | |
-| Captura de pantalla | con moiré | | | | | |
-| Captura de pantalla | con desenfoque y ruido | | | | | |
-| Captura de pantalla + mensajería | - | | | | | |
-| Quitar visible y metadatos | recorte de la banda | | | | | |
-| Quitar visible y metadatos | difuminado de la banda | | | | | |
-| AV1 (rav1e) | calidad media | | | | | |
-| AV1 (rav1e) | calidad baja | | | | | |
-| Clip limpio tras AV1 | sin marca | - | | - | - | |
+| Ataque | Parámetro | Ciego: aciertos | Ciego: falsas | Ciego: margen | Informado: aciertos | Informado: falsas | Informado: margen | Pruebas (ciego / con original) |
+|---|---|---|---|---|---|---|---|---|
+| Mensajería | 1080x1350 a 1.280 | 100,00 % | 0,00 % (0) | 12,3 σ | 100,00 % | 0,00 % (0) | 14,3 σ | 10.000 / 3.000 |
+| Mensajería | 2000x1500 a 1.280 | 100,00 % | 0,00 % (0) | 14,5 σ | 100,00 % | 0,00 % (0) | 14,7 σ | 10.000 / 3.000 |
+| Mensajería doble | 2000x1500 a 1.600 y a 1.280 | 100,00 % | 0,00 % (0) | 14,3 σ | 100,00 % | 0,00 % (0) | 14,6 σ | 10.000 / 3.000 |
+| Mensajería + recorte | recorte de 25 % y perfil | 100,00 % | 0,00 % (0) | 12,6 σ | 100,00 % | 0,00 % (0) | 14,4 σ | 10.000 / 3.000 |
+| Escala + JPEG | 0,5× y calidad 75 en 1080x1350 | 99,21 % | 0,00 % (0) | 9,0 σ | 100,00 % | 0,00 % (0) | 9,9 σ | 10.000 / 3.000 |
+| Captura de pantalla | perspectiva leve (5°) y gamma | 100,00 % | 0,00 % (0) | 14,1 σ | 100,00 % | 0,00 % (0) | 13,8 σ | 10.000 / 3.000 |
+| Captura de pantalla | perspectiva fuerte (15°) | 100,00 % | 0,00 % (0) | 14,1 σ | 100,00 % | 0,00 % (0) | 13,8 σ | 10.000 / 3.000 |
+| Captura de pantalla | 5° con moiré | 100,00 % | 0,00 % (0) | 14,0 σ | 100,00 % | 0,00 % (0) | 13,7 σ | 10.000 / 3.000 |
+| Captura de pantalla | 5° con desenfoque y ruido | 100,00 % | 0,00 % (0) | 12,5 σ | 100,00 % | 0,00 % (0) | 12,2 σ | 10.000 / 3.000 |
+| Captura de pantalla + mensajería | 10° con moiré y perfil | 100,00 % | 0,00 % (0) | 11,2 σ | 100,00 % | 0,00 % (0) | 10,9 σ | 10.000 / 3.000 |
+| Quitar visible y metadatos | recorte de la banda | 100,00 % | 0,00 % (0) | 13,6 σ | 100,00 % | 0,00 % (0) | 15,1 σ | 10.000 / 3.000 |
+| Quitar visible y metadatos | difuminado de la banda | 100,00 % | 0,00 % (0) | 13,6 σ | 100,00 % | 0,00 % (0) | 8,6 σ | 10.000 / 3.000 |
+| Archivo limpio | ataque de H5 al azar | - | 0,00 % (0) | - | - | 0,00 % (0) | - | 10.000 / 3.000 |
+| Llave equivocada | ataque de H5 al azar | - | 0,00 % (0) | - | - | 0,00 % (0) | - | 10.000 / 3.000 |
+| Contenido equivocado | ataque de H5 al azar | - | 0,00 % (0) | - | - | 0,00 % (0) | - | 10.000 / 3.000 |
+| AV1 (rav1e) | calidad media (120) | 100,00 % | 0,00 % (0) | 7,3 σ | 100,00 % | 0,00 % (0) | 9,5 σ | 1.000 / 300 |
+| AV1 (rav1e) | calidad baja (180) | **11,70 %** | 0,00 % (0) | -2,0 σ | **22,33 %** | 0,00 % (0) | -1,9 σ | 1.000 / 300 |
+| Clip limpio tras AV1 | sin marca | - | 0,00 % (0) | - | - | 0,00 % (0) | - | 1.000 / 1.000 |
+| Llave equivocada tras AV1 | 120 o 180 | - | 0,00 % (0) | - | - | 0,00 % (0) | - | 1.000 / 1.000 |
+| Contenido equivocado tras AV1 | 120 o 180 | - | 0,00 % (0) | - | - | 0,00 % (0) | - | 1.000 / 1.000 |
+
+Semilla 20261213. Filas de imagen en 1080x1350 o 2000x1500. Filas de AV1 sobre clips de 3 s en 480x270.
+
+| Grupo | Umbral ciego | Umbral con original | Peor inocente ciego | Peor inocente con original |
+|---|---|---|---|---|
+| Pantalla y mensajería, sin culpable | 6,78 σ | 7,08 σ | 6,64 σ | 6,20 σ |
+| Pantalla y mensajería, con culpable | 6,78 σ | 7,08 σ | 5,67 σ | 5,19 σ |
+| AV1, sin culpable | 6,77 σ | 6,77 σ | 6,09 σ | 6,09 σ |
+| AV1, con culpable | 6,77 σ | 6,77 σ | 5,77 σ | 5,57 σ |
+
+Error de esquina en las filas de captura: bajo 1 % del lado corto en 99,91 a 99,98 % de las pruebas. En la fila de mitad de
+tamaño es 98,11 %, bajo el 99 %.
+
+La calidad baja de AV1 no llega a la meta. Con 0 falsas en 1.000 pruebas la tasa queda bajo 0,30 %, así que las filas de
+AV1 no alcanzan para afirmar 0,1 %.
+
+**Estado 2026-12-26: abierto.** Medición de imagen en repetición, falta velocidad. Detalle en [la nota de H5](notas/H5.md).
 
 ---
 
