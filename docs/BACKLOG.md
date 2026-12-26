@@ -489,7 +489,7 @@ entre clientes, auditoría de dependencias.
 - [x] E13-T002 (S) Lista blanca de campos: nunca token, llave, nombre de archivo ni bytes. Dep: E13-T001. Hecho: prueba que captura los logs de una corrida completa y busca token y llave.
 - [x] E13-T003 (M) `GET /metricas` en formato de texto de exposición estándar escrito a mano: peticiones por endpoint y código, duración por cubetas, detecciones con y sin marca. Hecho: prueba del formato.
 - [x] E13-T004 (S) Identificador de petición devuelto en la cabecera `x-peticion-id`. Hecho: prueba.
-- [ ] E13-T005 (S) Medición por etapa (decodificar, alinear, detectar) en los logs de nivel depuración. Hecho: campos presentes.
+- [x] E13-T005 (S) Medición por etapa (decodificar, alinear, detectar) en los logs de nivel depuración. Hecho: campos presentes. Se activa con `TRAZE_NIVEL=depuracion`; prueba en `crates/service/tests/http.rs`.
 - [x] E13-T006 (S) Guía de operación con alertas sugeridas (tasa de 5xx, p99, memoria). Hecho: `docs/guias/OPERACION.md`.
 
 ---

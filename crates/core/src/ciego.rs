@@ -787,6 +787,7 @@ impl Estimador {
     /// cada paso se vuelve a ajustar: un error que no se nota en 256 píxeles deja la huella en contrafase
     /// a 1.000. Devuelve también la región cubierta.
     pub(crate) fn crecer(&self, l: &mut Lienzo, c: &Candidata) -> Option<(Candidata, [f64; 4])> {
+        let _medida = crate::tiempos::alineando();
         let (w, h) = (l.luma.ancho, l.luma.alto);
         let i = c.geo.inversa()?;
         let (mx, my) = l.centro;
@@ -843,6 +844,7 @@ impl Estimador {
 
     /// Geometrías más probables de una ventana, de mejor a peor.
     pub fn estimar(&self, b: &Blanqueada, primera: bool) -> Vec<Candidata> {
+        let _medida = crate::tiempos::alineando();
         // La DFT tiene que ser la de esta ventana: cuadrada, de lado potencia de 2 y completa.
         let dft = b.n.is_power_of_two() && b.n.checked_mul(b.n) == Some(b.potencia.len());
         if !(b.coherente() && dft) {

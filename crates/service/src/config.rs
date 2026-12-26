@@ -28,6 +28,8 @@ pub struct Config {
     /// Contenidos candidatos en una detección sin el original.
     pub contenidos: usize,
     pub detalle: Detalle,
+    /// Anota también los registros de nivel depuración.
+    pub depuracion: bool,
 }
 
 impl Config {
@@ -45,6 +47,7 @@ impl Config {
             ventana: Duration::from_secs(24 * 3600),
             contenidos: 100,
             detalle: Detalle::Reducido,
+            depuracion: false,
         }
     }
 
@@ -92,6 +95,11 @@ impl Config {
                     "TRAZE_MOSTRAR_PUNTAJE solo admite no o {ACEPTA_EL_RIESGO}"
                 ))
             }
+        };
+        c.depuracion = match var("TRAZE_NIVEL").as_deref() {
+            None | Some("") | Some("info") => false,
+            Some("depuracion") => true,
+            Some(_) => return Err("TRAZE_NIVEL solo admite info o depuracion".into()),
         };
         c.comprobar()?;
         Ok(c)

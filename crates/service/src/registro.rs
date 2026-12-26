@@ -42,6 +42,13 @@ pub enum Evento<'a> {
         peticion: &'a str,
         calculo: Duration,
     },
+    /// Cuánto tardó cada etapa de una detección. Solo tiempos: nada de lo que se halló.
+    Etapas {
+        peticion: &'a str,
+        decodificar: Duration,
+        alinear: Duration,
+        detectar: Duration,
+    },
     /// Solo el lugar del código: el mensaje podría traer datos.
     Panico {
         archivo: &'a str,
@@ -114,6 +121,15 @@ fn campos(e: &Evento) -> String {
         Evento::CalculoAbandonado { peticion, calculo } => format!(
             "\"nivel\":\"aviso\",\"evento\":\"calculo_abandonado\",\"peticion_id\":{},\"calculo_ms\":{}",
             cadena(peticion), ms(*calculo)
+        ),
+        Evento::Etapas {
+            peticion,
+            decodificar,
+            alinear,
+            detectar,
+        } => format!(
+            "\"nivel\":\"depuracion\",\"evento\":\"etapas\",\"peticion_id\":{},\"decodificar_ms\":{},\"alinear_ms\":{},\"detectar_ms\":{}",
+            cadena(peticion), ms(*decodificar), ms(*alinear), ms(*detectar)
         ),
         Evento::Panico { archivo, linea } => format!(
             "\"nivel\":\"error\",\"evento\":\"panico\",\"archivo\":{},\"linea\":{linea}",

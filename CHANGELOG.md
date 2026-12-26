@@ -34,6 +34,10 @@
 - El detector a ciegas ya no se detiene cuando un giro de 90 grados deja un punto un ulp fuera de la copia. No cambia
   ningún puntaje. Lo encontró la prueba de imágenes extremas.
 
+### Tiempos por etapa
+- Con `TRAZE_NIVEL=depuracion` el servicio anota cuánto tardó en decodificar, alinear y detectar cada detección.
+  La librería lo da con `archivo::detectar_con_tiempos` y `archivo::Tiempos`.
+
 ### Entradas imposibles en `traze-core`
 - Ninguna función pública entra en pánico con tamaños 0, 1 o enormes, datos más cortos que las dimensiones,
   índices fuera de rango o JSON muy anidado. Devuelven un resultado vacío, `None`, `NaN` o un error. El recorte de un
@@ -53,7 +57,7 @@
   - `acusar::calibracion`: `UMBRAL_INICIAL_SIGMA`, `umbral_empirico`
   - `acusar`: `LONGITUD`, `PALABRAS`, `palabra`, `Codigo`, `palabra_de`
   - `afin`: `Afin`, `bicubica`
-  - `archivo`: `Formato`, `codificar`, `PedidoArchivo`, `ArchivoMarcado`, `marcar`, `Referencia`, `detectar`, `comprador_de`
+  - `archivo`: `Formato`, `codificar`, `PedidoArchivo`, `ArchivoMarcado`, `marcar`, `Referencia`, `detectar`, `comprador_de`, `Tiempos`, `detectar_con_tiempos`
   - `capas`: `PedidoMarca`, `indice_de_token`, `marcar_imagen`, `marcar_rgb`, `marcar_con_version`, `solo_plantilla`
   - `ciego`: `Parametros`, `media_en_caja`, `Blanqueada`, `blanquear`, `Candidata`, `Estimador`, `reducir`, `Suma`, `acumular`, `acumular_pila`
   - `color`: `separar`, `luminancia`, `unir`, `sumar_a_luminancia`

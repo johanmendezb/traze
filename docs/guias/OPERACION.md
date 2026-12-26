@@ -60,6 +60,7 @@ eso le toca al proxy, igual que frenar intentos de acceso.
 | `TRAZE_CUPO_DETECCIONES`, `TRAZE_CUPO_VENTANA_S` | 100, 86400 | detecciones por cliente y periodo |
 | `TRAZE_MAX_CONTENIDOS` | 100 | originales candidatos en una detección |
 | `TRAZE_MOSTRAR_PUNTAJE` | `no` | ver abajo |
+| `TRAZE_NIVEL` | `info` | con `depuracion` se anotan los tiempos por etapa de cada detección |
 
 Un valor fuera de rango no deja arrancar. Ningún límite se puede quitar.
 
@@ -86,6 +87,9 @@ El cupo vive en memoria. Un reinicio lo pone en cero, y dos réplicas dan el dob
 Una línea JSON por petición en stderr: `ts_ms`, `nivel`, `evento`, `peticion_id`, `ruta`, `codigo`, `duracion_ms`,
 `cliente`, `error`, `bytes`, `espera_ms` y `calculo_ms`. El código 499 es un cliente que se fue antes de la respuesta.
 `/salud` no se anota. Nunca salen llaves, accesos, tokens, contenidos ni nombres de archivo.
+
+Con `TRAZE_NIVEL=depuracion` cada detección agrega una línea `etapas` con `peticion_id`, `decodificar_ms`, `alinear_ms`
+y `detectar_ms`. No lleva puntajes ni quién salió acusado.
 
 `GET /metricas` pide el acceso del operador, porque sus contadores dicen si una detección acertó.
 

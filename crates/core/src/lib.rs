@@ -38,6 +38,7 @@ pub(crate) mod remuestreo;
 pub mod respuesta;
 pub mod rng;
 pub mod sha256;
+pub(crate) mod tiempos;
 pub mod video;
 pub mod visible;
 

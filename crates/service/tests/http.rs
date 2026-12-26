@@ -464,6 +464,55 @@ fn calculo_que_sigue_tras_el_corte() {
     });
 }
 
+/// Con el nivel depuración cada detección anota sus tiempos, y sin él no. Nunca el token, la llave ni el
+/// puntaje.
+#[test]
+fn tiempos_por_etapa_solo_en_depuracion() {
+    for depuracion in [false, true] {
+        let mut cfg = dos_clientes();
+        cfg.depuracion = depuracion;
+        cfg.detalle = Detalle::Completo;
+        let (registro, lineas) = Registro::capturado();
+        let d = arrancar_en_hilo(cfg, registro);
+        let o = imagen(1, 256, 256);
+        let e = [("archivo", o.as_slice()), ("token", b"731")];
+        let marcada = enviar(d, "/v1/embed", "a", &e);
+        assert_eq!(marcada.codigo, 200);
+        let v = [
+            ("sospechosa", marcada.cuerpo.as_slice()),
+            ("original", o.as_slice()),
+        ];
+        assert_eq!(compradores(&enviar(d, "/v1/detect", "a", &v)), ["731"]);
+        hasta("termina", || dentro(d) == "0");
+        let l = lineas.lock().unwrap().clone();
+        let etapas: Vec<&String> = (l.iter())
+            .filter(|l| l.contains("\"evento\":\"etapas\""))
+            .collect();
+        assert_eq!(etapas.len(), usize::from(depuracion), "{l:?}");
+        if let Some(linea) = etapas.first() {
+            let j = traze_core::json::leer(linea).unwrap();
+            assert_eq!(j.campo("nivel").unwrap().texto(), Some("depuracion"));
+            // La lista de campos es cerrada: así no se cuela el token, la llave ni el puntaje.
+            let traze_core::json::Valor::Objeto(campos) = j else {
+                panic!("{linea}");
+            };
+            let nombres: Vec<&str> = campos.iter().map(|c| c.0.as_str()).collect();
+            assert_eq!(
+                nombres,
+                [
+                    "ts_ms",
+                    "nivel",
+                    "evento",
+                    "peticion_id",
+                    "decodificar_ms",
+                    "alinear_ms",
+                    "detectar_ms"
+                ]
+            );
+        }
+    }
+}
+
 #[test]
 fn cupo_de_detecciones_por_cliente() {
     let mut cfg = dos_clientes();

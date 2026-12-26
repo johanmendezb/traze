@@ -1,6 +1,8 @@
 //! De bytes a bytes: decodificar, marcar las tres capas y volver a codificar. La CLI y el servicio pasan
 //! por aquí, y por eso dan los mismos bytes con la misma entrada (DEC-012).
 
+use std::time::{Duration, Instant};
+
 use crate::{
     capas::{self, PedidoMarca},
     carga::VersionAlgoritmo,
@@ -171,6 +173,18 @@ pub enum Referencia<'a> {
     Contenidos(&'a [IdContenido]),
 }
 
+/// Tiempo de cada etapa de una detección, para los registros de operación.
+#[derive(Clone, Copy, Debug, Default)]
+#[non_exhaustive]
+pub struct Tiempos {
+    /// Pasar de bytes a píxeles, de la copia y del original.
+    pub decodificar: Duration,
+    /// Buscar dónde y cómo cae la copia: registro contra el original y geometría por la plantilla.
+    pub alinear: Duration,
+    /// El resto: preparar las tablas, correlacionar y puntuar.
+    pub detectar: Duration,
+}
+
 /// Detecta sobre los bytes de una copia. No mira los metadatos ni la capa visible: no son prueba.
 pub fn detectar(
     copia: &[u8],
@@ -178,15 +192,36 @@ pub fn detectar(
     llaves: &[LlaveCliente],
     limites: &Limites,
 ) -> Resultado<Deteccion> {
+    detectar_con_tiempos(copia, referencia, llaves, limites).map(|(d, _)| d)
+}
+
+/// [`detectar`] y además cuánto tardó cada etapa.
+pub fn detectar_con_tiempos(
+    copia: &[u8],
+    referencia: Referencia,
+    llaves: &[LlaveCliente],
+    limites: &Limites,
+) -> Resultado<(Deteccion, Tiempos)> {
+    let inicio = Instant::now();
     let s = decodificar(copia, limites)?;
-    match referencia {
-        Referencia::Original(o) => {
-            let original = decodificar(o, limites)?;
-            let c = [IdContenido::de_bytes(o)];
-            imagen::detectar(&s, Some(&original), Modo::Informado, &c, llaves)
-        }
-        Referencia::Contenidos(c) => imagen::detectar(&s, None, Modo::Ciego, c, llaves),
-    }
+    let original = match referencia {
+        Referencia::Original(o) => Some((decodificar(o, limites)?, IdContenido::de_bytes(o))),
+        Referencia::Contenidos(_) => None,
+    };
+    let decodificado = inicio.elapsed();
+    crate::tiempos::tomar_alineacion();
+    let d = match (referencia, original) {
+        (_, Some((o, c))) => imagen::detectar(&s, Some(&o), Modo::Informado, &[c], llaves),
+        (Referencia::Contenidos(c), None) => imagen::detectar(&s, None, Modo::Ciego, c, llaves),
+        (Referencia::Original(_), None) => unreachable!("el original se decodificó arriba"),
+    }?;
+    let alinear = crate::tiempos::tomar_alineacion();
+    let tiempos = Tiempos {
+        decodificar: decodificado,
+        alinear,
+        detectar: inicio.elapsed().saturating_sub(decodificado + alinear),
+    };
+    Ok((d, tiempos))
 }
 
 /// Comprador al que corresponde la referencia de un metadato. Es una pista y no una prueba: quien tiene

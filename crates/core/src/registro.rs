@@ -63,6 +63,7 @@ fn baldosa(b: &PlanoY, rango_x: usize, rango_y: usize) -> (usize, usize, usize, 
 /// Error cuadrático medio de `b` contra `a` en cada desplazamiento `(dx, dy)` que la deja entera
 /// dentro, de menor a mayor. Devuelve los `k` mejores.
 pub(crate) fn mapa_error(a: &PlanoY, b: &PlanoY, k: usize) -> Vec<(f64, (usize, usize))> {
+    let _medida = crate::tiempos::alineando();
     if !a.completo() || !b.completo() || b.ancho > a.ancho || b.alto > a.alto {
         return Vec::new();
     }
@@ -246,6 +247,7 @@ const ARRANQUES: usize = 6;
 /// Recorte y escala a la vez: anchos y altos del original que puede cubrir la copia, de mejor a
 /// peor, con el error cuadrático medio de cada uno.
 pub(crate) fn buscar_escala(copia: &PlanoY, original: &PlanoY) -> Vec<(f64, Geometria)> {
+    let _medida = crate::tiempos::alineando();
     let (w, h) = (original.ancho as f64, original.alto as f64);
     let proporcion = copia.alto as f64 / copia.ancho as f64;
     let reducir = |p: &PlanoY, q: f64| {
@@ -395,6 +397,7 @@ fn parecido_espectral(o: &[f32], c: &[f32], s: f64) -> f64 {
 /// baja resolución de [`buscar_escala`]: la escala sale de comparar los espectros, la posición de
 /// una baldosa a resolución completa y el tamaño exacto de afinar esa baldosa.
 pub(crate) fn buscar_escala_espectral(copia: &PlanoY, original: &PlanoY) -> Vec<(f64, Geometria)> {
+    let _medida = crate::tiempos::alineando();
     let lado = |p: &PlanoY| p.ancho.min(p.alto);
     // En imágenes pequeñas la primera vía ya ve todo el detalle y esta solo gastaría tiempo.
     let largo = original.ancho.max(original.alto) as f64;
@@ -492,6 +495,7 @@ fn a_geometria(r: Rect, proporcion: f64, original: &PlanoY) -> Option<Geometria>
 /// original pierde al escalarse. El núcleo del ataque no se conoce: se elige el que mejor explica
 /// la copia.
 pub(crate) fn referencia(original: &PlanoY, copia: &PlanoY, g: Geometria) -> PlanoY {
+    let _medida = crate::tiempos::alineando();
     let base = original.recorte(g.dx, g.dy, g.ancho, g.alto);
     let candidatos = Nucleo::TODOS.map(|n| {
         let r = redimensionar_plano(&base, copia.ancho, copia.alto, n);

@@ -527,7 +527,7 @@ async fn calcular(
     let tarea = tokio::task::spawn_blocking(move || {
         let _reservado = (turnos, lugar);
         let e = &en_curso.0;
-        let r = ejecutar(e, cliente, &trabajo);
+        let r = ejecutar(e, cliente, &id, &trabajo);
         if abandonado.load(Relaxed) {
             e.registro.anotar(Evento::CalculoAbandonado {
                 peticion: &id,
@@ -558,7 +558,7 @@ async fn calcular(
 }
 
 /// Solo usa las llaves del cliente que se autenticó.
-fn ejecutar(e: &Estado, cliente: usize, trabajo: &Trabajo) -> Result<Hecho, Fallo> {
+fn ejecutar(e: &Estado, cliente: usize, peticion: &str, trabajo: &Trabajo) -> Result<Hecho, Fallo> {
     #[cfg(test)]
     panico::inyectar();
     let c = e.cfg.clientes.cliente(cliente);
@@ -570,7 +570,15 @@ fn ejecutar(e: &Estado, cliente: usize, trabajo: &Trabajo) -> Result<Hecho, Fall
                 Contra::Original(o) => Referencia::Original(o),
                 Contra::Contenidos(c) => Referencia::Contenidos(c),
             };
-            let d = archivo::detectar(b, r, c.llaves(), limites)?;
+            let (d, t) = archivo::detectar_con_tiempos(b, r, c.llaves(), limites)?;
+            if e.cfg.depuracion {
+                e.registro.anotar(Evento::Etapas {
+                    peticion,
+                    decodificar: t.decodificar,
+                    alinear: t.alinear,
+                    detectar: t.detectar,
+                });
+            }
             let marca = !d.acusados.is_empty();
             Ok(Hecho::Detectado(respuesta::json(&d, e.cfg.detalle), marca))
         }
