@@ -10,6 +10,8 @@
 - `traze keygen` y `traze inspect`, salida JSON en `embed`, `detect` e `inspect`, y opciones para cada capa.
 - Contenedor con un binario estático, sin privilegios y con construcción reproducible.
 - Revisión de dependencias en la CI, guías de integración y operación, y política de versiones.
+- Pruebas de robustez: imágenes extremas contra el detector (con una corrida larga aparte), 5.000 cuerpos dañados
+  contra el servicio y un pánico forzado en el cálculo, que responde 500 sin detalles y libera el turno.
 
 ### Cambiado
 - `traze detect` sale con código 1 si no hay marca. Antes salía con 0.

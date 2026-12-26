@@ -559,6 +559,8 @@ async fn calcular(
 
 /// Solo usa las llaves del cliente que se autenticó.
 fn ejecutar(e: &Estado, cliente: usize, trabajo: &Trabajo) -> Result<Hecho, Fallo> {
+    #[cfg(test)]
+    panico::inyectar();
     let c = e.cfg.clientes.cliente(cliente);
     let limites = &e.cfg.limites;
     match trabajo {
@@ -618,3 +620,6 @@ pub fn arrancar_en_hilo(mut cfg: Config, registro: Registro) -> SocketAddr {
     });
     rx.recv().expect("el servicio no arrancó")
 }
+
+#[cfg(test)]
+mod panico;
