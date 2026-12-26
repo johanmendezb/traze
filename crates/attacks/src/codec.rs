@@ -124,6 +124,22 @@ type Vector = (i32, i32);
 /// Suma de diferencias absolutas del bloque que empieza en `(x0, y0)`, solo dentro del cuadro.
 fn diferencia(actual: &Plano, previo: &Plano, x0: usize, y0: usize, v: Vector) -> u32 {
     let mut s = 0;
+    let (px, py) = (x0 as isize + v.0 as isize, y0 as isize + v.1 as isize);
+    let cabe = |x: usize, y: usize, p: &Plano| x + BLOQUE <= p.w && y + BLOQUE <= p.h;
+    // Casi todos los bloques quedan enteros dentro de los dos cuadros: fila a fila y sin recortar coordenadas, el
+    // compilador suma varios píxeles a la vez.
+    if px >= 0 && py >= 0 && cabe(x0, y0, actual) && cabe(px as usize, py as usize, previo) {
+        for k in 0..BLOQUE {
+            let a = &actual.d[(y0 + k) * actual.w + x0..][..BLOQUE];
+            let p = &previo.d[(py as usize + k) * previo.w + px as usize..][..BLOQUE];
+            s += a
+                .iter()
+                .zip(p)
+                .map(|(a, p)| u32::from(a.abs_diff(*p)))
+                .sum::<u32>();
+        }
+        return s;
+    }
     for y in y0..(y0 + BLOQUE).min(actual.h) {
         for x in x0..(x0 + BLOQUE).min(actual.w) {
             let p = previo.en(x as isize + v.0 as isize, y as isize + v.1 as isize);
@@ -370,6 +386,26 @@ mod pruebas {
         // Con un cuadro completo de cada dos, el tercero vuelve a costar como el primero.
         let intra = recomprimir(&cab, &quieto, Calidad::Alta, 2);
         assert!(intra.bits > uno.bits * 2);
+    }
+
+    #[test]
+    fn la_diferencia_por_filas_es_la_de_pixel_a_pixel() {
+        let mut rng = Rng::con_semilla(9);
+        let mut ruido = || -> Vec<u8> { (0..48 * 40).map(|_| rng.siguiente() as u8).collect() };
+        let (a, b) = (ruido(), ruido());
+        let (a, b) = (Plano::nuevo(&a, 48, 40), Plano::nuevo(&b, 48, 40));
+        for (x0, y0) in [(0, 0), (16, 16), (32, 32)] {
+            for v in [(0, 0), (-1, 3), (5, -7), (16, 16), (-16, -16)] {
+                let mut lenta = 0;
+                for y in y0..(y0 + BLOQUE).min(a.h) {
+                    for x in x0..(x0 + BLOQUE).min(a.w) {
+                        let p = b.en(x as isize + v.0 as isize, y as isize + v.1 as isize);
+                        lenta += u32::from(a.d[y * a.w + x].abs_diff(p));
+                    }
+                }
+                assert_eq!(diferencia(&a, &b, x0, y0, v), lenta, "{x0} {y0} {v:?}");
+            }
+        }
     }
 
     #[test]
