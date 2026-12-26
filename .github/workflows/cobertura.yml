@@ -1,0 +1,28 @@
+name: cobertura
+# Instrumentadas, las pruebas tardan varias veces más: corre cada semana y cuando cambia la forma de medir, no en
+# cada cambio.
+on:
+  push:
+    paths:
+      - docs/guias/medir-cobertura.sh
+      - .github/workflows/cobertura.yml
+  schedule:
+    - cron: "17 7 * * 1"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  cobertura:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: llvm-tools
+      - run: docs/guias/medir-cobertura.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cobertura
+          path: target/cobertura/total.lcov

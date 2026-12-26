@@ -1247,9 +1247,10 @@ fn limites_video(a: &Args, hilos: usize) -> bool {
 /// Pruebas por fila tras AV1: con culpable y sin culpable, en cada modo.
 #[cfg(feature = "av1")]
 const PRUEBAS_AV1: [usize; 3] = [1000, 300, 1000];
-/// En la corrida rápida, para que la CI baje de 10 minutos.
+/// En la corrida rápida, para que la CI baje de 10 minutos. Son 75 porque con menos la fila no decide y se repite
+/// entera con más pruebas.
 #[cfg(feature = "av1")]
-const PRUEBAS_AV1_RAPIDAS: [usize; 3] = [100, 20, 10];
+const PRUEBAS_AV1_RAPIDAS: [usize; 3] = [75, 75, 10];
 
 /// Filas tras AV1. Codificar manda en el tiempo, así que la muestra es menor y la tabla dice qué alcanza a
 /// afirmar.

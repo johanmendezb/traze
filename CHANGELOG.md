@@ -35,7 +35,8 @@
   ningún puntaje. Lo encontró la prueba de imágenes extremas.
 
 ### Cobertura
-- `docs/guias/medir-cobertura.sh` mide las líneas de `traze-core` que cubren las pruebas y la CI falla bajo el 85 %.
+- `docs/guias/medir-cobertura.sh` mide las líneas de `traze-core` que cubren las pruebas. Corre en su propio
+  flujo cada semana y falla bajo el 85 %.
 
 ### Versión del binario
 - `traze --version` muestra el commit y su fecha. Si se compila fuera de un repositorio git, lo dice.
