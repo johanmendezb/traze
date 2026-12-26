@@ -126,6 +126,13 @@ con el original.
 - Las filas sin culpable sortean uno de los ataques de H5, menos el recorte de la banda, que deja un archivo limpio
   idéntico al original.
 
+## Códec propio (H6)
+
+`cargo run --release -p traze-bench -- --codec`. Clips de 480x270 y 300 cuadros, con los tres canales. Solo el primer
+cuadro va completo; los demás se predicen con bloques de 16x16 y llevan el residuo en DCT 8x8. Alta, media y baja
+cuantizan con la tabla de JPEG escalada como en calidad 90, 70 y 35. La fila con pérdida quita el 10 % de los cuadros
+antes de codificar. Van 1.000 pruebas a ciegas y 300 con el original. No hay filas sin culpable propias.
+
 ## AV1 (H5)
 
 `cargo run --release -p traze-bench --features av1 -- --av1`. Clips de 3 s en 480x270, con los tres canales. rav1e 0.7 con

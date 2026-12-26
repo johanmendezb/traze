@@ -3,6 +3,7 @@
 
 #[cfg(feature = "av1")]
 pub mod av1;
+pub mod codec;
 mod mensajeria;
 mod pantalla;
 mod video;

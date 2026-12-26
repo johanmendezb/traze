@@ -137,9 +137,12 @@ struct Args {
     /// Filas de video en lugar de las de imagen.
     #[arg(long)]
     video: bool,
+    /// Filas de video tras el códec propio.
+    #[arg(long, conflicts_with_all = ["video", "tamanos", "parte", "pantalla"])]
+    codec: bool,
     /// Filas de video tras AV1. Solo con la función `av1`.
     #[cfg(feature = "av1")]
-    #[arg(long, conflicts_with_all = ["video", "tamanos", "parte", "pantalla"])]
+    #[arg(long, conflicts_with_all = ["video", "tamanos", "parte", "pantalla", "codec"])]
     av1: bool,
     /// Con `--video`, casos fuera de la tabla que muestran dónde deja de funcionar.
     #[arg(long, requires = "video")]
@@ -1263,6 +1266,40 @@ fn av1(a: &Args, hilos: usize) -> bool {
     })
 }
 
+/// Pruebas por fila tras el códec propio: a ciegas y con el original. La tercera no se usa: todas sus filas tienen
+/// culpable.
+const PRUEBAS_CODEC: [usize; 3] = [1000, 300, 0];
+const PRUEBAS_CODEC_RAPIDAS: [usize; 3] = [100, 20, 0];
+
+/// Filas tras el códec propio.
+fn codec(a: &Args, hilos: usize) -> bool {
+    let todas = video::filas_codec();
+    let filas: Vec<_> = (todas.iter())
+        .filter(|f| a.solo.as_ref().map_or(true, |s| f.fila.id.starts_with(s)))
+        .collect();
+    let base = if a.rapido {
+        PRUEBAS_CODEC_RAPIDAS
+    } else {
+        PRUEBAS_CODEC
+    };
+    let pruebas = a.pruebas.map_or(base, |n| [n; 3]);
+    let (w, h) = LADOS_VIDEO;
+    let (rs, sinc) = correr_video(a, &todas, &filas, pruebas, (w, h), hilos);
+    let md = format!(
+        "# Benchmark {VERSION_VIDEO}, códec propio\n\nSemilla {}. Clips de {w}x{h}, {} cuadros a 30 por segundo. Pruebas por fila: {} a ciegas y {} con el original.\n\n{}\n{}\n{sinc}\n",
+        a.semilla,
+        video::CUADROS,
+        pruebas[0],
+        pruebas[1],
+        tabla_md(&rs),
+        inocentes_video(&rs)
+    );
+    escribir(&format!("bench-{VERSION_VIDEO}-codec.csv"), &tabla_csv(&rs));
+    escribir(&format!("bench-{VERSION_VIDEO}-codec.md"), &md);
+    println!("{md}");
+    rs.iter().all(|r| r.cumple)
+}
+
 fn principal_video(a: &Args, hilos: usize) -> bool {
     if a.limites {
         return limites_video(a, hilos);
@@ -1364,7 +1401,9 @@ fn main() {
         eprintln!("total: {:.0} s", t0.elapsed().as_secs_f64());
         std::process::exit((a.exigir_metas && !ok) as i32);
     }
-    let ok = if a.video {
+    let ok = if a.codec {
+        codec(&a, hilos)
+    } else if a.video {
         principal_video(&a, hilos)
     } else if a.pantalla {
         pantalla(&a, hilos)

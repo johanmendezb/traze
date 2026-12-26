@@ -200,9 +200,9 @@ ataques sobre archivos arbitrarios, cualquier cosa pensada para quitar marcas.
 - [x] E3-T019 (M) AV1 con rav1e detrás de la feature `av1`, decodificación propia no requerida: se mide sobre el cuadro reconstruido que entrega el codificador. Hecho: `cargo test -p traze-attacks --features av1` en verde.
 
 ### E3-H06. Códec propio (H6)
-- [ ] E3-T020 (L) `attacks::codec`: compensación de movimiento por bloques 16×16 con búsqueda en rombo. Hecho: PSNR del predicho >25 dB en paneo sintético.
-- [ ] E3-T021 (M) Residuo DCT 8x8 cuantizado con escala de calidad. Dep: E3-T020. Hecho: tasa de bits estimada baja con la calidad.
-- [ ] E3-T022 (S) Cuadros I cada N y P entre ellos. Dep: E3-T021. Hecho: filas "Códec propio" corren.
+- [x] E3-T020 (L) `attacks::codec`: compensación de movimiento por bloques 16×16 con búsqueda en rombo. Hecho: PSNR del predicho >25 dB en paneo sintético.
+- [x] E3-T021 (M) Residuo DCT 8x8 cuantizado con escala de calidad. Dep: E3-T020. Hecho: tasa de bits estimada baja con la calidad.
+- [x] E3-T022 (S) Cuadros I cada N y P entre ellos. Dep: E3-T021. Hecho: filas "Códec propio" corren. Comprobado con 30 pruebas por fila; la corrida completa queda pendiente.
 
 ---
 

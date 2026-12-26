@@ -2,7 +2,10 @@
 //! los pide: ninguno se guarda entero.
 
 use image::GrayImage;
-use traze_attacks::{AtaqueVideo, Plan};
+use traze_attacks::{
+    codec::{self, Calidad as CalidadCodec},
+    AtaqueVideo, Plan,
+};
 use traze_core::{
     acusar::{self, Codigo, LONGITUD},
     ciego::Suma,
@@ -10,7 +13,12 @@ use traze_core::{
     mascara::Reparto,
     metricas,
     rng::Rng,
-    video::{ciego, informado, marcar::pesos_y, y4m::a_luma, Clip, Marcador},
+    video::{
+        ciego, informado,
+        marcar::pesos_y,
+        y4m::{a_luma, Cabecera, Cuadro},
+        Clip, Marcador,
+    },
     Deteccion, IdContenido, LlaveCliente, Modo, PlanoY, Resultado, VersionAlgoritmo,
 };
 use traze_synth::Video;
@@ -38,6 +46,8 @@ pub struct FilaVideo {
     /// Cuantizadores de AV1 posibles; cada prueba sortea uno. Vacío: sin AV1.
     #[cfg_attr(not(feature = "av1"), allow(dead_code))]
     pub av1: &'static [u8],
+    /// Calidad del códec propio. `None`: sin él.
+    pub codec: Option<CalidadCodec>,
 }
 
 pub fn filas() -> Vec<FilaVideo> {
@@ -47,6 +57,7 @@ pub fn filas() -> Vec<FilaVideo> {
         ataque: Some(a),
         mezcla: MezclaVideo::Promedio,
         av1: &[],
+        codec: None,
     };
     let nada = || A::Cadena(Vec::new());
     let perdidos = |fraccion| A::CuadrosPerdidos { fraccion };
@@ -129,6 +140,7 @@ pub fn filas() -> Vec<FilaVideo> {
                 ataque: Some(nada()),
                 mezcla: m,
                 av1: &[],
+                codec: None,
             });
         }
     }
@@ -157,6 +169,7 @@ pub fn filas() -> Vec<FilaVideo> {
             ataque: None,
             mezcla: MezclaVideo::Promedio,
             av1: &[],
+            codec: None,
         });
     }
     v
@@ -229,6 +242,48 @@ pub fn limites() -> Vec<FilaVideo> {
         ataque: Some(a),
         mezcla: MezclaVideo::Promedio,
         av1: &[],
+        codec: None,
+    })
+    .collect()
+}
+
+/// El códec propio sobre el clip entero. La pérdida de cuadros ocurre antes de codificar, como en una copia que
+/// se vuelve a comprimir.
+pub fn filas_codec() -> Vec<FilaVideo> {
+    [
+        (
+            "codec-alta",
+            "Códec propio",
+            "calidad alta",
+            CalidadCodec::Alta,
+            0.0,
+        ),
+        (
+            "codec-baja",
+            "Códec propio",
+            "calidad baja",
+            CalidadCodec::Baja,
+            0.0,
+        ),
+        (
+            "codec-perdidos",
+            "Códec propio + cuadros perdidos",
+            "calidad media y 10 %",
+            CalidadCodec::Media,
+            0.1,
+        ),
+    ]
+    .into_iter()
+    .map(|(id, que, p, calidad, fraccion)| FilaVideo {
+        fila: Fila::de_video(id, que, p, Caso::Marcada, 1),
+        ataque: Some(if fraccion > 0.0 {
+            AtaqueVideo::CuadrosPerdidos { fraccion }
+        } else {
+            AtaqueVideo::Cadena(Vec::new())
+        }),
+        mezcla: MezclaVideo::Promedio,
+        av1: &[],
+        codec: Some(calidad),
     })
     .collect()
 }
@@ -288,6 +343,7 @@ pub fn filas_av1() -> Vec<FilaVideo> {
         }),
         mezcla: MezclaVideo::Promedio,
         av1,
+        codec: None,
     })
     .collect()
 }
@@ -367,11 +423,11 @@ impl Copia {
         GrayImage::from_raw(c.ancho as u32, c.alto as u32, y).expect("un byte por píxel")
     }
 
-    /// Codifica la copia entera, con su crominancia. Solo tras ataques que no cambian el tamaño.
-    #[cfg(feature = "av1")]
-    fn codificar(&mut self, cuantizador: u8) {
+    /// La copia entera, con su crominancia, para pasarla por un códec. Solo tras ataques que no cambian el
+    /// tamaño.
+    fn enteros(&self) -> (Cabecera, Vec<Cuadro>) {
         let cab = self.video.cabecera().clone();
-        let v: Vec<_> = (self.plan.cuadros.iter().enumerate())
+        let v = (self.plan.cuadros.iter().enumerate())
             .map(|(k, o)| {
                 let mut c = self.video.cuadro(o.a);
                 let y = self.plan.cuadro(k, |j| self.dar(j));
@@ -379,15 +435,33 @@ impl Copia {
                 c
             })
             .collect();
-        let r = traze_attacks::av1::recomprimir(&cab, &v, cuantizador);
-        self.bytes = r.paquetes.iter().map(Vec::len).sum();
-        let (w, h) = (cab.ancho as u32, cab.alto as u32);
-        self.fijos = (r.cuadros.into_iter())
+        (cab, v)
+    }
+
+    /// Deja como copia la luma de los cuadros reconstruidos.
+    fn fijar(&mut self, cuadros: Vec<Cuadro>) {
+        let c = self.video.cabecera();
+        let (w, h) = (c.ancho, c.alto);
+        self.fijos = (cuadros.into_iter())
             .map(|mut c| {
-                c.datos.truncate(cab.ancho * cab.alto);
-                GrayImage::from_raw(w, h, c.datos).expect("un byte por píxel")
+                c.datos.truncate(w * h);
+                GrayImage::from_raw(w as u32, h as u32, c.datos).expect("un byte por píxel")
             })
             .collect();
+    }
+
+    #[cfg(feature = "av1")]
+    fn codificar(&mut self, cuantizador: u8) {
+        let (cab, v) = self.enteros();
+        let r = traze_attacks::av1::recomprimir(&cab, &v, cuantizador);
+        self.bytes = r.paquetes.iter().map(Vec::len).sum();
+        self.fijar(r.cuadros);
+    }
+
+    fn codificar_propio(&mut self, calidad: CalidadCodec) {
+        let (cab, v) = self.enteros();
+        let r = codec::recomprimir(&cab, &v, calidad, 0);
+        self.fijar(r.cuadros);
     }
 }
 
@@ -479,6 +553,9 @@ pub fn material(
         fijos: Vec::new(),
         bytes: 0,
     };
+    if let Some(calidad) = f.codec {
+        copia.codificar_propio(calidad);
+    }
     #[cfg(feature = "av1")]
     if !f.av1.is_empty() {
         copia.codificar(f.av1[(rng.siguiente() % f.av1.len() as u64) as usize]);
