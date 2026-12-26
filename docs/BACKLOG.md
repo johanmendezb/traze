@@ -508,7 +508,7 @@ entre clientes, auditoría de dependencias.
 ### E14-H02. Releases (H6, H8)
 - [x] E14-T004 (S) `CHANGELOG.md` con formato de secciones por versión (agregado, cambiado, corregido, seguridad). Hecho: entrada por hito desde H1.
 - [ ] E14-T005 (M) Flujo de release al etiquetar: binarios Linux x86_64 y aarch64, macOS aarch64, sumas SHA-256 y tabla del benchmark adjunta. Hecho: release de prueba en una etiqueta de ensayo.
-- [ ] E14-T006 (S) Versión del binario con commit y fecha (`traze --version`). Hecho: prueba.
+- [x] E14-T006 (S) Versión del binario con commit y fecha (`traze --version`). Hecho: prueba (`crates/cli/tests/version.rs`), también compilado fuera de git.
 - [ ] E14-T007 (S) Publicación de `traze-core` en crates.io en H8 (decisión del dueño). Hecho: `cargo publish --dry-run` en verde.
 
 ---

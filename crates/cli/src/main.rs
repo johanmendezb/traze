@@ -69,7 +69,7 @@ enum Banda {
 #[derive(Parser)]
 #[command(
     name = "traze",
-    version,
+    version = env!("TRAZE_VERSION"),
     about = "Marca de agua por comprador y rastreo de filtraciones",
     after_help = "Códigos de salida: 0 bien (en detect, hay marca), 1 sin marca, 2 entrada inválida, 3 error interno."
 )]
