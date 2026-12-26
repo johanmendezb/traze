@@ -382,7 +382,7 @@ HTTP, cobertura.
 - [ ] E9-T018 (S) Fuzzing nocturno en la CI con tiempo acotado por objetivo. Hecho: flujo nocturno con artefacto de fallos.
 
 ### E9-H05. Integración y cobertura (H6)
-- [ ] E9-T019 (S) Prueba de punta a punta: synth, embed CLI, ataque, detect HTTP. Dep: E6-T013. Hecho: en verde en la CI. Hecha en `crates/cli/tests/servicio.rs`. Falta verla en la CI de GitHub.
+- [x] E9-T019 (S) Prueba de punta a punta: synth, embed CLI, ataque, detect HTTP. Dep: E6-T013. Hecho: en verde en la CI. Hecha en `crates/cli/tests/servicio.rs`. Vista en verde en la CI de GitHub.
 - [ ] E9-T020 (S) Medición de cobertura con la instrumentación de `rustc` (`-C instrument-coverage`) y `llvm-profdata` del toolchain. Hecho: informe en la CI; `traze-core` ≥85 % de líneas. En local da 96,5 % (`docs/guias/medir-cobertura.sh`) y hay flujo `cobertura`, semanal. Falta ver el informe en la CI de GitHub.
 - [x] E9-T021 (S) Pruebas de pánico: ninguna función pública de `core` entra en pánico con entradas válidas en tipo. Hecho: propiedades sobre las funciones públicas. En `crates/core/tests/panico.rs` y `json.rs`.
 
@@ -449,8 +449,8 @@ entre clientes, auditoría de dependencias.
 - [x] E11-T014 (S) Aislamiento entre clientes: ninguna caché ni estado compartido indexado sin el cliente. Dep: E6-T005. Hecho: prueba de integración con dos clientes concurrentes.
 
 ### E11-H05. Dependencias (H6, H7)
-- [ ] E11-T015 (S) `deny.toml` con licencias permitidas, fuentes solo de crates.io y prohibición de duplicados innecesarios. Hecho: `cargo deny check` en verde en la CI. En verde en local. Falta verla en la CI de GitHub.
-- [ ] E11-T016 (S) `cargo audit` en la CI de cada PR y semanal. Hecho: flujo verde. Lo cubre cargo-deny, con la misma base de avisos. Falta ver el flujo en GitHub.
+- [x] E11-T015 (S) `deny.toml` con licencias permitidas, fuentes solo de crates.io y prohibición de duplicados innecesarios. Hecho: `cargo deny check` en verde en la CI. En verde en la CI de GitHub.
+- [x] E11-T016 (S) `cargo audit` en la CI de cada PR y semanal. Hecho: flujo verde. Lo cubre cargo-deny, con la misma base de avisos. En verde en GitHub.
 - [x] E11-T017 (S) Lista de dependencias transitivas con su motivo en `docs/seguridad/DEPENDENCIAS.md`. Hecho: generada con `cargo tree` y revisada.
 - [x] E11-T018 (S) `SECURITY.md` con cómo reportar vulnerabilidades. Hecho: archivo en la raíz.
 
@@ -472,7 +472,7 @@ entre clientes, auditoría de dependencias.
 - [x] E12-T005 (S) Esquema JSON de la respuesta de detección en `docs/tecnico/esquema-deteccion.json`. Hecho: prueba que valida la salida contra el esquema con un validador propio mínimo.
 - [x] E12-T006 (S) Revisar la superficie pública de `traze-core`: lo interno pasa a `pub(crate)`. Hecho: lista de items públicos en el CHANGELOG. Lista en la sección de H6 del CHANGELOG.
 - [x] E12-T007 (S) `#[non_exhaustive]` en enums y structs de opciones públicos. Hecho: clippy en verde. En verde en local con clippy.
-- [ ] E12-T008 (S) MSRV declarada en `rust-version` y probada en la CI. Hecho: flujo con la MSRV en verde. Es 1.88; `cargo +1.88.0 check --workspace --locked` pasa en local y hay trabajo `msrv`. Falta verlo en la CI de GitHub.
+- [x] E12-T008 (S) MSRV declarada en `rust-version` y probada en la CI. Hecho: flujo con la MSRV en verde. Es 1.88; `cargo +1.88.0 check --workspace --locked` pasa en local y el trabajo `msrv` está en verde en GitHub.
 - [x] E12-T009 (S) Política semver en `docs/tecnico/VERSIONADO.md`: qué es cambio mayor (formato de carga sin compatibilidad, API pública). Hecho: documento.
 - [x] E12-T010 (S) Versionado de la API HTTP por prefijo `/v1/` y regla de deprecación. Hecho: documentado en la guía de integración.
 

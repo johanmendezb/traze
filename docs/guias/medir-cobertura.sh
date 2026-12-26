@@ -27,8 +27,11 @@ find "$salida/perfiles" -name '*.profraw' -exec rm -f {} +
 
 # Las pruebas de attacks y bench tardan mucho instrumentadas y no son las que cubren core.
 paquetes="-p traze-core -p traze-cli -p traze-service"
+# La prueba que se salta espera a que termine un cálculo largo e instrumentado no acaba en su plazo. Mide el
+# servicio, no core, y corre en la CI de cada cambio.
 # shellcheck disable=SC2086
-cargo test $paquetes --release --locked -j "$TRABAJOS" -- --test-threads="$TRABAJOS"
+cargo test $paquetes --release --locked -j "$TRABAJOS" -- --test-threads="$TRABAJOS" \
+    --skip calculo_que_sigue_tras_el_corte
 
 "$herramientas/llvm-profdata" merge -sparse "$salida"/perfiles/*.profraw -o "$salida/total.profdata"
 
