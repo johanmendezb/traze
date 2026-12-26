@@ -1280,7 +1280,9 @@ fn av1(a: &Args, hilos: usize) -> bool {
         inocentes_video(&rs)
     );
     md.push_str("| Cuantizador | Kilobits por segundo, mediana | PSNR del códec en Y, mediana |\n|---|---|---|\n");
-    for (q, kbps, psnr) in video::tasas_av1(a.semilla, 24, (w, h), hilos) {
+    // Solo informa, no decide ninguna meta.
+    let clips = if a.rapido { 6 } else { 24 };
+    for (q, kbps, psnr) in video::tasas_av1(a.semilla, clips, (w, h), hilos) {
         let _ = writeln!(md, "| {q} | {} | {} dB |", coma(kbps, 0), coma(psnr, 1));
     }
     escribir(&format!("bench-{VERSION_VIDEO}-av1.csv"), &tabla_csv(&rs));
