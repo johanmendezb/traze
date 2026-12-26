@@ -2,9 +2,9 @@
 
 Lee esto primero en cada sesión nueva, luego [ROADMAP.md](ROADMAP.md) y [BACKLOG.md](BACKLOG.md).
 
-## Dónde va (2026-12-25)
+## Dónde va (2026-12-26)
 
-- H0 a H4 cerrados en la rama `desarrollo` y en GitHub, con la CI de H4 en verde en 8 min 11 s. H5 en curso.
+- H0 a H4 cerrados en la rama `desarrollo` y en GitHub, con la CI de H4 en verde en 8 min 11 s. H5 abierto: falta repetir la medición de imagen y medir la velocidad.
 - **Video (H4)**: se marca y se detecta en Y4M 4:2:0 de 8 bits y en carpetas PNG. La palabra va completa en cada cuadro.
   20 filas en meta y 0 falsas, con 10.000 pruebas a ciegas, 3.000 con el original y 3.000 sin culpable. Umbral 6,64 σ,
   peor inocente 6,01 σ. En 1080p, 859 cuadros por segundo en un núcleo sin contar el SHA-256. No se ha probado con
@@ -24,24 +24,27 @@ Lee esto primero en cada sesión nueva, luego [ROADMAP.md](ROADMAP.md) y [BACKLO
   en macOS ARM y en Linux x86-64.
 - Repositorio: github.com/johanmendezb/traze.
 
-## H5 en curso: qué falta
+## H5: qué falta
 
-Hecho: formato v4, perfil de mensajería, foto de pantalla con perspectiva, banda visible, ataque AV1 y sus filas.
-Medido solo con semilla de calibración y pocas pruebas.
+Detalle y cifras en la [nota de H5](notas/H5.md) y la tabla del [ROADMAP](ROADMAP.md).
 
-- [x] AV1 como ataque, con su trabajo aparte en la CI (sin correr todavía en GitHub).
-- [x] Modelo de amenazas con el análisis de incriminación (E11-T001 y E11-T002).
-- [x] Retirar la lectura de los formatos 1 y 2 (DEC-029).
-- [ ] Comprobar que el retiro no cambia los resultados del formato 4: mismas semillas, 300 pruebas por fila.
+Medido: pantalla y mensajería y video con 10.000 pruebas a ciegas, AV1 con 1.000, tamaños reales con 2.000 y 120. 0 falsas.
+AV1 en calidad baja queda fuera de meta (11,70 % a ciegas) y se queda marcada.
+
+- [x] Ataques nuevos, modelo de amenazas y retiro de la lectura de los formatos 1 y 2 (DEC-029).
+- [x] Corridas de pantalla, tamaños, video y AV1.
+- [x] Tabla del ROADMAP, nota de H5, riesgos y cambios.
+- [ ] Repetir la corrida completa de imagen con el arreglo del horizonte y completar la sección de la nota.
+- [ ] Comprobar que el retiro de formatos no cambia los resultados: mismas semillas, 300 pruebas por fila.
 - [ ] Velocidad, sola y con el equipo libre.
-- [ ] Corridas completas: imagen, pantalla, tamaños, video y AV1.
-- [ ] Tabla del ROADMAP, nota de H5, backlog, riesgos, decisiones, formato de carga y cambios.
+- [ ] CI de H5 en verde en GitHub, con cada trabajo bajo 10 min.
 
 ## Qué sigue, en orden
 
-1. Push de `desarrollo` y ver la CI en verde. Ahora son trabajos paralelos y falta comprobar que cada uno baje de 10 min.
-2. Medir video con un códec real antes de prometer nada sobre redes. El JPEG por cuadro no lo imita.
-3. Prototipos comparativos de E8 que H1 dejó abiertos.
+1. Terminar la comprobación y la corrida de imagen, y medir la velocidad.
+2. Fusionar la rama `h6` en `desarrollo`, con la CI en verde.
+3. Cerrar H6.
+4. Medir video con H.264 antes de prometer nada sobre redes. Prototipos de E8 que H1 dejó abiertos.
 
 ## Lecciones
 
@@ -51,6 +54,7 @@ Medido solo con semilla de calibración y pocas pruebas.
 - Los valores redondos de una tabla pueden caer en la rejilla de búsqueda. Probar también con geometría
   continua al azar.
 - La geometría ciega se elige solo con la plantilla. Si se elige mirando la carga, el umbral deja de valer.
+- Una perspectiva rara puede sacar al detector de la copia. Ese error solo salió en la corrida completa de imagen.
 - Las pruebas de `core` van optimizadas (`[profile.test]`); sin eso tardan más de un minuto.
 - Ajustar parámetros con `--calibracion`, nunca con la semilla de medición.
 - Una mezcla puede fabricar la palabra de un inocente si el código es lineal. Todo formato nuevo se prueba con

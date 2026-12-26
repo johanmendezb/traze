@@ -15,7 +15,7 @@ Fijado antes del primer embebedor (pendiente de PLAN.md).
   de las otras filas podrían coincidir con la rejilla de búsqueda.
 - Filas sin culpable: archivo limpio, limpio con la plantilla de otra llave, llave de otro cliente,
   contenido equivocado, 100 contenidos equivocados y registro forzado a fallar. Toda acusación en ellas
-  es falsa, salvo en la última: la copia sí lleva huella, y si la geometría al azar cae cerca de la verdadera, acusar a su
+  es falsa, salvo en la de registro forzado, sola o sobre una mezcla: la copia sí lleva huella, y si la geometría al azar cae cerca de la verdadera, acusar a su
   comprador es correcto. Ahí cuenta como falsa acusar a cualquier otro.
 - **Error de geometría**: p99 de escala y rotación en modo ciego sobre todas las pruebas sin JPEG,
   contando también las que fallan.

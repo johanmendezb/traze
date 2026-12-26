@@ -41,6 +41,10 @@
 - Perfil genérico de mensajería, banda visible y AV1 como ataques del benchmark.
 - Modelo de amenazas, con el análisis de si una coalición puede acusar a un inocente.
 
+### Límites conocidos
+- En un video muy comprimido con AV1 la huella desaparece y casi nunca se acusa.
+- La foto de pantalla es simulada y todo se mide sobre archivos sintéticos. H.264 no se ha probado.
+
 ### Cambiado
 - Se marca con la versión 4 y se lee también la 3.
 - El umbral pasa de 6,69 a 6,78 σ a ciegas y de 7,03 a 7,08 σ con el original.
