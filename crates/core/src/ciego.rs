@@ -345,13 +345,11 @@ pub struct Estimador {
 
 #[inline]
 fn bilineal(p: &PlanoY, x: f64, y: f64) -> Option<f32> {
-    if !(x >= 0.0 && y >= 0.0) {
+    // Con decimales: un punto tras el horizonte llega como infinito y `x as usize + 1` daría la vuelta a cero.
+    if !(x >= 0.0 && y >= 0.0 && x < p.ancho as f64 - 1.0 && y < p.alto as f64 - 1.0) {
         return None;
     }
     let (ix, iy) = (x as usize, y as usize);
-    if ix + 1 >= p.ancho || iy + 1 >= p.alto {
-        return None;
-    }
     let (fx, fy) = ((x - ix as f64) as f32, (y - iy as f64) as f32);
     let a = &p.datos[iy * p.ancho + ix..][..2];
     let b = &p.datos[(iy + 1) * p.ancho + ix..][..2];
@@ -931,13 +929,10 @@ fn sumar_region(
             for k in 0..64 {
                 let (x, y) = (bx * 8 + k as i64 % 8, by * 8 + k as i64 / 8);
                 let (x, y) = a.aplicar(x as f64, y as f64);
-                if !(x >= 0.0 && y >= 0.0) {
+                if !(x >= 0.0 && y >= 0.0 && x < w as f64 - 1.0 && y < h as f64 - 1.0) {
                     continue;
                 }
                 let (ix, iy) = (x as usize, y as usize);
-                if ix + 1 >= w || iy + 1 >= h {
-                    continue;
-                }
                 let f = ((x - ix as f64) as f32, (y - iy as f64) as f32);
                 muestras[dentro] = Muestra {
                     k: iy * w + ix,
@@ -1184,4 +1179,37 @@ fn ajustar_todo(obs: &[[f64; 5]]) -> Option<Proyectiva> {
         ],
     };
     Some(centrar(mx, my).tras(&d).tras(&centrar(-mx, -my)))
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+    use crate::{rng::Rng, LlaveCliente, VersionAlgoritmo};
+
+    /// Una perspectiva mal ajustada puede dejar el horizonte dentro de la región: esos puntos no existen en la
+    /// copia y no se leen.
+    #[test]
+    fn geometrias_con_horizonte_no_leen_fuera() {
+        let mut r = Rng::con_semilla(5);
+        let mut p = PlanoY::nuevo(96, 80);
+        p.datos
+            .iter_mut()
+            .for_each(|v| *v = r.uniforme() as f32 - 0.5);
+        assert_eq!(bilineal(&p, f64::INFINITY, f64::INFINITY), None);
+        assert_eq!(bilineal(&p, 1e30, 3.0), None);
+        assert!(bilineal(&p, 94.9, 78.9).is_some() && bilineal(&p, 95.0, 1.0).is_none());
+        let v = VersionAlgoritmo::ACTUAL;
+        let plantilla = Plantilla::de_llave(&LlaveCliente::desde_bytes([1; 32]), v);
+        let est = Estimador::nuevo(&plantilla, Parametros::default());
+        for _ in 0..300 {
+            let mut m = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0];
+            for (i, x) in m[..8].iter_mut().enumerate() {
+                *x += (2.0 * r.uniforme() - 1.0) * [0.3, 0.3, 20.0, 0.3, 0.3, 20.0, 0.02, 0.02][i];
+            }
+            let g = Proyectiva { m };
+            let region = [0.0, 0.0, 96.0, 80.0];
+            est.plegar(&p, &g, region, 2);
+            sumar_region(&[(&p, &p)], &g, region, v.perfil());
+        }
+    }
 }

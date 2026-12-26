@@ -36,6 +36,9 @@
 ### Quitado
 - El detector ya no lee los formatos 1 y 2, ni informa mezclas ambiguas (DEC-029).
 
+### Corregido
+- El detector a ciegas podía detenerse con un error al probar una perspectiva con el horizonte dentro de la copia.
+
 ### Seguridad
 - Dos compradores con copias de formato 1 o 2 podían fabricar una acusación contra un tercero. Ya no es posible.
 
