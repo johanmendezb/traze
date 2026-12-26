@@ -812,8 +812,9 @@ pub fn una_prueba(
         |a: &traze_core::Acusado| reales.contains(&a.token) && a.contenido == m.contenido;
     let culpable = !fila.sin_culpable();
     let con_huella = culpable || fila.caso == Caso::RegistroForzado;
-    // El modo ciego mide en unidades de la huella.
-    let u = if modo == Modo::Ciego {
+    // La plantilla mide en unidades de la huella, también cuando el modo informado recurre a ella: en ese
+    // caso no hay alineación contra el original.
+    let u = if modo == Modo::Ciego || d.alineacion.is_none() {
         VersionAlgoritmo::ACTUAL.celda(lados.0 as usize, lados.1 as usize) as f64
     } else {
         1.0
