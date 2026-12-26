@@ -8,7 +8,7 @@ use crate::{
     espectro::{self, Agrandado, Ensanchado, MOSAICO_BLOQUES},
     llaves::LlaveCliente,
     mascara::{Perfil, Reparto},
-    PlanoY, Resultado,
+    Error, PlanoY, Resultado,
 };
 use std::io::{BufRead, Write};
 
@@ -51,9 +51,17 @@ impl Marcador {
         }
     }
 
-    /// Marca un plano Y de 8 bits en el sitio.
-    pub fn marcar_y(&self, y: &mut [u8], ancho: usize, alto: usize, rango: Rango) {
-        assert_eq!(y.len(), ancho * alto);
+    /// Marca un plano Y de 8 bits en el sitio. Si el plano no mide `ancho x alto` no lo toca y devuelve el
+    /// error: dejarlo pasar entregaría una copia sin huella.
+    pub fn marcar_y(&self, y: &mut [u8], ancho: usize, alto: usize, rango: Rango) -> Resultado<()> {
+        if ancho.checked_mul(alto) != Some(y.len()) {
+            return Err(Error::Dimensiones(
+                "el plano Y no mide ancho por alto".into(),
+            ));
+        }
+        if y.is_empty() {
+            return Ok(());
+        }
         let l = Lienzo {
             datos: y,
             ancho,
@@ -66,6 +74,7 @@ impl Marcador {
         } else {
             self.sumar_agrandado(l, &pesos, c);
         }
+        Ok(())
     }
 
     /// Marca un cuadro RGB (secuencias PNG). Da lo mismo que `capas::marcar_rgb`.
@@ -186,8 +195,11 @@ fn pesos(l: &Lienzo, alto: usize, perfil: &Perfil, celda: usize) -> Vec<Reparto>
     g
 }
 
-/// Reparto por bloque de un plano Y. Sirve para medir el parpadeo.
+/// Reparto por bloque de un plano Y. Sirve para medir el parpadeo. Vacío si el plano no mide `ancho x alto`.
 pub fn pesos_y(y: &mut [u8], ancho: usize, alto: usize, rango: Rango) -> Vec<Reparto> {
+    if y.is_empty() || ancho.checked_mul(alto) != Some(y.len()) {
+        return Vec::new();
+    }
     let l = Lienzo {
         datos: y,
         ancho,
@@ -196,6 +208,9 @@ pub fn pesos_y(y: &mut [u8], ancho: usize, alto: usize, rango: Rango) -> Vec<Rep
     let v = VersionAlgoritmo::ACTUAL;
     pesos(&l, alto, v.perfil(), v.celda(ancho, alto))
 }
+
+/// Hilos que se usan como mucho.
+const HILOS_MAXIMOS: usize = 256;
 
 /// Cuadros en memoria por hilo.
 const LOTE: usize = 4;
@@ -210,7 +225,8 @@ pub fn en_orden<T: Send + Default>(
     procesar: impl Fn(&mut T) -> Resultado<()> + Sync,
     mut escribir: impl FnMut(&T) -> Resultado<()>,
 ) -> Resultado<usize> {
-    let hilos = hilos.max(1);
+    // La salida no depende del número de hilos, así que un pedido absurdo se recorta.
+    let hilos = hilos.clamp(1, HILOS_MAXIMOS);
     let mut lote: Vec<T> = (0..LOTE * hilos).map(|_| T::default()).collect();
     let mut total = 0;
     loop {
@@ -250,10 +266,7 @@ pub fn marcar_y4m<R: BufRead, W: Write>(
     en_orden(
         hilos,
         |q: &mut Cuadro| entrada.siguiente(q),
-        |q| {
-            m.marcar_y(q.y_mut(&c), c.ancho, c.alto, c.rango);
-            Ok(())
-        },
+        |q| m.marcar_y(q.y_mut(&c), c.ancho, c.alto, c.rango),
         |q| salida.escribir(q),
     )
 }
@@ -290,7 +303,8 @@ mod pruebas {
         });
         let mut y: Vec<u8> = o.pixels().map(|p| p[0]).collect();
         let m = Marcador::nuevo(3, &llave(), &C);
-        m.marcar_y(&mut y, w as usize, h as usize, Rango::Completo);
+        m.marcar_y(&mut y, w as usize, h as usize, Rango::Completo)
+            .unwrap();
         let r = capas::marcar_rgb(&o, 3, &llave(), &C);
         let distintos = r.pixels().zip(&y).filter(|(a, b)| a[0].abs_diff(**b) > 0);
         assert!(distintos.count() < 30);

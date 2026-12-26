@@ -426,7 +426,8 @@ impl Copia {
         let mut y = Vec::new();
         self.video.y(i, &mut y);
         if let Some(m) = m {
-            m.marcar_y(&mut y, c.ancho, c.alto, c.rango);
+            m.marcar_y(&mut y, c.ancho, c.alto, c.rango)
+                .expect("el plano es el del clip");
         }
         y
     }
@@ -727,7 +728,8 @@ pub fn calidad(base: u64, indice: u64, lados: (usize, usize)) -> Calidad {
             let mut y = Vec::new();
             video.y(i, &mut y);
             let mut z = y.clone();
-            m.marcar_y(&mut z, c.ancho, c.alto, c.rango);
+            m.marcar_y(&mut z, c.ancho, c.alto, c.rango)
+                .expect("el plano es el del clip");
             let pesos = pesos_y(&mut y, c.ancho, c.alto, c.rango);
             (y, z, pesos)
         });
@@ -893,7 +895,8 @@ pub fn velocidad(base: u64, hilos: usize) -> Velocidad {
     let mut cuadros: Vec<_> = (0..N).map(|i| video.cuadro(i)).collect();
     let marcar = cps(&mut || {
         for c in &mut cuadros {
-            m.marcar_y(c.y_mut(cab), 1920, 1080, cab.rango);
+            m.marcar_y(c.y_mut(cab), 1920, 1080, cab.rango)
+                .expect("el cuadro es de 1080p");
         }
     });
     let mut salida = Vec::with_capacity(clip.len());

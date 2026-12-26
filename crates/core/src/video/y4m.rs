@@ -125,13 +125,14 @@ impl Cabecera {
 
     /// Bytes de Y y de cada plano de color.
     fn planos(&self) -> (usize, usize) {
-        let c = self.ancho.div_ceil(2) * self.alto.div_ceil(2);
-        (self.ancho * self.alto, c)
+        // Saturan porque `ancho` y `alto` son públicos.
+        let c = (self.ancho.div_ceil(2)).saturating_mul(self.alto.div_ceil(2));
+        (self.ancho.saturating_mul(self.alto), c)
     }
 
     pub fn bytes_por_cuadro(&self) -> usize {
         let (y, c) = self.planos();
-        y + 2 * c
+        y.saturating_add(c.saturating_mul(2))
     }
 }
 
@@ -143,6 +144,9 @@ fn numero(b: &[u8]) -> Option<u64> {
     Some(b.iter().fold(0, |s, c| 10 * s + (c - b'0') as u64))
 }
 
+/// Tamaño máximo de un cuadro que se reserva de una vez.
+const BYTES_DE_CUADRO: usize = 1 << 31;
+
 /// Un cuadro. Se reutiliza entre lecturas para no reservar memoria en cada una.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Cuadro {
@@ -153,22 +157,26 @@ pub struct Cuadro {
 }
 
 impl Cuadro {
+    /// Cuadro en cero. Una cabecera cambiada a mano que pida un cuadro imposible da uno vacío.
     pub fn nuevo(cab: &Cabecera) -> Self {
+        let n = cab.bytes_por_cuadro();
         Self {
             parametros: Vec::new(),
-            datos: vec![0; cab.bytes_por_cuadro()],
+            datos: vec![0; if n <= BYTES_DE_CUADRO { n } else { 0 }],
         }
     }
 
     pub fn planos<'a>(&'a self, cab: &Cabecera) -> (&'a [u8], &'a [u8], &'a [u8]) {
         let (n, c) = cab.planos();
-        let (y, uv) = self.datos.split_at(n);
-        let (u, v) = uv.split_at(c);
+        // Con una cabecera que no es la del cuadro, los planos salen recortados.
+        let (y, uv) = self.datos.split_at(n.min(self.datos.len()));
+        let (u, v) = uv.split_at(c.min(uv.len()));
         (y, u, v)
     }
 
     pub fn y_mut(&mut self, cab: &Cabecera) -> &mut [u8] {
-        &mut self.datos[..cab.planos().0]
+        let n = cab.planos().0.min(self.datos.len());
+        &mut self.datos[..n]
     }
 
     /// Luminancia de 0 a 255, la misma escala que usa la detección de imágenes.

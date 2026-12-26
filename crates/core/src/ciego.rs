@@ -87,6 +87,11 @@ pub(crate) const ESCALA_MAX: f64 = 1.12;
 
 /// Media en una caja de radio `r`; en los bordes, solo con lo que hay.
 pub fn media_en_caja(d: &[f32], w: usize, h: usize, r: usize) -> Vec<f32> {
+    if w == 0 || h == 0 || w.checked_mul(h).is_none_or(|n| n > d.len()) {
+        return Vec::new();
+    }
+    // Un radio mayor que la imagen ya lo abarca todo.
+    let r = r.min(w.max(h));
     let mut t = vec![0f32; w * h];
     for y in 0..h {
         let f = &d[y * w..][..w];
@@ -260,10 +265,31 @@ fn normalizar(y: &PlanoY) -> PlanoY {
     }
 }
 
-/// Blanquea una ventana. Trabaja con cualquier tamaño, pero está pensada para lados de hasta unos
+/// Lado más largo que se blanquea: la DFT es cuadrada y por encima no cabe en memoria.
+const LADO_BLANQUEABLE: usize = 4096;
+
+impl Blanqueada {
+    /// Los campos públicos se pueden cambiar después de blanquear; así se sabe si siguen cuadrando.
+    fn coherente(&self) -> bool {
+        self.plano.completo()
+            && self.luma.completo()
+            && (self.plano.ancho, self.plano.alto) == (self.luma.ancho, self.luma.alto)
+    }
+}
+
+/// Blanquea una ventana. Una ventana vacía, con datos cortos o de más de 4096 píxeles de lado da un
+/// resultado vacío, del que no sale ninguna candidata. Trabaja con cualquier tamaño, pero está pensada para lados de hasta unos
 /// 340 píxeles: la DFT cabe en 512 con holgura para interpolar.
 pub fn blanquear(y: &PlanoY) -> Blanqueada {
     let (w, h) = (y.ancho, y.alto);
+    if !y.completo() || w.max(h) > LADO_BLANQUEABLE {
+        return Blanqueada {
+            plano: PlanoY::nuevo(0, 0),
+            luma: PlanoY::nuevo(0, 0),
+            potencia: Vec::new(),
+            n: 0,
+        };
+    }
     let u = normalizar(y);
     let lado = w.max(h);
     let n = (lado + lado / 2).next_power_of_two();
@@ -378,8 +404,16 @@ pub(crate) fn cobertura(a: &Proyectiva, w: usize, h: usize) -> Option<[f64; 4]> 
         .then_some([xa, ya, xb, yb])
 }
 
+/// Ángulos que admite la búsqueda, muy por encima de los que se usan.
+const ANGULOS_MAXIMOS: usize = 3_600;
+/// Paso mínimo en logaritmo de la escala: con menos, la log-polar no cabe en memoria.
+const PASO_MINIMO: f64 = 1e-3;
+
 impl Estimador {
-    pub fn nuevo(p: &Plantilla, parametros: Parametros) -> Self {
+    /// El número de ángulos se lleva al rango de 1 a 3.600 y el paso a 0,001 o más.
+    pub fn nuevo(p: &Plantilla, mut parametros: Parametros) -> Self {
+        parametros.angulos = parametros.angulos.clamp(1, ANGULOS_MAXIMOS);
+        parametros.paso_ln = parametros.paso_ln.max(PASO_MINIMO);
         let fft = Fft2d::nueva(TESELA, TESELA);
         let mut patron: Vec<Complejo> = p
             .patron()
@@ -809,6 +843,11 @@ impl Estimador {
 
     /// Geometrías más probables de una ventana, de mejor a peor.
     pub fn estimar(&self, b: &Blanqueada, primera: bool) -> Vec<Candidata> {
+        // La DFT tiene que ser la de esta ventana: cuadrada, de lado potencia de 2 y completa.
+        let dft = b.n.is_power_of_two() && b.n.checked_mul(b.n) == Some(b.potencia.len());
+        if !(b.coherente() && dft) {
+            return Vec::new();
+        }
         let q = &self.parametros;
         let g = &b.plano;
         let lp = self.mapa(b);
@@ -830,7 +869,7 @@ impl Estimador {
             }
         }
         v.sort_by(|a, b| b.magnitud.total_cmp(&a.magnitud));
-        v.truncate(q.candidatas + 2);
+        v.truncate(q.candidatas.saturating_add(2));
         let mut vistas: Vec<Candidata> = Vec::new();
         for c in &v {
             let c = self.verificar(g, c, 256);
@@ -853,6 +892,9 @@ impl Estimador {
 
 /// Mitad de tamaño, promediando de a cuatro píxeles.
 pub fn reducir(p: &PlanoY) -> PlanoY {
+    if !p.completo() {
+        return PlanoY::nuevo(0, 0);
+    }
     let (w, h) = (p.ancho / 2, p.alto / 2);
     let mut o = PlanoY::nuevo(w, h);
     for y in 0..h {
@@ -885,6 +927,10 @@ pub fn acumular(b: &Blanqueada, a: &Proyectiva, p: &Perfil) -> Option<Suma> {
 /// Lo mismo sumando varias ventanas iguales, una por cuadro. Las posiciones se calculan una sola vez.
 pub fn acumular_pila(v: &[Blanqueada], a: &Proyectiva, p: &Perfil) -> Option<Suma> {
     let g = &v.first()?.plano;
+    let igual = |b: &Blanqueada| (b.plano.ancho, b.plano.alto) == (g.ancho, g.alto);
+    if !v.iter().all(|b| b.coherente() && igual(b)) {
+        return None;
+    }
     let c = cobertura(a, g.ancho, g.alto)?;
     let planos: Vec<_> = v.iter().map(|b| (&b.plano, &b.luma)).collect();
     sumar_region(&planos, a, c, p)
@@ -1061,8 +1107,8 @@ impl Suma {
         let nf = dct::FRECUENCIAS_MEDIAS.len();
         let mut r = vec![0f32; ens.n_bits + 1];
         for tb in 0..M * M {
-            let x = (tb % M + px * TESELA_BLOQUES) % M;
-            let y = (tb / M + py * TESELA_BLOQUES) % M;
+            let x = (tb % M + px % M * TESELA_BLOQUES) % M;
+            let y = (tb / M + py % M * TESELA_BLOQUES) % M;
             let s = (y * M + x) * nf;
             for (f, v) in self.ranuras[tb * FRECUENCIAS..][..FRECUENCIAS]
                 .iter()

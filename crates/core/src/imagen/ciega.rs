@@ -45,7 +45,9 @@ pub fn umbral_ciego(llaves: usize, contenidos: usize) -> f64 {
 }
 
 fn hipotesis(llaves: usize, contenidos: usize) -> usize {
-    GEOMETRIAS_CIEGAS * VersionAlgoritmo::CIEGAS_CONTADAS * llaves * contenidos
+    (GEOMETRIAS_CIEGAS * VersionAlgoritmo::CIEGAS_CONTADAS)
+        .saturating_mul(llaves)
+        .saturating_mul(contenidos)
 }
 
 /// Una ventana de la copia ya blanqueada, con la transformación de copia a ventana.

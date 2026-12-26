@@ -101,6 +101,9 @@ pub(crate) fn cubicos(f: f32) -> [f32; 4] {
 /// Muestra bicúbica; `None` si el punto cae fuera del plano.
 #[inline]
 pub fn bicubica(p: &PlanoY, x: f64, y: f64) -> Option<f32> {
+    if !p.completo() {
+        return None;
+    }
     if !(x >= 0.0 && y >= 0.0 && x <= (p.ancho - 1) as f64 && y <= (p.alto - 1) as f64) {
         return None;
     }

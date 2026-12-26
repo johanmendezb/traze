@@ -41,7 +41,8 @@ fn probar(i: usize, q: u8, n: usize) -> [f64; 5] {
     let marcados: Vec<_> = (0..n)
         .map(|j| {
             let mut c = v.cuadro(j);
-            m.marcar_y(&mut c.datos[..y], cab.ancho, cab.alto, cab.rango);
+            m.marcar_y(&mut c.datos[..y], cab.ancho, cab.alto, cab.rango)
+                .expect("el plano es el del cuadro");
             c
         })
         .collect();

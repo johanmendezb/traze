@@ -37,7 +37,7 @@ pub fn umbral(llaves: usize) -> f64 {
 /// El modo informado también prueba las geometrías que encuentra la plantilla sin el original.
 fn hipotesis(llaves: usize) -> usize {
     let ciegas = VersionAlgoritmo::CIEGAS_CONTADAS * GEOMETRIAS_CIEGAS;
-    llaves * (VersionAlgoritmo::CONTADAS * GEOMETRIAS_MAXIMAS + ciegas)
+    llaves.saturating_mul(VersionAlgoritmo::CONTADAS * GEOMETRIAS_MAXIMAS + ciegas)
 }
 
 /// Detecta sobre imágenes decodificadas. `llaves` son la activa y las anteriores del cliente.
@@ -449,8 +449,21 @@ pub fn detectar_informado_forzado(
 ) -> Deteccion {
     let llaves = std::slice::from_ref(llave);
     let mut d = Detector::nuevo(sospechosa, original, contenido, llaves);
+    // Un rectángulo que no cabe en el original no se puede comparar.
+    let cabe = |inicio: usize, largo: usize, tope: u32| {
+        largo > 0
+            && inicio
+                .checked_add(largo)
+                .is_some_and(|f| f <= tope as usize)
+    };
+    let hay_copia = sospechosa.width() > 0 && sospechosa.height() > 0;
     for g in geometrias {
-        d.probar(*g);
+        if hay_copia
+            && cabe(g.dx, g.ancho, original.width())
+            && cabe(g.dy, g.alto, original.height())
+        {
+            d.probar(*g);
+        }
     }
     d.terminar()
 }

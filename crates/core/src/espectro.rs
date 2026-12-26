@@ -27,6 +27,8 @@ use crate::{
 };
 
 pub(crate) const MOSAICO_BLOQUES: usize = 32;
+/// Posiciones de carga que admite una tabla: muchas más que ranuras tiene el mosaico.
+const BITS_MAXIMOS: usize = 1 << 20;
 
 /// Tabla de ensanchado de un mosaico.
 pub struct Ensanchado {
@@ -65,7 +67,8 @@ impl Ensanchado {
         Self::armar(rng, n_bits, &PERFIL_V1, None)
     }
 
-    /// Una tabla con plantilla y la máscara de las versiones 2 y 3, para prototipos.
+    /// Una tabla con plantilla y la máscara de las versiones 2 y 3, para prototipos. `n_bits` se lleva al
+    /// rango de 1 a 2^20.
     pub fn con_plantilla(rng: Rng, n_bits: usize, p: &Plantilla) -> Self {
         Self::armar(rng, n_bits, &PERFIL_V2, Some(p))
     }
@@ -77,7 +80,7 @@ impl Ensanchado {
         perfil: &'static Perfil,
         plantilla: Option<&Plantilla>,
     ) -> Self {
-        assert!(n_bits > 0);
+        let n_bits = n_bits.clamp(1, BITS_MAXIMOS);
         let nf = dct::FRECUENCIAS_MEDIAS.len();
         let ranuras = MOSAICO_BLOQUES * MOSAICO_BLOQUES * nf;
         // Orden de prioridad: primero la ranura que un bloque plano activa (rango 0), luego las
@@ -135,7 +138,7 @@ impl Ensanchado {
         } else {
             tb
         };
-        (0..n).map(move |j| self.perfil.frecuencia(t, n, j))
+        (0..n.min(dct::FRECUENCIAS_MEDIAS.len())).map(move |j| self.perfil.frecuencia(t, n, j))
     }
 
     /// Patrón de píxeles de amplitud unitaria por coeficiente para cada bloque del mosaico y cada
@@ -194,6 +197,9 @@ pub(crate) fn estadisticas(y: &PlanoY, x0: usize, y0: usize) -> (f32, f32) {
 /// Reparto de cada bloque completo (orden de fila de bloques), con la amplitud ya limitada para
 /// que el error de la huella no pase del tope de la versión. El detector informado lo usa como peso.
 pub fn pesos_bloque(y: &PlanoY, perfil: &Perfil, fuerza: f32) -> Vec<Reparto> {
+    if !y.completo() {
+        return Vec::new();
+    }
     let (bw, bh) = (y.ancho / 8, y.alto / 8);
     let mut g = Vec::with_capacity(bw * bh);
     for by in 0..bh {
@@ -300,8 +306,12 @@ impl Agrandado {
     }
 }
 
-/// [`senal`] con celdas de `s` píxeles. La máscara se calcula sobre la imagen reducida.
+/// [`senal`] con celdas de `s` píxeles. La máscara se calcula sobre la imagen reducida. La señal es nula en
+/// los mismos casos que en [`senal`] y si la celda es 0 o no cabe en la imagen.
 pub fn senal_con_celda(y: &PlanoY, bits: &[i8], ens: &Ensanchado, s: usize) -> PlanoY {
+    if !y.completo() || bits.len() != ens.n_bits || s == 0 || s > y.ancho.min(y.alto) {
+        return PlanoY::nuevo(y.ancho, y.alto);
+    }
     if s == 1 {
         return senal(y, bits, ens, 1.0);
     }
@@ -319,9 +329,12 @@ pub fn senal_con_celda(y: &PlanoY, bits: &[i8], ens: &Ensanchado, s: usize) -> P
     d
 }
 
-/// Señal de la huella (plano a sumar a Y), ya modulada por la máscara.
+/// Señal de la huella (plano a sumar a Y), ya modulada por la máscara. Es nula si el plano no tiene todos
+/// sus datos o si `bits` no mide lo que la tabla de ensanchado.
 pub fn senal(y: &PlanoY, bits: &[i8], ens: &Ensanchado, fuerza: f32) -> PlanoY {
-    assert_eq!(bits.len(), ens.n_bits);
+    if !y.completo() || bits.len() != ens.n_bits {
+        return PlanoY::nuevo(y.ancho, y.alto);
+    }
     let pat = ens.patrones(bits);
     let g = pesos_bloque(y, ens.perfil, fuerza);
     let bw = y.ancho / 8;
@@ -399,8 +412,11 @@ impl Correlador {
         let bw = ancho / 8;
         let bh = pesos.len() / bw.max(1);
         let mut r = vec![0f32; self.ens.n_bits];
-        for by in dy.div_ceil(8)..bh.min((dy + residuo.alto) / 8) {
-            for bx in dx.div_ceil(8)..bw.min((dx + residuo.ancho) / 8) {
+        if !residuo.completo() {
+            return r;
+        }
+        for by in dy.div_ceil(8)..bh.min(dy.saturating_add(residuo.alto) / 8) {
+            for bx in dx.div_ceil(8)..bw.min(dx.saturating_add(residuo.ancho) / 8) {
                 let b = leer_bloque(residuo, bx * 8 - dx, by * 8 - dy);
                 let rep = pesos[by * bw + bx];
                 let tb = indice_mosaico(bx, by);

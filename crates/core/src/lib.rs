@@ -53,18 +53,45 @@ pub struct PlanoY {
     pub datos: Vec<f32>,
 }
 
+/// Píxeles que admite [`PlanoY::nuevo`]: unos 4 GiB, muy por encima de [`entrada::Limites`].
+const PIXELES_MAXIMOS: usize = 1 << 30;
+
 impl PlanoY {
+    /// Plano en cero. Un tamaño que no cabe en memoria da un plano vacío de `0 x 0` en lugar de un pánico.
     pub fn nuevo(ancho: usize, alto: usize) -> Self {
-        Self {
-            ancho,
-            alto,
-            datos: vec![0.0; ancho * alto],
+        match ancho.checked_mul(alto) {
+            Some(n) if n <= PIXELES_MAXIMOS => Self {
+                ancho,
+                alto,
+                datos: vec![0.0; n],
+            },
+            _ => Self {
+                ancho: 0,
+                alto: 0,
+                datos: Vec::new(),
+            },
         }
     }
 
-    /// Copia el rectángulo `ancho x alto` con esquina en `(x0, y0)`.
+    /// Los campos son públicos, así que los datos pueden no llegar a `ancho x alto`. Quien recibe un plano
+    /// de fuera lo comprueba antes de indexarlo.
+    pub(crate) fn cabe(&self) -> bool {
+        (self.ancho.checked_mul(self.alto)).is_some_and(|n| n <= self.datos.len())
+    }
+
+    /// [`Self::cabe`] y además tiene al menos un píxel.
+    pub(crate) fn completo(&self) -> bool {
+        self.ancho > 0 && self.alto > 0 && self.cabe()
+    }
+
+    /// Copia el rectángulo `ancho x alto` con esquina en `(x0, y0)`. Lo que queda fuera del plano se
+    /// descarta, y un plano sin píxeles o con datos cortos da un recorte vacío.
     pub fn recorte(&self, x0: usize, y0: usize, ancho: usize, alto: usize) -> Self {
-        assert!(x0 + ancho <= self.ancho && y0 + alto <= self.alto);
+        if !self.completo() {
+            return Self::nuevo(0, 0);
+        }
+        let (x0, y0) = (x0.min(self.ancho), y0.min(self.alto));
+        let (ancho, alto) = (ancho.min(self.ancho - x0), alto.min(self.alto - y0));
         let mut datos = Vec::with_capacity(ancho * alto);
         for y in y0..y0 + alto {
             datos.extend_from_slice(&self.datos[y * self.ancho + x0..][..ancho]);

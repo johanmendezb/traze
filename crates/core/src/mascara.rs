@@ -127,7 +127,7 @@ pub(crate) fn frecuencia_v1(tb: usize, n: usize, j: usize) -> usize {
     } else {
         FRECUENCIAS_MEDIAS.len()
     };
-    (tb + j) % m
+    (tb % m + j % m) % m
 }
 
 /// Versión 2: la `j`-ésima frecuencia que se activa en el bloque `t` de la tesela. No depende de
@@ -164,7 +164,7 @@ pub(crate) fn frecuencia_v4(t: usize, j: usize) -> usize {
 
 /// Posiciones activas en el bloque `tb` con `n` activos (versión 1).
 pub fn activos(tb: usize, n: usize) -> impl Iterator<Item = usize> {
-    (0..n).map(move |j| frecuencia_v1(tb, n, j))
+    (0..n.min(FRECUENCIAS_MEDIAS.len())).map(move |j| frecuencia_v1(tb, n, j))
 }
 
 /// Factor de ganancia por coeficiente para un bloque DCT en la posición `bloque_mosaico` del

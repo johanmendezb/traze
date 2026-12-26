@@ -41,7 +41,7 @@ const ANCLAS: usize = 5;
 pub(crate) const HIPOTESIS: usize = INTENTOS.len() * ciego::VERSIONES.len() + ciego::HIPOTESIS;
 
 pub fn umbral(llaves: usize) -> f64 {
-    ecc::umbral(HIPOTESIS * llaves)
+    ecc::umbral(HIPOTESIS.saturating_mul(llaves))
 }
 
 /// Lo que se halló al comparar con el original, para medir la sincronía.

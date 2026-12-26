@@ -63,7 +63,7 @@ fn baldosa(b: &PlanoY, rango_x: usize, rango_y: usize) -> (usize, usize, usize, 
 /// Error cuadrático medio de `b` contra `a` en cada desplazamiento `(dx, dy)` que la deja entera
 /// dentro, de menor a mayor. Devuelve los `k` mejores.
 pub(crate) fn mapa_error(a: &PlanoY, b: &PlanoY, k: usize) -> Vec<(f64, (usize, usize))> {
-    if b.ancho > a.ancho || b.alto > a.alto {
+    if !a.completo() || !b.completo() || b.ancho > a.ancho || b.alto > a.alto {
         return Vec::new();
     }
     let (rx, ry) = (a.ancho - b.ancho, a.alto - b.alto);

@@ -34,6 +34,12 @@
 - El detector a ciegas ya no se detiene cuando un giro de 90 grados deja un punto un ulp fuera de la copia. No cambia
   ningún puntaje. Lo encontró la prueba de imágenes extremas.
 
+### Entradas imposibles en `traze-core`
+- Ninguna función pública entra en pánico con tamaños 0, 1 o enormes, datos más cortos que las dimensiones,
+  índices fuera de rango o JSON muy anidado. Devuelven un resultado vacío, `None`, `NaN` o un error. El recorte de un
+  plano descarta lo que queda fuera. No cambia ningún puntaje ni la huella que se escribe.
+- `video::Marcador::marcar_y` devuelve un error si el plano no mide ancho por alto, en lugar de detenerse.
+
 ### Superficie pública de `traze-core`
 - Lo que no usan otros crates ni las pruebas de integración pasó a ser interno. Se quitaron además tres funciones que no
   usaba nadie (`VersionAlgoritmo::es_ciega`, `Complejo::norma` y `Geometria::escala`), y lo que solo usaban las pruebas

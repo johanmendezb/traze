@@ -77,12 +77,17 @@ mod lector {
     struct Lector<'a> {
         b: &'a [u8],
         i: usize,
+        hondo: usize,
     }
+
+    /// Listas y objetos anidados que se aceptan. Sin tope, un texto con miles de corchetes agota la pila.
+    const PROFUNDIDAD_MAXIMA: usize = 128;
 
     pub fn leer(t: &str) -> Result<Valor, String> {
         let mut l = Lector {
             b: t.as_bytes(),
             i: 0,
+            hondo: 0,
         };
         let v = l.valor()?;
         l.blancos();
@@ -110,6 +115,15 @@ mod lector {
             self.pasar(c).is_ok()
         }
         fn valor(&mut self) -> Result<Valor, String> {
+            if self.hondo == PROFUNDIDAD_MAXIMA {
+                return Err("demasiados niveles".into());
+            }
+            self.hondo += 1;
+            let v = self.valor_aqui();
+            self.hondo -= 1;
+            v
+        }
+        fn valor_aqui(&mut self) -> Result<Valor, String> {
             self.blancos();
             for (t, v) in [
                 ("null", Valor::Nulo),
@@ -281,6 +295,35 @@ mod pruebas {
         }
         assert_eq!(numero(f64::NEG_INFINITY), "null");
         assert_eq!(leer(&numero(6.25)).unwrap(), Valor::Numero(6.25));
+    }
+
+    #[test]
+    fn el_anidamiento_tiene_tope() {
+        for t in ["[", "{\"a\":"] {
+            assert!(leer(&t.repeat(2_000_000)).is_err());
+        }
+        assert!(leer(&format!("{}{}", "[".repeat(100), "]".repeat(100))).is_ok());
+    }
+
+    /// Ninguna regla rara del esquema ni valor de otro tipo entra en pánico.
+    #[test]
+    fn validar_no_entra_en_panico() {
+        for e in [
+            "{}",
+            "[]",
+            "1",
+            "{\"type\":5}",
+            "{\"required\":[1]}",
+            "{\"properties\":[]}",
+            "{\"$ref\":\"#\"}",
+            "{\"items\":{\"$ref\":\"#/x\"}}",
+            "{\"enum\":{}}",
+        ] {
+            let e = leer(e).unwrap();
+            for v in ["null", "[1,2]", "{\"a\":1}", "\"x\""] {
+                let _ = validar(&leer(v).unwrap(), &e);
+            }
+        }
     }
 
     #[test]

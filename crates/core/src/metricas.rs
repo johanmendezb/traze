@@ -2,9 +2,16 @@
 
 use crate::PlanoY;
 
-/// PSNR en dB para señales de 8 bits. Infinito si los planos son iguales.
+/// Las dos medidas solo tienen sentido entre planos del mismo tamaño y con todos sus datos.
+fn comparables(a: &PlanoY, b: &PlanoY) -> bool {
+    (a.ancho, a.alto) == (b.ancho, b.alto) && a.cabe() && b.cabe()
+}
+
+/// PSNR en dB para señales de 8 bits. Infinito si los planos son iguales y NaN si no se pueden comparar.
 pub fn psnr(a: &PlanoY, b: &PlanoY) -> f64 {
-    assert_eq!((a.ancho, a.alto), (b.ancho, b.alto));
+    if !comparables(a, b) {
+        return f64::NAN;
+    }
     let (mut s, mut n) = (0f64, 0usize);
     for (x, y) in a.datos.iter().zip(&b.datos) {
         if x.is_finite() && y.is_finite() {
@@ -49,8 +56,11 @@ fn filtrar(d: &[f64], w: usize, h: usize) -> (Vec<f64>, usize, usize) {
 }
 
 /// SSIM de Wang y otros: ventana gaussiana 11x11 con sigma 1,5, K1 = 0,01, K2 = 0,03, L = 255.
+/// NaN si los planos no se pueden comparar.
 pub fn ssim(a: &PlanoY, b: &PlanoY) -> f64 {
-    assert_eq!((a.ancho, a.alto), (b.ancho, b.alto));
+    if !comparables(a, b) {
+        return f64::NAN;
+    }
     let (w, h) = (a.ancho, a.alto);
     if w < 11 || h < 11 {
         return if a == b { 1.0 } else { 0.0 };

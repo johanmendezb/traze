@@ -39,6 +39,12 @@ fn a_u8(v: f32) -> u8 {
 
 /// Rearma la imagen RGB8 con la Y marcada.
 pub fn unir(y: &PlanoY, cb: &[f32], cr: &[f32]) -> image::RgbImage {
+    // Sin todos los datos, o con lados que `image` no admite, no hay imagen que armar.
+    let lado = |v: usize| u32::try_from(v).is_ok();
+    let n = y.ancho.saturating_mul(y.alto);
+    if !(y.cabe() && lado(y.ancho) && lado(y.alto) && cb.len() >= n && cr.len() >= n) {
+        return image::RgbImage::new(0, 0);
+    }
     let mut out = image::RgbImage::new(y.ancho as u32, y.alto as u32);
     for (i, p) in out.pixels_mut().enumerate() {
         let (yy, b, r) = (y.datos[i], cb[i] - 128.0, cr[i] - 128.0);

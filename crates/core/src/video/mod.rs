@@ -41,6 +41,11 @@ impl Clip for Parejo<'_> {
 
     fn luma(&mut self, i: usize) -> Resultado<PlanoY> {
         let p = self.clip.luma(i)?;
+        if !p.completo() {
+            return Err(Error::Dimensiones(
+                "un cuadro del clip no tiene todos sus píxeles".into(),
+            ));
+        }
         if *self.lados.get_or_insert((p.ancho, p.alto)) != (p.ancho, p.alto) {
             return Err(Error::Dimensiones(
                 "los cuadros del clip no miden lo mismo".into(),

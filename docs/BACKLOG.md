@@ -384,7 +384,7 @@ HTTP, cobertura.
 ### E9-H05. Integración y cobertura (H6)
 - [ ] E9-T019 (S) Prueba de punta a punta: synth, embed CLI, ataque, detect HTTP. Dep: E6-T013. Hecho: en verde en la CI. Hecha en `crates/cli/tests/servicio.rs`. Falta verla en la CI de GitHub.
 - [ ] E9-T020 (S) Medición de cobertura con la instrumentación de `rustc` (`-C instrument-coverage`) y `llvm-profdata` del toolchain. Hecho: informe en la CI; `traze-core` ≥85 % de líneas.
-- [ ] E9-T021 (S) Pruebas de pánico: ninguna función pública de `core` entra en pánico con entradas válidas en tipo. Hecho: propiedades sobre las funciones públicas.
+- [x] E9-T021 (S) Pruebas de pánico: ninguna función pública de `core` entra en pánico con entradas válidas en tipo. Hecho: propiedades sobre las funciones públicas. En `crates/core/tests/panico.rs` y `json.rs`.
 
 ---
 

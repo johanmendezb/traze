@@ -142,8 +142,11 @@ impl Codigo {
         }
     }
 
-    /// Valor ±1 del comprador `j` en la posición `i`.
+    /// Valor ±1 del comprador `j` en la posición `i`, o 0 si no existe.
     pub fn valor(&self, j: usize, i: usize) -> f32 {
+        if j >= PALABRAS || i >= LONGITUD {
+            return 0.0;
+        }
         let b = self.palabras[i / 8 * PALABRAS + j] >> (i % 8) & 1;
         2.0 * b as f32 - 1.0
     }
@@ -203,7 +206,10 @@ impl Codigo {
         culpables: &[usize],
         hipotesis: usize,
     ) -> Vec<(usize, f64)> {
-        let t = ecc::umbral(hipotesis * CONJUNTOS);
+        if suaves.len() != LONGITUD {
+            return Vec::new();
+        }
+        let t = ecc::umbral(hipotesis.saturating_mul(CONJUNTOS));
         let mut todos = culpables.to_vec();
         let mut nuevos = Vec::new();
         while !todos.is_empty() && todos.len() < COLUDIDOS_MAXIMOS {
@@ -227,6 +233,9 @@ impl Codigo {
     /// Puntajes sin cota una vez quitado lo que explican los culpables reales. El benchmark comprueba con
     /// esto que los inocentes siguen normalizados al buscar más coludidos.
     pub fn puntajes_sin_cota_tras(&self, suaves: &[f32], culpables: &[usize]) -> Option<Vec<f64>> {
+        if suaves.len() != LONGITUD {
+            return None;
+        }
         self.puntajes_sin_cota(&self.residuo(suaves, culpables))
     }
 
@@ -272,7 +281,7 @@ fn cota_varianza(p: f64) -> f64 {
 
 /// Cota para el puntaje de un coludido hallado en [`Codigo::siguientes`].
 pub(crate) fn cota_falsa_siguiente(puntaje: f64, hipotesis: usize) -> f64 {
-    ecc::cota_falsa(puntaje, hipotesis * CONJUNTOS)
+    ecc::cota_falsa(puntaje, hipotesis.saturating_mul(CONJUNTOS))
 }
 
 /// Palabra que se embebe para el comprador `indice` en cada versión.

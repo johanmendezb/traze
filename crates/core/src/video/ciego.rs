@@ -58,7 +58,7 @@ pub(crate) const HIPOTESIS: usize = SITIOS * ciego::FINALISTAS * FASES * VERSION
 
 /// Umbral del modo ciego en video.
 pub fn umbral(llaves: usize, contenidos: usize) -> f64 {
-    ecc::umbral(HIPOTESIS * llaves * contenidos)
+    ecc::umbral(HIPOTESIS.saturating_mul(llaves).saturating_mul(contenidos))
 }
 
 /// Hasta `k` cuadros repartidos por todo el clip. Los primeros 5 y los primeros 20 también lo están.
@@ -356,6 +356,7 @@ pub fn detectar(
 /// Coeficientes de cada uno de los `n` cuadros en la geometría sin cambios, para estudiar con muchas llaves
 /// el puntaje acumulado de un mismo clip (`Suma::suaves` con cada tabla).
 pub fn sumas_por_cuadro(copia: &mut dyn Clip, n: usize) -> Resultado<Vec<Suma>> {
+    let copia = &mut Parejo::nuevo(copia);
     let mut l = Lectura::nueva(copia);
     let Some(p) = l.pila(0, 0, n)? else {
         return Ok(Vec::new());
