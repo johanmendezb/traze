@@ -35,6 +35,7 @@ materializados se anotan con fecha y lo que se hizo. Los IDs son fijos.
 | R-27 | Resultados no reproducibles entre máquinas por flotantes y SIMD | H1, H7 | Media | Alto | Doradas distintas entre x86_64 y aarch64 | Doradas sobre el camino escalar; tolerancia documentada para el SIMD |
 | R-28 | Benchmark completo demasiado lento para correr al cerrar cada hito | H3 en adelante | Media | Medio | Corrida completa >2 h | Paralelismo por prueba, corrida completa semanal en la CI |
 | R-29 | Una coalición de dos con copias de formato 1 o 2 fabrica una acusación falsa, porque el código es público | H5, H8 | Cerrado | Alto | Una acusación con formato 1 o 2 | Cerrado el 2026-12-25: el detector ya no los lee (DEC-029) y una prueba repite el ataque de dos compradores con 0 acusaciones |
+| R-30 | La compresión fuerte de video borra la huella | H5, H6 | Alta | Alto | Fila de AV1 en calidad baja fuera de meta | Sin mitigación probada. Se documenta el límite |
 
 ## Revisión al cerrar H1 (2026-12-23)
 
@@ -86,3 +87,17 @@ materializados se anotan con fecha y lo que se hizo. Los IDs son fijos.
   sola normalización por la energía de la suma (DEC-008).
 - **Códecs reales**: no se ha probado H.264 ni AV1, que quitan detalle de otra forma que el JPEG por cuadro. Tampoco
   zoom ni recorte que cambien durante el clip. Queda para H5 y H6.
+
+## Revisión parcial de H5 (2026-12-26)
+
+El hito sigue abierto. Cifras en la [nota de H5](notas/H5.md).
+
+- **R-06**: no se materializó, pero el margen es corto. En pantalla y mensajería el peor inocente fue 6,64 σ con umbral de
+  6,78 σ.
+- **R-07**: sin medir. Falta la velocidad.
+- **R-16**: no se materializó en la simulación. Las filas de captura dan 100,00 % a ciegas.
+- **R-17**: sigue abierto. No hay fotos reales.
+- **R-18**: AV1 va en un trabajo aparte de la CI. Falta comprobar su tiempo en GitHub.
+- **R-30**: se materializó. Con cuantizador 180 de rav1e el acierto es 11,70 % a ciegas y 22,33 % con el original, con 0
+  falsas. H.264 no se ha probado.
+
