@@ -18,7 +18,7 @@ pub fn cadena(t: &str) -> String {
 }
 
 /// Número, o `null` si no es finito.
-pub fn numero(v: f64) -> String {
+pub(crate) fn numero(v: f64) -> String {
     if v.is_finite() {
         format!("{v}")
     } else {
@@ -33,6 +33,7 @@ pub use lector::{leer, validar, Valor};
 mod lector {
     /// Los objetos conservan el orden.
     #[derive(Clone, Debug, PartialEq)]
+    #[non_exhaustive]
     pub enum Valor {
         Nulo,
         Logico(bool),

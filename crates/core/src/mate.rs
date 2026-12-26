@@ -29,16 +29,16 @@ pub fn seno_coseno(x: f64) -> (f64, f64) {
     }
 }
 
-pub fn seno(x: f64) -> f64 {
+pub(crate) fn seno(x: f64) -> f64 {
     seno_coseno(x).0
 }
 
-pub fn coseno(x: f64) -> f64 {
+pub(crate) fn coseno(x: f64) -> f64 {
     seno_coseno(x).1
 }
 
 /// Logaritmo natural para `x` normal y positivo.
-pub fn ln(x: f64) -> f64 {
+pub(crate) fn ln(x: f64) -> f64 {
     let bits = x.to_bits();
     let mut e = ((bits >> 52) & 0x7FF) as i64 - 1023;
     let mut m = f64::from_bits((bits & 0x000F_FFFF_FFFF_FFFF) | (1023u64 << 52));

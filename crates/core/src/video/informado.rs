@@ -38,7 +38,7 @@ const INTENTOS: [usize; 3] = [6, 20, 40];
 const ANCLAS: usize = 5;
 
 /// Hipótesis por llave: una geometría y tres intentos con cada versión, más las del modo ciego.
-pub const HIPOTESIS: usize = INTENTOS.len() * ciego::VERSIONES.len() + ciego::HIPOTESIS;
+pub(crate) const HIPOTESIS: usize = INTENTOS.len() * ciego::VERSIONES.len() + ciego::HIPOTESIS;
 
 pub fn umbral(llaves: usize) -> f64 {
     ecc::umbral(HIPOTESIS * llaves)

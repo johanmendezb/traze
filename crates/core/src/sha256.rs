@@ -158,7 +158,7 @@ impl Hmac {
 }
 
 /// HMAC-SHA256 con llave de cualquier longitud.
-pub fn hmac_sha256(llave: &[u8], mensaje: &[u8]) -> [u8; 32] {
+pub(crate) fn hmac_sha256(llave: &[u8], mensaje: &[u8]) -> [u8; 32] {
     Hmac::nuevo(llave).firmar(mensaje)
 }
 

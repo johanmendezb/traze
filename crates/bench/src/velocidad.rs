@@ -37,12 +37,7 @@ pub fn medir_12mp(semilla: u64, rapido: bool) -> Tiempos {
     let rgb = traze_synth::imagen(Escena::Mezcla, 4000, 3000, &mut rng);
     let contenido = IdContenido::de_bytes(rgb.as_raw());
     let llave = llave_prueba(&mut rng);
-    let pedido = capas::PedidoMarca {
-        token: TokenComprador("7".into()),
-        contenido,
-        texto_visible: None,
-        con_metadatos: false,
-    };
+    let pedido = capas::PedidoMarca::nuevo(TokenComprador("7".into()), contenido);
     let din = image::DynamicImage::ImageRgb8(rgb.clone());
     // De RGB8 a RGB8: copia de entrada, luminancia, máscara, huella y suma de vuelta a RGB.
     let embebido_ms = medir(9, || capas::marcar_imagen(&din, &pedido, &llave));

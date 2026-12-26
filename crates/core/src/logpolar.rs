@@ -3,11 +3,11 @@
 
 /// Mapa de `radios x angulos` celdas sobre media circunferencia (la magnitud de la DFT de una señal
 /// real es simétrica). La fila `i` es el radio `r0 * exp(i * paso)`.
-pub struct LogPolar {
-    pub radios: usize,
+pub(crate) struct LogPolar {
+    pub(crate) radios: usize,
     pub angulos: usize,
-    pub r0: f64,
-    pub paso: f64,
+    pub(crate) r0: f64,
+    pub(crate) paso: f64,
     /// Cada fila guarda sus `angulos` celdas dos veces seguidas: un giro es un corrimiento sin
     /// partir la fila.
     pub datos: Vec<f32>,
@@ -16,7 +16,7 @@ pub struct LogPolar {
 impl LogPolar {
     /// `mag` es la magnitud de una DFT de `n x n`, con la frecuencia cero en el índice 0. `r0` va en
     /// ciclos por píxel. Interpola bilineal.
-    pub fn remuestrear(
+    pub(crate) fn remuestrear(
         mag: &[f32],
         n: usize,
         r0: f64,
@@ -57,7 +57,7 @@ impl LogPolar {
     }
 
     /// Celda (radio, ángulo) de una frecuencia, sin redondear. El ángulo va módulo media vuelta.
-    pub fn celda(&self, u: f64, v: f64) -> (f64, f64) {
+    pub(crate) fn celda(&self, u: f64, v: f64) -> (f64, f64) {
         let r = ((u * u + v * v).sqrt() / self.r0).ln() / self.paso;
         let a = v.atan2(u).rem_euclid(std::f64::consts::PI);
         (r, a / std::f64::consts::PI * self.angulos as f64)

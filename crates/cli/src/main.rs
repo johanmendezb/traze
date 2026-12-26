@@ -491,18 +491,16 @@ fn correr(cli: Cli) -> Result<ExitCode, Falla> {
                 return Ok(ExitCode::SUCCESS);
             }
             let extension = salida.extension().and_then(|e| e.to_str()).unwrap_or("");
-            let pedido = PedidoArchivo {
-                token,
-                visible,
-                posicion: match posicion {
-                    Banda::Abajo => Posicion::Abajo,
-                    Banda::Centro => Posicion::Centro,
-                    Banda::Arriba => Posicion::Arriba,
-                },
-                invisible: !sin_invisible,
-                metadatos,
-                formato: Some(Formato::de_nombre(extension).map_err(|e| e.to_string())?),
+            let mut pedido = PedidoArchivo::nuevo(token);
+            pedido.visible = visible;
+            pedido.posicion = match posicion {
+                Banda::Abajo => Posicion::Abajo,
+                Banda::Centro => Posicion::Centro,
+                Banda::Arriba => Posicion::Arriba,
             };
+            pedido.invisible = !sin_invisible;
+            pedido.metadatos = metadatos;
+            pedido.formato = Some(Formato::de_nombre(extension).map_err(|e| e.to_string())?);
             let m = archivo::marcar(&leer(&entrada)?, &pedido, &llave, &Limites::default())
                 .map_err(|e| format!("no se pudo marcar {}: {e}", entrada.display()))?;
             std::fs::write(&salida, &m.bytes).map_err(|e| {

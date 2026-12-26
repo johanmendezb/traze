@@ -242,8 +242,8 @@ struct Resultado<'a> {
 
 fn nombre(m: Modo) -> &'static str {
     match m {
-        Modo::Ciego => "ciego",
         Modo::Informado => "informado",
+        _ => "ciego",
     }
 }
 

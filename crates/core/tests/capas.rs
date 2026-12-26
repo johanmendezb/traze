@@ -145,10 +145,8 @@ fn webp_sin_metadatos_y_cambio_de_formato() {
 /// Un PNG de pocos bytes que declara muchos píxeles se rechaza por la cabecera, antes de inflarlo.
 #[test]
 fn bomba_de_descompresion() {
-    let l = Limites {
-        pixeles: 1_000_000,
-        ..Limites::default()
-    };
+    let mut l = Limites::default();
+    l.pixeles = 1_000_000;
     let img = image::DynamicImage::new_rgb8(4000, 4000);
     let b = codificar(&img, Formato::Png).unwrap();
     assert!(b.len() < 500_000, "{}", b.len());

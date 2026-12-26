@@ -18,9 +18,9 @@ use crate::{
 };
 
 /// Lado de la tesela, en bloques de 8x8.
-pub const TESELA_BLOQUES: usize = 8;
+pub(crate) const TESELA_BLOQUES: usize = 8;
 /// Lado de la tesela, en píxeles.
-pub const TESELA: usize = 8 * TESELA_BLOQUES;
+pub(crate) const TESELA: usize = 8 * TESELA_BLOQUES;
 /// Peso relativo de la `j`-ésima frecuencia activa de un bloque en el patrón esperado. Los bloques
 /// planos solo activan la primera; los texturizados, hasta seis.
 const PESOS: [f32; 6] = [1.0, 0.6, 0.45, 0.3, 0.2, 0.1];
@@ -38,7 +38,7 @@ pub struct Plantilla {
 pub struct Pico {
     pub u: f64,
     pub v: f64,
-    pub peso: f32,
+    pub(crate) peso: f32,
 }
 
 impl Plantilla {
@@ -57,7 +57,7 @@ impl Plantilla {
         )
     }
 
-    pub fn nueva(mut rng: Rng, perfil: &'static Perfil) -> Self {
+    pub(crate) fn nueva(mut rng: Rng, perfil: &'static Perfil) -> Self {
         const N: usize = TESELA_BLOQUES;
         let mut piloto = [false; N * N];
         for gy in 0..N / 2 {
@@ -82,16 +82,16 @@ impl Plantilla {
     }
 
     /// `t` es la posición del bloque dentro de la tesela, en orden de fila.
-    pub fn es_piloto(&self, t: usize) -> bool {
+    pub(crate) fn es_piloto(&self, t: usize) -> bool {
         self.piloto[t]
     }
 
-    pub fn signo(&self, t: usize, f: usize) -> f32 {
+    pub(crate) fn signo(&self, t: usize, f: usize) -> f32 {
         self.signos[t * dct::FRECUENCIAS_MEDIAS.len() + f]
     }
 
     /// Una tesela en píxeles, con el reparto de amplitudes de un bloque típico.
-    pub fn patron(&self) -> Vec<f32> {
+    pub(crate) fn patron(&self) -> Vec<f32> {
         let mut p = vec![0f32; TESELA * TESELA];
         for t in (0..self.piloto.len()).filter(|t| self.piloto[*t]) {
             let (bx, by) = (t % TESELA_BLOQUES, t / TESELA_BLOQUES);

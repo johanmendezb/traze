@@ -25,16 +25,17 @@ const DOMINIO: &[u8] = b"traze/derivacion";
 
 /// Para qué se usa una semilla. Cada propósito tiene su etiqueta de dominio fija.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Proposito {
+pub(crate) enum Proposito {
     Espectro,
     Plantilla,
     Tardos,
 }
 
 impl Proposito {
-    pub const TODOS: [Self; 3] = [Self::Espectro, Self::Plantilla, Self::Tardos];
+    #[cfg(test)]
+    pub(crate) const TODOS: [Self; 3] = [Self::Espectro, Self::Plantilla, Self::Tardos];
 
-    pub fn etiqueta(self) -> &'static str {
+    pub(crate) fn etiqueta(self) -> &'static str {
         match self {
             Self::Espectro => "traze/espectro",
             Self::Plantilla => "traze/plantilla",
@@ -44,7 +45,7 @@ impl Proposito {
 }
 
 /// Largo de la referencia que va en los metadatos.
-pub const REFERENCIA_BYTES: usize = 16;
+pub(crate) const REFERENCIA_BYTES: usize = 16;
 /// Dominio aparte del de las semillas: la referencia se publica y no puede decir nada de ellas.
 const DOMINIO_REFERENCIA: &[u8] = b"traze/referencia";
 /// Cabecera del archivo de llave. Cambia si cambia el formato.
@@ -105,7 +106,11 @@ impl LlaveCliente {
 
     /// Referencia opaca de un comprador en un archivo, para los metadatos (DEC-010). Sin la llave no se
     /// puede ligar a un comprador ni a otra copia suya.
-    pub fn referencia(&self, contenido: &IdContenido, indice: u16) -> [u8; REFERENCIA_BYTES] {
+    pub(crate) fn referencia(
+        &self,
+        contenido: &IdContenido,
+        indice: u16,
+    ) -> [u8; REFERENCIA_BYTES] {
         let mut m = vec![DOMINIO_REFERENCIA.len() as u8];
         m.extend_from_slice(DOMINIO_REFERENCIA);
         m.push(self.id.0);
@@ -150,7 +155,7 @@ impl LlaveCliente {
     }
 
     /// Semilla de 32 bytes para (versión, id de llave, contenido, propósito).
-    pub fn derivar(
+    pub(crate) fn derivar(
         &self,
         version: VersionAlgoritmo,
         contenido: &IdContenido,
@@ -169,7 +174,7 @@ impl LlaveCliente {
     }
 
     /// Generador sembrado con [`Self::derivar`].
-    pub fn rng(&self, v: VersionAlgoritmo, c: &IdContenido, p: Proposito) -> Rng {
+    pub(crate) fn rng(&self, v: VersionAlgoritmo, c: &IdContenido, p: Proposito) -> Rng {
         Rng::desde_bytes(self.derivar(v, c, p))
     }
 }

@@ -58,6 +58,8 @@ impl From<Error> for Fallo {
                 "No se pudo leer la imagen.",
             ),
             Error::NoImplementado(_) | Error::VersionDesconocida(_) => Self::interno(),
+            // `Error` es `#[non_exhaustive]`: una variante nueva responde sin detalles hasta que se clasifique.
+            _ => Self::interno(),
         }
     }
 }

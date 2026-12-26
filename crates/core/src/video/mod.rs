@@ -8,7 +8,7 @@ pub mod ciego;
 pub mod informado;
 pub mod marcar;
 pub mod png;
-pub mod sincronia;
+pub(crate) mod sincronia;
 pub mod y4m;
 
 pub use marcar::Marcador;

@@ -12,19 +12,19 @@ pub mod acusar;
 pub mod afin;
 pub mod archivo;
 pub mod capas;
-pub mod carga;
+pub(crate) mod carga;
 pub mod ciego;
 pub mod color;
 pub mod dct;
 pub mod ecc;
 pub mod entrada;
-pub mod error;
+pub(crate) mod error;
 pub mod espectro;
-pub mod fft;
+pub(crate) mod fft;
 pub mod imagen;
 pub mod json;
 pub mod llaves;
-pub mod logpolar;
+pub(crate) mod logpolar;
 pub mod mascara;
 pub mod mate;
 pub mod metadatos;
@@ -34,7 +34,7 @@ pub mod proyectiva;
 #[cfg(any(test, feature = "arnes"))]
 pub mod prueba;
 pub mod registro;
-pub mod remuestreo;
+pub(crate) mod remuestreo;
 pub mod respuesta;
 pub mod rng;
 pub mod sha256;
@@ -75,6 +75,7 @@ impl PlanoY {
 
 /// Modo de detección.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Modo {
     /// Sin original: se realinea con la plantilla de Fourier y el mosaico.
     Ciego,

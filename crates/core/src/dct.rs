@@ -9,7 +9,7 @@ use std::sync::OnceLock;
 pub type Bloque = [f32; 64];
 
 /// Tabla `C[k][n] = a(k) cos((2n + 1) k pi / 16)`, con `a(0) = sqrt(1/8)` y `a(k) = sqrt(2/8)`.
-pub fn tabla() -> &'static [[f32; 8]; 8] {
+pub(crate) fn tabla() -> &'static [[f32; 8]; 8] {
     static T: OnceLock<[[f32; 8]; 8]> = OnceLock::new();
     T.get_or_init(|| {
         let mut t = [[0f32; 8]; 8];
@@ -82,7 +82,7 @@ pub fn inversa(co: &Bloque) -> Bloque {
 }
 
 /// Función base del coeficiente de índice `k` (orden de fila) en el dominio de píxeles.
-pub fn base(k: usize) -> Bloque {
+pub(crate) fn base(k: usize) -> Bloque {
     let c = tabla();
     let (u, v) = (k % 8, k / 8);
     let mut b = [0f32; 64];
@@ -101,7 +101,7 @@ pub fn base(k: usize) -> Bloque {
 /// píxel, por debajo del límite de Nyquist que deja una escala de 0,5x (1/4), y las más bajas
 /// (DC, (1,0) y (0,1)) quedan fuera porque se ven como manchas. El orden importa: los bloques
 /// planos solo usan las primeras, que son las que mejor sobreviven a JPEG (ver `mascara`).
-pub const FRECUENCIAS_MEDIAS: &[usize] = &[
+pub(crate) const FRECUENCIAS_MEDIAS: &[usize] = &[
     2,  // (2,0), paso 10 en calidad 50
     9,  // (1,1), 12
     17, // (1,2), 13

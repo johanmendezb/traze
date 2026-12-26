@@ -4,6 +4,7 @@
 use crate::{Error, Resultado};
 
 #[derive(Clone, Copy, Debug)]
+#[non_exhaustive]
 pub struct Limites {
     pub bytes: u64,
     pub lado: u32,
@@ -34,7 +35,7 @@ impl Limites {
         Ok(())
     }
 
-    pub fn comprobar_lados(&self, ancho: u64, alto: u64) -> Resultado<()> {
+    pub(crate) fn comprobar_lados(&self, ancho: u64, alto: u64) -> Resultado<()> {
         let lado = self.lado as u64;
         if ancho > lado || alto > lado || ancho * alto > self.pixeles {
             return Err(Error::Limite(format!(
@@ -45,7 +46,7 @@ impl Limites {
         Ok(())
     }
 
-    pub fn comprobar_cuadros(&self, n: u64) -> Resultado<()> {
+    pub(crate) fn comprobar_cuadros(&self, n: u64) -> Resultado<()> {
         if n > self.cuadros {
             return Err(Error::Limite(format!(
                 "el clip pasa de {} cuadros",
@@ -94,7 +95,7 @@ pub fn comprobar_cabecera(bytes: &[u8], limites: &Limites) -> Resultado<(u32, u3
 }
 
 /// Decodifica una imagen PNG, JPEG o WebP dentro de los límites.
-pub fn decodificar(bytes: &[u8], limites: &Limites) -> Resultado<image::DynamicImage> {
+pub(crate) fn decodificar(bytes: &[u8], limites: &Limites) -> Resultado<image::DynamicImage> {
     comprobar_cabecera(bytes, limites)?;
     // Hasta 8 bytes por píxel (RGBA de 16 bits) más margen de trabajo del decodificador.
     Ok(lector(bytes, limites, limites.pixeles * 8 + (64 << 20))?.decode()?)

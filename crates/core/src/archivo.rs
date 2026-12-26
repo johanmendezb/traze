@@ -15,6 +15,7 @@ use crate::{
 const CALIDAD_JPEG: u8 = 95;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Formato {
     Png,
     Jpeg,
@@ -74,6 +75,7 @@ pub fn codificar(img: &image::DynamicImage, f: Formato) -> Resultado<Vec<u8>> {
 
 /// Qué capas escribir y para quién.
 #[derive(Clone, Debug)]
+#[non_exhaustive]
 pub struct PedidoArchivo {
     pub token: TokenComprador,
     /// Texto de la capa visible. `None` la omite.
@@ -161,6 +163,7 @@ pub fn marcar(
 
 /// Contra qué se compara la copia.
 #[derive(Clone, Copy, Debug)]
+#[non_exhaustive]
 pub enum Referencia<'a> {
     /// Los bytes del original que se marcó.
     Original(&'a [u8]),

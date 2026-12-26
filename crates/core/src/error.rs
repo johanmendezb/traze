@@ -1,6 +1,7 @@
 use std::fmt;
 
 #[derive(Debug)]
+#[non_exhaustive]
 pub enum Error {
     /// Función del esqueleto que aún no tiene lógica (épica pendiente).
     NoImplementado(&'static str),

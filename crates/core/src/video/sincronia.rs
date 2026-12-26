@@ -9,11 +9,11 @@ use crate::{registro::Geometria, PlanoY};
 
 const CX: usize = 16;
 const CY: usize = 9;
-pub const CELDAS: usize = CX * CY;
-pub type Rasgo = [f32; CELDAS];
+pub(crate) const CELDAS: usize = CX * CY;
+pub(crate) type Rasgo = [f32; CELDAS];
 
 /// Imagen integral de un cuadro reducido, para promediar cualquier rectángulo en pocas operaciones.
-pub struct Miniatura {
+pub(crate) struct Miniatura {
     ancho: usize,
     alto: usize,
     /// Tamaño del cuadro completo.
@@ -26,7 +26,7 @@ pub struct Miniatura {
 const LADO: usize = 160;
 
 impl Miniatura {
-    pub fn nueva(p: &PlanoY) -> Self {
+    pub(crate) fn nueva(p: &PlanoY) -> Self {
         let q = p.ancho.max(p.alto).div_ceil(LADO);
         let (w, h) = (p.ancho.div_ceil(q), p.alto.div_ceil(q));
         // El último bloque de cada eje puede ser más corto: la suma se guarda por píxel del cuadro y el
@@ -56,7 +56,7 @@ impl Miniatura {
     }
 
     /// Promedio de cada celda de la rejilla en un rectángulo dado en píxeles del cuadro completo.
-    pub fn rasgo(&self, x0: f64, y0: f64, ancho: f64, alto: f64) -> Rasgo {
+    pub(crate) fn rasgo(&self, x0: f64, y0: f64, ancho: f64, alto: f64) -> Rasgo {
         let q = self.lados.0.max(self.lados.1).div_ceil(LADO) as f64;
         // Coordenada de la integral: los bloques miden q píxeles, salvo el último.
         let nodo = |v: f64, lado: usize, n: usize| {
@@ -88,17 +88,17 @@ impl Miniatura {
         })
     }
 
-    pub fn rasgo_en(&self, g: &Geometria) -> Rasgo {
+    pub(crate) fn rasgo_en(&self, g: &Geometria) -> Rasgo {
         self.rasgo(g.dx as f64, g.dy as f64, g.ancho as f64, g.alto as f64)
     }
 
-    pub fn rasgo_entero(&self) -> Rasgo {
+    pub(crate) fn rasgo_entero(&self) -> Rasgo {
         self.rasgo(0.0, 0.0, self.lados.0 as f64, self.lados.1 as f64)
     }
 }
 
 /// Error cuadrático medio entre dos rasgos.
-pub fn distancia(a: &Rasgo, b: &Rasgo) -> f32 {
+pub(crate) fn distancia(a: &Rasgo, b: &Rasgo) -> f32 {
     a.iter().zip(b).map(|(a, b)| (a - b) * (a - b)).sum::<f32>() / CELDAS as f32
 }
 
@@ -111,7 +111,7 @@ const DESVIO: f32 = 0.002;
 ///
 /// `posiciones` es el número de orden de cada cuadro de la copia (puede ser una muestra) y `paso` cuántos
 /// cuadros separan los rasgos del original. Devuelve índices de `original`.
-pub fn emparejar(
+pub(crate) fn emparejar(
     copia: &[Rasgo],
     posiciones: &[usize],
     original: &[Rasgo],

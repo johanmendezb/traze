@@ -153,7 +153,7 @@ pub fn una_prueba(f: &FilaImagen, modo: Modo, base: u64, indice: u64) -> Prueba 
     let candidatos = [m.contenido];
     let referencia = match modo {
         Modo::Informado => Referencia::Original(&m.original),
-        Modo::Ciego => Referencia::Contenidos(&candidatos),
+        _ => Referencia::Contenidos(&candidatos),
     };
     let d = archivo::detectar(&m.sospechosa, referencia, &m.llaves, &Limites::default())
         .expect("un PNG propio se puede leer");

@@ -2,8 +2,8 @@
 //!
 //! Geometría de H1: la copia cubre un rectángulo del original (recorte) y puede estar escalada de
 //! forma uniforme. Sin escala, el error cuadrático contra el original en **todos** los
-//! desplazamientos posibles sale exacto con una FFT ([`mapa_error`]). Con recorte y escala a la vez
-//! ([`buscar_escala`]) se recorre el ancho original del recorte en baja resolución y se afina por
+//! desplazamientos posibles sale exacto con una FFT (`mapa_error`). Con recorte y escala a la vez
+//! (`buscar_escala`) se recorre el ancho original del recorte en baja resolución y se afina por
 //! mínimos cuadrados. Nada aquí usa la llave ni datos del ataque: solo la copia y el original.
 
 use crate::{
@@ -22,15 +22,8 @@ pub struct Geometria {
     pub alto: usize,
 }
 
-impl Geometria {
-    /// Escala de una copia de ese ancho respecto al original.
-    pub fn escala(&self, ancho_copia: usize) -> f64 {
-        ancho_copia as f64 / self.ancho as f64
-    }
-}
-
 /// Lado mínimo, en píxeles del original, para intentar un registro.
-pub const LADO_MINIMO: usize = 16;
+pub(crate) const LADO_MINIMO: usize = 16;
 
 /// FFT más grande que usa el mapa de error; las copias mayores se registran con una baldosa.
 const FFT_MAXIMA: usize = 2048;
@@ -69,7 +62,7 @@ fn baldosa(b: &PlanoY, rango_x: usize, rango_y: usize) -> (usize, usize, usize, 
 
 /// Error cuadrático medio de `b` contra `a` en cada desplazamiento `(dx, dy)` que la deja entera
 /// dentro, de menor a mayor. Devuelve los `k` mejores.
-pub fn mapa_error(a: &PlanoY, b: &PlanoY, k: usize) -> Vec<(f64, (usize, usize))> {
+pub(crate) fn mapa_error(a: &PlanoY, b: &PlanoY, k: usize) -> Vec<(f64, (usize, usize))> {
     if b.ancho > a.ancho || b.alto > a.alto {
         return Vec::new();
     }
@@ -252,7 +245,7 @@ const ARRANQUES: usize = 6;
 
 /// Recorte y escala a la vez: anchos y altos del original que puede cubrir la copia, de mejor a
 /// peor, con el error cuadrático medio de cada uno.
-pub fn buscar_escala(copia: &PlanoY, original: &PlanoY) -> Vec<(f64, Geometria)> {
+pub(crate) fn buscar_escala(copia: &PlanoY, original: &PlanoY) -> Vec<(f64, Geometria)> {
     let (w, h) = (original.ancho as f64, original.alto as f64);
     let proporcion = copia.alto as f64 / copia.ancho as f64;
     let reducir = |p: &PlanoY, q: f64| {
@@ -401,7 +394,7 @@ fn parecido_espectral(o: &[f32], c: &[f32], s: f64) -> f64 {
 /// Segunda vía para recorte y escala en imágenes grandes de textura fina, que desaparece en la
 /// baja resolución de [`buscar_escala`]: la escala sale de comparar los espectros, la posición de
 /// una baldosa a resolución completa y el tamaño exacto de afinar esa baldosa.
-pub fn buscar_escala_espectral(copia: &PlanoY, original: &PlanoY) -> Vec<(f64, Geometria)> {
+pub(crate) fn buscar_escala_espectral(copia: &PlanoY, original: &PlanoY) -> Vec<(f64, Geometria)> {
     let lado = |p: &PlanoY| p.ancho.min(p.alto);
     // En imágenes pequeñas la primera vía ya ve todo el detalle y esta solo gastaría tiempo.
     let largo = original.ancho.max(original.alto) as f64;
@@ -498,7 +491,7 @@ fn a_geometria(r: Rect, proporcion: f64, original: &PlanoY) -> Option<Geometria>
 /// la copia y deshace la escala igual que con ella. Así el residuo no arrastra el detalle que el
 /// original pierde al escalarse. El núcleo del ataque no se conoce: se elige el que mejor explica
 /// la copia.
-pub fn referencia(original: &PlanoY, copia: &PlanoY, g: Geometria) -> PlanoY {
+pub(crate) fn referencia(original: &PlanoY, copia: &PlanoY, g: Geometria) -> PlanoY {
     let base = original.recorte(g.dx, g.dy, g.ancho, g.alto);
     let candidatos = Nucleo::TODOS.map(|n| {
         let r = redimensionar_plano(&base, copia.ancho, copia.alto, n);

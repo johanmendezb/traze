@@ -26,7 +26,7 @@ pub enum VersionAlgoritmo {
 }
 
 /// Lado largo, en píxeles, hasta el que cada unidad de la huella mide un píxel.
-pub const LADO_DE_CELDA: usize = 1400;
+pub(crate) const LADO_DE_CELDA: usize = 1400;
 /// Lado corto mínimo de la imagen en unidades: por debajo no se agranda más la celda.
 const CORTO_MINIMO: usize = 256;
 
@@ -36,18 +36,14 @@ impl VersionAlgoritmo {
     /// Las que el detector prueba, en orden. La 1 y la 2 ya no se leen (DEC-029): su código es público, y una
     /// coalición de dos podía fabricar con él una copia que acusara a un inocente. Se siguen escribiendo
     /// solo para comprobar que no acusan.
-    pub const SOPORTADAS: &'static [Self] = &[Self::V4, Self::V3];
+    pub(crate) const SOPORTADAS: &'static [Self] = &[Self::V4, Self::V3];
     /// Las que se detectan sin el original, agrupadas por plantilla: la geometría se busca una sola vez
     /// por grupo.
-    pub const CIEGAS: &'static [&'static [Self]] = &[&[Self::V4], &[Self::V3]];
+    pub(crate) const CIEGAS: &'static [&'static [Self]] = &[&[Self::V4], &[Self::V3]];
     /// Versiones que cuenta el umbral de imagen con el original y sin él. Son más de las que se prueban: al
     /// retirar la 1 y la 2 no se bajó el umbral, así que la cota real es más baja que la anunciada.
-    pub const CONTADAS: usize = 4;
-    pub const CIEGAS_CONTADAS: usize = 3;
-
-    pub fn es_ciega(self) -> bool {
-        Self::CIEGAS.iter().any(|g| g.contains(&self))
-    }
+    pub(crate) const CONTADAS: usize = 4;
+    pub(crate) const CIEGAS_CONTADAS: usize = 3;
 
     /// Máscara y orden de frecuencias.
     pub fn perfil(self) -> &'static Perfil {

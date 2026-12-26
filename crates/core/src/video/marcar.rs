@@ -35,7 +35,7 @@ impl Marcador {
     }
 
     /// Las versiones anteriores solo sirven para las pruebas.
-    pub fn con_version(
+    pub(crate) fn con_version(
         version: VersionAlgoritmo,
         id: u16,
         llave: &LlaveCliente,

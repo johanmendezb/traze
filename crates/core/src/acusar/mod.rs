@@ -33,9 +33,9 @@ pub const LONGITUD: usize = 600;
 pub const PALABRAS: usize = ecc::PALABRAS;
 /// Recorte de la distribución arcoseno: las probabilidades van de `CORTE` a `1 - CORTE`. Elegido en la
 /// bitácora de E8 para tres coludidos.
-pub const CORTE: f64 = 0.3;
+pub(crate) const CORTE: f64 = 0.3;
 /// Coludidos para los que se diseñó el código.
-pub const COLUDIDOS_MAXIMOS: usize = 3;
+pub(crate) const COLUDIDOS_MAXIMOS: usize = 3;
 /// Cuántas pruebas más cuenta el umbral de los siguientes coludidos: los conjuntos de uno o dos
 /// culpables ya hallados entre tres son seis.
 const CONJUNTOS: usize = 8;
@@ -48,7 +48,7 @@ fn secreto(llave: &LlaveCliente, c: &IdContenido) -> Hmac {
 }
 
 /// Probabilidades de un 1 por posición, en 1/65.536: arcoseno recortada.
-pub fn sortear_probabilidades(rng: &mut Rng) -> Vec<u16> {
+pub(crate) fn sortear_probabilidades(rng: &mut Rng) -> Vec<u16> {
     // Con p = sen²(φ), φ uniforme da la arcoseno; el recorte de p es un recorte de φ.
     let a = arcoseno_de_raiz(CORTE);
     let b = std::f64::consts::FRAC_PI_2 - a;
@@ -271,7 +271,7 @@ fn cota_varianza(p: f64) -> f64 {
 }
 
 /// Cota para el puntaje de un coludido hallado en [`Codigo::siguientes`].
-pub fn cota_falsa_siguiente(puntaje: f64, hipotesis: usize) -> f64 {
+pub(crate) fn cota_falsa_siguiente(puntaje: f64, hipotesis: usize) -> f64 {
     ecc::cota_falsa(puntaje, hipotesis * CONJUNTOS)
 }
 

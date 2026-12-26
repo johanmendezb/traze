@@ -26,6 +26,7 @@ use crate::{
 
 /// Parámetros de la búsqueda, elegidos en la bitácora de E8 con semillas de calibración.
 #[derive(Clone, Debug)]
+#[non_exhaustive]
 pub struct Parametros {
     pub picos: usize,
     pub angulos: usize,
@@ -51,7 +52,7 @@ impl Default for Parametros {
 }
 
 impl Parametros {
-    pub fn para(v: VersionAlgoritmo) -> Self {
+    pub(crate) fn para(v: VersionAlgoritmo) -> Self {
         Self {
             extendida: v >= VersionAlgoritmo::V4,
             ..Self::default()
@@ -60,12 +61,12 @@ impl Parametros {
 }
 
 /// Transformaciones que se afinan y se prueban por ventana.
-pub const FINALISTAS: usize = 4;
+pub(crate) const FINALISTAS: usize = 4;
 /// Correlación de fase con la que se deja de verificar candidatas: en la bitácora de E8 ninguna
 /// geometría equivocada pasó de 9,6.
 const FASE_SEGURA: f64 = 12.0;
 /// Lado mínimo de una ventana.
-pub const LADO_MINIMO: usize = 32;
+pub(crate) const LADO_MINIMO: usize = 32;
 
 /// Tope de la potencia relativa de una frecuencia: por encima es escena, no huella.
 const TOPE: f32 = 12.0;
@@ -81,8 +82,8 @@ const RADIO_ENERGIA: usize = 5;
 const TOLERANCIA_BASE: f32 = 5.0;
 
 /// Rango de escalas que se buscan en cada octava.
-pub const ESCALA_MIN: f64 = 0.45;
-pub const ESCALA_MAX: f64 = 1.12;
+pub(crate) const ESCALA_MIN: f64 = 0.45;
+pub(crate) const ESCALA_MAX: f64 = 1.12;
 
 /// Media en una caja de radio `r`; en los bordes, solo con lo que hay.
 pub fn media_en_caja(d: &[f32], w: usize, h: usize, r: usize) -> Vec<f32> {
@@ -159,7 +160,7 @@ fn caja_circular(d: &[f32], n: usize, r: usize) -> Vec<f32> {
 pub struct Blanqueada {
     pub plano: PlanoY,
     /// La ventana original, para estimar la máscara que usó el embebido.
-    pub luma: PlanoY,
+    pub(crate) luma: PlanoY,
     pub potencia: Vec<f32>,
     pub n: usize,
 }
@@ -318,7 +319,7 @@ pub fn blanquear(y: &PlanoY) -> Blanqueada {
 pub struct Candidata {
     pub geo: Proyectiva,
     /// Puntaje de la búsqueda en magnitud, en desviaciones.
-    pub magnitud: f64,
+    pub(crate) magnitud: f64,
     /// Correlación con la plantilla ya enderezada, en desviaciones.
     pub fase: f64,
 }
@@ -336,7 +337,7 @@ struct Pliegue {
 }
 
 pub struct Estimador {
-    pub parametros: Parametros,
+    pub(crate) parametros: Parametros,
     picos: Vec<Pico>,
     /// DFT conjugada del patrón de una tesela.
     patron: Vec<Complejo>,
@@ -359,7 +360,7 @@ fn bilineal(p: &PlanoY, x: f64, y: f64) -> Option<f32> {
 }
 
 /// Rectángulo del original que cubre la copia: mínimos y máximos.
-pub fn cobertura(a: &Proyectiva, w: usize, h: usize) -> Option<[f64; 4]> {
+pub(crate) fn cobertura(a: &Proyectiva, w: usize, h: usize) -> Option<[f64; 4]> {
     let i = a.inversa()?;
     let (x1, y1) = ((w - 1) as f64, (h - 1) as f64);
     let p = [(0.0, 0.0), (x1, 0.0), (0.0, y1), (x1, y1)].map(|(x, y)| i.aplicar(x, y));
@@ -397,7 +398,7 @@ impl Estimador {
 
     /// Búsqueda en log-polar: puntaje de cada (escala, rotación) para una deformación previa del
     /// original (volteo y escala vertical `aspecto`).
-    pub fn magnitud(
+    pub(crate) fn magnitud(
         &self,
         lp: &LogPolar,
         aspecto: f64,
@@ -479,7 +480,7 @@ impl Estimador {
         }
     }
 
-    pub fn mapa(&self, b: &Blanqueada) -> LogPolar {
+    pub(crate) fn mapa(&self, b: &Blanqueada) -> LogPolar {
         let r0: f64 = 0.03 / ESCALA_MAX / 1.3 * 0.98;
         let paso = self.parametros.paso_ln;
         let radios = ((0.5 / r0).ln() / paso).ceil() as usize;
@@ -636,7 +637,7 @@ impl Estimador {
     }
 
     /// Verifica una candidata sin perspectiva en las dos orientaciones que comparten magnitud.
-    pub fn verificar(&self, g: &PlanoY, c: &Candidata, lado: usize) -> Candidata {
+    pub(crate) fn verificar(&self, g: &PlanoY, c: &Candidata, lado: usize) -> Candidata {
         let mut a = c.geo.afin_en(0.0, 0.0);
         // El origen en el centro de la ventana: media vuelta solo cambia el signo de la matriz.
         a.t = [(g.ancho - 1) as f64 / 2.0, (g.alto - 1) as f64 / 2.0];
@@ -731,7 +732,13 @@ impl Estimador {
 
     /// Afina una geometría dentro de su ventana. La perspectiva solo se acepta si mejora claramente la
     /// correlación: en una copia plana agrega ruido.
-    pub fn afinar(&self, g: &PlanoY, c: &Candidata, lado: usize, vueltas: usize) -> Candidata {
+    pub(crate) fn afinar(
+        &self,
+        g: &PlanoY,
+        c: &Candidata,
+        lado: usize,
+        vueltas: usize,
+    ) -> Candidata {
         let region = |a: &Proyectiva| region_central(a, g, lado);
         let plana = self.ajustar_region(g, c, region, (ZONAS, vueltas, false));
         let curva = self.ajustar_region(g, &plana, region, (ZONAS, vueltas, true));
@@ -745,7 +752,7 @@ impl Estimador {
     /// Extiende por toda la copia una geometría hallada en una ventana. La región crece de a poco y en
     /// cada paso se vuelve a ajustar: un error que no se nota en 256 píxeles deja la huella en contrafase
     /// a 1.000. Devuelve también la región cubierta.
-    pub fn crecer(&self, l: &mut Lienzo, c: &Candidata) -> Option<(Candidata, [f64; 4])> {
+    pub(crate) fn crecer(&self, l: &mut Lienzo, c: &Candidata) -> Option<(Candidata, [f64; 4])> {
         let (w, h) = (l.luma.ancho, l.luma.alto);
         let i = c.geo.inversa()?;
         let (mx, my) = l.centro;
@@ -864,11 +871,11 @@ pub fn reducir(p: &PlanoY) -> PlanoY {
 /// desconocido de teselas.
 pub struct Suma {
     /// `bloque del mosaico * FRECUENCIAS + f`.
-    pub ranuras: Vec<f32>,
+    pub(crate) ranuras: Vec<f32>,
 }
 
 /// Frecuencias que la máscara llega a activar (con `RMS_MAX`, como mucho seis por bloque).
-pub const FRECUENCIAS: usize = 6;
+pub(crate) const FRECUENCIAS: usize = 6;
 
 /// Acumula los coeficientes DCT de la ventana enderezada.
 pub fn acumular(b: &Blanqueada, a: &Proyectiva, p: &Perfil) -> Option<Suma> {
@@ -885,7 +892,7 @@ pub fn acumular_pila(v: &[Blanqueada], a: &Proyectiva, p: &Perfil) -> Option<Sum
 
 /// Acumula los coeficientes DCT de una región del original. Cada bloque pesa según la amplitud que la
 /// máscara le habría dado; la escena ya quedó normalizada al blanquear.
-pub fn acumular_region(
+pub(crate) fn acumular_region(
     plano: &PlanoY,
     luma: &PlanoY,
     a: &Proyectiva,
@@ -997,16 +1004,16 @@ const PIEZA: usize = 240;
 const MARGEN: usize = 50;
 
 /// Una copia que se blanquea por piezas, a medida que la región crece.
-pub struct Lienzo<'a> {
-    pub luma: &'a PlanoY,
+pub(crate) struct Lienzo<'a> {
+    pub(crate) luma: &'a PlanoY,
     pub plano: PlanoY,
     /// Centro de la ventana donde se halló la geometría.
-    pub centro: (f64, f64),
+    pub(crate) centro: (f64, f64),
     hechas: Vec<bool>,
 }
 
 impl<'a> Lienzo<'a> {
-    pub fn nuevo(luma: &'a PlanoY) -> Self {
+    pub(crate) fn nuevo(luma: &'a PlanoY) -> Self {
         let n = luma.ancho.div_ceil(PIEZA) * luma.alto.div_ceil(PIEZA);
         Self {
             luma,

@@ -25,7 +25,7 @@ use crate::{
 
 /// Máximo de geometrías que prueba el registro contra el original con cada llave y versión. El
 /// umbral se corrige siempre por este máximo, se prueben o no todas.
-pub const GEOMETRIAS_MAXIMAS: usize = 4096;
+pub(crate) const GEOMETRIAS_MAXIMAS: usize = 4096;
 /// Desplazamientos que explora la búsqueda con la llave cuando el registro no basta.
 const DESPLAZAMIENTOS: usize = 2048;
 
@@ -82,25 +82,29 @@ pub fn detectar(
 /// Con qué hipótesis se obtuvo un puntaje.
 pub(crate) struct Prueba {
     pub version: VersionAlgoritmo,
-    pub llave: LlaveCliente,
+    pub(crate) llave: LlaveCliente,
     pub contenido: IdContenido,
-    pub geometria: Option<Geometria>,
+    pub(crate) geometria: Option<Geometria>,
     /// Del original a la copia. En una detección ciega, en unidades de la huella y módulo el mosaico.
     pub geo: Proyectiva,
-    pub foco: Option<(f64, f64)>,
+    pub(crate) foco: Option<(f64, f64)>,
     /// Correlación por posición de la palabra.
-    pub suaves: Vec<f32>,
+    pub(crate) suaves: Vec<f32>,
 }
 
 /// La mejor hipótesis vista, con el puntaje de las 1.024 palabras.
 pub(crate) struct Hallazgo {
-    pub maximo: f64,
+    pub(crate) maximo: f64,
     puntajes: Vec<f64>,
     prueba: Prueba,
 }
 
 impl Hallazgo {
-    pub fn proponer(mejor: &mut Option<Self>, puntajes: Vec<f64>, prueba: impl FnOnce() -> Prueba) {
+    pub(crate) fn proponer(
+        mejor: &mut Option<Self>,
+        puntajes: Vec<f64>,
+        prueba: impl FnOnce() -> Prueba,
+    ) {
         let maximo = puntajes.iter().copied().fold(f64::MIN, f64::max);
         if mejor.as_ref().is_none_or(|m| maximo > m.maximo) {
             *mejor = Some(Self {
@@ -112,7 +116,7 @@ impl Hallazgo {
     }
 
     /// Acusa a todas las palabras de la mejor hipótesis que llegan al umbral.
-    pub fn terminar(mejor: Option<Self>, umbral: f64, hipotesis: usize) -> Deteccion {
+    pub(crate) fn terminar(mejor: Option<Self>, umbral: f64, hipotesis: usize) -> Deteccion {
         let mut d = Deteccion {
             acusados: Vec::new(),
             puntaje_maximo: 0.0,

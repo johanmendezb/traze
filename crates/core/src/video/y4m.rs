@@ -10,10 +10,11 @@ use crate::{entrada::Limites, Error, PlanoY, Resultado};
 
 const FIRMA: &[u8] = b"YUV4MPEG2";
 /// Bytes máximos de la línea de cabecera y de la línea de cada cuadro, sin el salto.
-pub const LINEA_MAXIMA: usize = 1024;
+pub(crate) const LINEA_MAXIMA: usize = 1024;
 
 /// Qué valores de Y corresponden a negro y blanco.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Rango {
     /// 16 a 235, lo normal en video.
     Limitado,
@@ -23,7 +24,7 @@ pub enum Rango {
 
 impl Rango {
     /// Valor del negro y niveles de Y por nivel de luminancia de 0 a 255.
-    pub fn escala(self) -> (f32, f32) {
+    pub(crate) fn escala(self) -> (f32, f32) {
         match self {
             Rango::Limitado => (16.0, 219.0 / 255.0),
             Rango::Completo => (0.0, 1.0),
@@ -36,8 +37,8 @@ pub struct Cabecera {
     pub ancho: usize,
     pub alto: usize,
     /// Cuadros por segundo como fracción. 0:0 si el archivo no lo dice.
-    pub fps_num: u32,
-    pub fps_den: u32,
+    pub(crate) fps_num: u32,
+    pub(crate) fps_den: u32,
     pub rango: Rango,
     /// La línea original, sin el salto.
     linea: Vec<u8>,
@@ -61,7 +62,7 @@ impl Cabecera {
     }
 
     /// Interpreta la línea de cabecera, ya sin el salto.
-    pub fn de_linea(linea: &[u8], limites: &Limites) -> Resultado<Self> {
+    pub(crate) fn de_linea(linea: &[u8], limites: &Limites) -> Resultado<Self> {
         let resto = linea
             .strip_prefix(FIRMA)
             .ok_or_else(|| mal("falta la firma YUV4MPEG2"))?;
@@ -171,7 +172,7 @@ impl Cuadro {
     }
 
     /// Luminancia de 0 a 255, la misma escala que usa la detección de imágenes.
-    pub fn luma(&self, cab: &Cabecera) -> PlanoY {
+    pub(crate) fn luma(&self, cab: &Cabecera) -> PlanoY {
         a_luma(self.planos(cab).0, cab.ancho, cab.alto, cab.rango)
     }
 

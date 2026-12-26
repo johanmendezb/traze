@@ -32,13 +32,13 @@ impl Proyectiva {
         m.iter().all(|v| v.is_finite()).then_some(Self { m })
     }
 
-    pub fn es_afin(&self) -> bool {
+    pub(crate) fn es_afin(&self) -> bool {
         self.m[6] == 0.0 && self.m[7] == 0.0
     }
 
     /// Denominador en un punto. Es positivo delante de la cámara.
     #[inline]
-    pub fn fondo(&self, x: f64, y: f64) -> f64 {
+    pub(crate) fn fondo(&self, x: f64, y: f64) -> f64 {
         self.m[6] * x + self.m[7] * y + self.m[8]
     }
 
@@ -115,11 +115,11 @@ pub(crate) struct Sistema {
 }
 
 impl Sistema {
-    pub fn nuevo() -> Self {
+    pub(crate) fn nuevo() -> Self {
         Self { a: [[0.0; 9]; 8] }
     }
 
-    pub fn agregar(&mut self, f: [f64; 8], v: f64, peso: f64) {
+    pub(crate) fn agregar(&mut self, f: [f64; 8], v: f64, peso: f64) {
         for i in 0..8 {
             for j in 0..8 {
                 self.a[i][j] += peso * f[i] * f[j];
@@ -129,7 +129,7 @@ impl Sistema {
     }
 
     /// Gauss con pivote, tras llevar la diagonal a 1. `None` si las observaciones no bastan.
-    pub fn resolver(mut self) -> Option<[f64; 8]> {
+    pub(crate) fn resolver(mut self) -> Option<[f64; 8]> {
         let d: Vec<f64> = (0..8).map(|i| self.a[i][i].sqrt()).collect();
         if d.iter().any(|v| !v.is_finite() || *v <= 0.0) {
             return None;

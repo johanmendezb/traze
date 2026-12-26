@@ -11,12 +11,13 @@ const FILAS: usize = 8;
 /// Columnas que ocupa cada letra contando la separación.
 const PASO: usize = COLUMNAS + 1;
 /// Letras que admite el texto.
-pub const LARGO_MAXIMO: usize = 64;
+pub(crate) const LARGO_MAXIMO: usize = 64;
 /// Opacidad del texto y de su contorno, de 0 a 256.
 const OPACIDAD: u32 = 150;
 
 /// Dónde va la banda con el texto.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Posicion {
     #[default]
     Abajo,
@@ -27,7 +28,7 @@ pub enum Posicion {
 /// Rectángulo que ocupa el texto con su contorno, en píxeles: x, y, ancho y alto.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Caja {
-    pub x: u32,
+    pub(crate) x: u32,
     pub y: u32,
     pub ancho: u32,
     pub alto: u32,

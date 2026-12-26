@@ -14,7 +14,7 @@ const CLAVE: &str = "traze";
 pub struct Metadato {
     pub version: u16,
     pub id_llave: IdLlave,
-    pub referencia: [u8; REFERENCIA_BYTES],
+    pub(crate) referencia: [u8; REFERENCIA_BYTES],
 }
 
 impl Metadato {
@@ -61,7 +61,7 @@ fn crc(partes: &[&[u8]]) -> u32 {
 }
 
 /// Inserta el metadato en un PNG o un JPEG ya codificado, sin tocar los píxeles.
-pub fn escribir(archivo: &[u8], m: &Metadato) -> Resultado<Vec<u8>> {
+pub(crate) fn escribir(archivo: &[u8], m: &Metadato) -> Resultado<Vec<u8>> {
     let (corte, segmento) = if archivo.starts_with(FIRMA_PNG) {
         // Después de IHDR, que siempre es el primer trozo y mide 25 bytes.
         let mut datos = CLAVE.as_bytes().to_vec();

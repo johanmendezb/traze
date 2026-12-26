@@ -470,8 +470,8 @@ entre clientes, auditoría de dependencias.
 
 ### E12-H02. API de la librería (H6, H8)
 - [x] E12-T005 (S) Esquema JSON de la respuesta de detección en `docs/tecnico/esquema-deteccion.json`. Hecho: prueba que valida la salida contra el esquema con un validador propio mínimo.
-- [ ] E12-T006 (S) Revisar la superficie pública de `traze-core`: lo interno pasa a `pub(crate)`. Hecho: lista de items públicos en el CHANGELOG.
-- [ ] E12-T007 (S) `#[non_exhaustive]` en enums y structs de opciones públicos. Hecho: clippy en verde.
+- [x] E12-T006 (S) Revisar la superficie pública de `traze-core`: lo interno pasa a `pub(crate)`. Hecho: lista de items públicos en el CHANGELOG. Lista en la sección de H6 del CHANGELOG.
+- [x] E12-T007 (S) `#[non_exhaustive]` en enums y structs de opciones públicos. Hecho: clippy en verde. En verde en local con clippy.
 - [ ] E12-T008 (S) MSRV declarada en `rust-version` y probada en la CI. Hecho: flujo con la MSRV en verde. Es 1.88; `cargo +1.88.0 check --workspace --locked` pasa en local y hay trabajo `msrv`. Falta verlo en la CI de GitHub.
 - [x] E12-T009 (S) Política semver en `docs/tecnico/VERSIONADO.md`: qué es cambio mayor (formato de carga sin compatibilidad, API pública). Hecho: documento.
 - [x] E12-T010 (S) Versionado de la API HTTP por prefijo `/v1/` y regla de deprecación. Hecho: documentado en la guía de integración.

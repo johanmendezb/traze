@@ -21,13 +21,13 @@
 //! dado `|r|`, y la desigualdad de Hoeffding da `P(u > t) <= exp(-t^2 / 2)` sin suponer nada del
 //! ruido ni de cuántas posiciones se observaron. `u` nunca pasa de `sqrt(512) = 22,6`.
 
-pub const BITS_DATOS: usize = 10;
-pub const LONGITUD: usize = 512;
+pub(crate) const BITS_DATOS: usize = 10;
+pub(crate) const LONGITUD: usize = 512;
 /// Palabras del código, contando índices que la plataforma no use.
-pub const PALABRAS: usize = 1 << BITS_DATOS;
+pub(crate) const PALABRAS: usize = 1 << BITS_DATOS;
 /// Cota de la probabilidad de que una detección completa acuse a alguien sin huella: cuatro veces
 /// menor que la meta de 1e-3.
-pub const PROB_FALSA: f64 = 2.5e-4;
+pub(crate) const PROB_FALSA: f64 = 2.5e-4;
 
 #[inline]
 fn cuadratica(i: usize) -> u32 {
@@ -49,13 +49,13 @@ pub fn umbral(hipotesis: usize) -> f64 {
 }
 
 /// Cota de la probabilidad de que alguna palabra llegue a `puntaje` sin huella.
-pub fn cota_falsa(puntaje: f64, hipotesis: usize) -> f64 {
+pub(crate) fn cota_falsa(puntaje: f64, hipotesis: usize) -> f64 {
     let t = puntaje.max(0.0);
     (PALABRAS as f64 * hipotesis.max(1) as f64 * (-t * t / 2.0).exp()).min(1.0)
 }
 
 /// Transformada rápida de Walsh-Hadamard en el lugar (longitud potencia de 2, sin normalizar).
-pub fn fwht(v: &mut [f64]) {
+pub(crate) fn fwht(v: &mut [f64]) {
     let n = v.len();
     debug_assert!(n.is_power_of_two());
     let mut h = 1;
@@ -96,13 +96,15 @@ pub fn puntajes(correlaciones: &[f32]) -> Option<Vec<f64>> {
 
 /// Resultado de la decodificación de máxima verosimilitud.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Decodificado {
-    pub valor: u16,
+#[cfg(test)]
+pub(crate) struct Decodificado {
+    pub(crate) valor: u16,
     pub puntaje_sigma: f64,
 }
 
 /// Palabra más probable con su puntaje. No decide si está presente: para eso está [`umbral`].
-pub fn decodificar_ml(correlaciones: &[f32]) -> Option<Decodificado> {
+#[cfg(test)]
+pub(crate) fn decodificar_ml(correlaciones: &[f32]) -> Option<Decodificado> {
     let p = puntajes(correlaciones)?;
     let (m, u) = p.iter().enumerate().max_by(|a, b| a.1.total_cmp(b.1))?;
     Some(Decodificado {

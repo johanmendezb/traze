@@ -14,11 +14,13 @@
 //! coeficientes activos es el mayor que deja cada uno con esa amplitud mínima, y los bloques planos
 //! solo usan las tres frecuencias con menor paso de cuantización.
 
-use crate::dct::{Bloque, FRECUENCIAS_MEDIAS};
+#[cfg(test)]
+use crate::dct::Bloque;
+use crate::dct::FRECUENCIAS_MEDIAS;
 
 /// En qué orden activa sus frecuencias un bloque.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Orden {
+pub(crate) enum Orden {
     /// Versión 1: rota con el bloque y depende de cuántas se activan.
     Rotado,
     /// Versiones 2 y 3: anidado, empieza por (2,0), (1,1) y (1,2) según el bloque.
@@ -31,16 +33,16 @@ pub enum Orden {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Perfil {
     /// Amplitud mínima en píxeles (valor cuadrático medio) en un bloque plano.
-    pub rms_min: f32,
+    pub(crate) rms_min: f32,
     /// Amplitud máxima en píxeles en un bloque muy texturizado.
-    pub rms_max: f32,
+    pub(crate) rms_max: f32,
     /// Cuánto sube la amplitud por cada nivel de desviación típica del bloque.
-    pub pendiente: f32,
+    pub(crate) pendiente: f32,
     /// Amplitud mínima por coeficiente activo (unidades DCT ortonormal).
-    pub amplitud_minima: f32,
+    pub(crate) amplitud_minima: f32,
     /// Error cuadrático medio máximo de la huella en Y.
-    pub mse_maximo: f32,
-    pub orden: Orden,
+    pub(crate) mse_maximo: f32,
+    pub(crate) orden: Orden,
 }
 
 /// Versiones 2 y 3. El tope de error equivale a un PSNR de 41,5 dB.
@@ -52,7 +54,7 @@ pub const PERFIL_V2: Perfil = Perfil {
     mse_maximo: 65025.0 / 14125.4,
     orden: Orden::Anidado,
 };
-pub const PERFIL_V1: Perfil = Perfil {
+pub(crate) const PERFIL_V1: Perfil = Perfil {
     orden: Orden::Rotado,
     ..PERFIL_V2
 };
@@ -61,7 +63,7 @@ pub const PERFIL_V1: Perfil = Perfil {
 ///
 /// Un bloque plano lleva algo más de amplitud que en las versiones anteriores y cada coeficiente también:
 /// menos coeficientes, pero cada uno por encima de la zona muerta. El SSIM medio baja menos de 0,001.
-pub const PERFIL_V4: Perfil = Perfil {
+pub(crate) const PERFIL_V4: Perfil = Perfil {
     rms_min: 1.08,
     amplitud_minima: 9.0,
     orden: Orden::Diagonal,
@@ -70,14 +72,14 @@ pub const PERFIL_V4: Perfil = Perfil {
 
 impl Perfil {
     /// Amplitud objetivo en píxeles para un bloque con esa varianza y esa media.
-    pub fn rms_bloque(&self, varianza: f32, media: f32) -> f32 {
+    pub(crate) fn rms_bloque(&self, varianza: f32, media: f32) -> f32 {
         let textura = self.rms_min + self.pendiente * varianza.max(0.0).sqrt();
         // Weber: en zonas muy oscuras el ojo distingue mejor; se baja hasta un 10 %.
         let brillo = 0.9 + 0.1 * (media / 128.0).clamp(0.0, 1.0);
         (textura * brillo).clamp(self.rms_min * 0.9, self.rms_max)
     }
 
-    pub fn reparto(&self, varianza: f32, media: f32) -> Reparto {
+    pub(crate) fn reparto(&self, varianza: f32, media: f32) -> Reparto {
         let e = 8.0 * self.rms_bloque(varianza, media); // raíz de la energía del bloque
         let n = ((e / self.amplitud_minima).powi(2).floor() as usize)
             .clamp(1, FRECUENCIAS_MEDIAS.len());
@@ -90,7 +92,7 @@ impl Perfil {
     /// La `j`-ésima posición (en `FRECUENCIAS_MEDIAS`) que activa el bloque `t` cuando la máscara pide
     /// `n`. `t` es el bloque del mosaico en la versión 1 y el de la tesela en las demás.
     #[inline]
-    pub fn frecuencia(&self, t: usize, n: usize, j: usize) -> usize {
+    pub(crate) fn frecuencia(&self, t: usize, n: usize, j: usize) -> usize {
         match self.orden {
             Orden::Rotado => frecuencia_v1(t, n, j),
             Orden::Anidado => frecuencia_v2(t, j),
@@ -99,7 +101,7 @@ impl Perfil {
     }
 
     /// Todas las frecuencias en el orden en que las activa el bloque `t`.
-    pub fn frecuencias(&self, t: usize) -> impl Iterator<Item = usize> + '_ {
+    pub(crate) fn frecuencias(&self, t: usize) -> impl Iterator<Item = usize> + '_ {
         let n = FRECUENCIAS_MEDIAS.len();
         (0..n).map(move |j| self.frecuencia(t, n, j))
     }
@@ -117,7 +119,7 @@ pub struct Reparto {
 /// Versión 1: la `j`-ésima posición (en `FRECUENCIAS_MEDIAS`) activa en el bloque `tb` del mosaico
 /// con `n` activos. Rota con el bloque para que todas las posiciones de la carga reciban señal.
 #[inline]
-pub fn frecuencia_v1(tb: usize, n: usize, j: usize) -> usize {
+pub(crate) fn frecuencia_v1(tb: usize, n: usize, j: usize) -> usize {
     let m = if n <= 3 {
         3
     } else if n <= 6 {
@@ -132,7 +134,7 @@ pub fn frecuencia_v1(tb: usize, n: usize, j: usize) -> usize {
 /// cuántas se activan: las de `n` contienen a las de `n - 1`. Así el detector ciego, que estima `n`
 /// desde la copia, pierde poco cuando falla por uno.
 #[inline]
-pub fn frecuencia_v2(t: usize, j: usize) -> usize {
+pub(crate) fn frecuencia_v2(t: usize, j: usize) -> usize {
     match j {
         0..=2 => (t + j) % 3,
         3..=5 => 3 + (t + j) % 3,
@@ -143,7 +145,7 @@ pub fn frecuencia_v2(t: usize, j: usize) -> usize {
 /// Versión 4: primero (1,1); después (2,0) y (0,2), (1,2) y (2,1), (0,3), y al final las demás. Las dos de
 /// cada pareja se turnan entre bloques vecinos.
 #[inline]
-pub fn frecuencia_v4(t: usize, j: usize) -> usize {
+pub(crate) fn frecuencia_v4(t: usize, j: usize) -> usize {
     let par = |a: usize, b: usize, k: usize| {
         if (t + t / 8 + k).is_multiple_of(2) {
             a
@@ -167,7 +169,8 @@ pub fn activos(tb: usize, n: usize) -> impl Iterator<Item = usize> {
 
 /// Factor de ganancia por coeficiente para un bloque DCT en la posición `bloque_mosaico` del
 /// mosaico. Es cero fuera de las frecuencias activas.
-pub fn ganancias(coeficientes: &Bloque, bloque_mosaico: usize) -> Bloque {
+#[cfg(test)]
+pub(crate) fn ganancias(coeficientes: &Bloque, bloque_mosaico: usize) -> Bloque {
     // Parseval: la energía AC del bloque es la suma de cuadrados de los coeficientes AC.
     let ac: f32 = coeficientes[1..].iter().map(|c| c * c).sum();
     let r = PERFIL_V1.reparto(ac / 64.0, coeficientes[0] / 8.0);

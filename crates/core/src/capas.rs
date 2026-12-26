@@ -14,6 +14,7 @@ use crate::{
 };
 
 #[derive(Clone, Debug)]
+#[non_exhaustive]
 pub struct PedidoMarca {
     pub token: TokenComprador,
     /// Identificador del archivo original. La detección necesita el mismo.
@@ -22,6 +23,19 @@ pub struct PedidoMarca {
     pub texto_visible: Option<String>,
     /// Aquí no tiene efecto: ver [`crate::archivo::marcar`].
     pub con_metadatos: bool,
+}
+
+impl PedidoMarca {
+    /// Sin texto visible ni metadatos. Existe porque la estructura es `#[non_exhaustive]` y desde otro
+    /// crate no se puede escribir campo por campo.
+    pub fn nuevo(token: TokenComprador, contenido: IdContenido) -> Self {
+        Self {
+            token,
+            contenido,
+            texto_visible: None,
+            con_metadatos: false,
+        }
+    }
 }
 
 /// El token es el índice del comprador en el archivo (0 a 1023), que la plataforma

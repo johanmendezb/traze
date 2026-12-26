@@ -8,7 +8,7 @@ use crate::{mate, PlanoY};
 
 /// Núcleo de interpolación. Al reducir, todos se ensanchan para filtrar el aliasing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Nucleo {
+pub(crate) enum Nucleo {
     /// Bilineal.
     Triangular,
     /// Catmull-Rom.
@@ -17,7 +17,7 @@ pub enum Nucleo {
 }
 
 impl Nucleo {
-    pub const TODOS: [Self; 3] = [Self::Triangular, Self::Bicubico, Self::Lanczos3];
+    pub(crate) const TODOS: [Self; 3] = [Self::Triangular, Self::Bicubico, Self::Lanczos3];
 
     fn radio(self) -> f64 {
         match self {
@@ -88,7 +88,7 @@ fn pesos_eje(entrada: usize, salida: usize, nucleo: Nucleo) -> Pesos {
 }
 
 /// Redimensiona un plano de `ancho x alto` a `nuevo_ancho x nuevo_alto`.
-pub fn redimensionar(
+pub(crate) fn redimensionar(
     datos: &[f32],
     ancho: usize,
     alto: usize,
@@ -124,7 +124,7 @@ pub fn redimensionar(
     out
 }
 
-pub fn redimensionar_plano(
+pub(crate) fn redimensionar_plano(
     y: &PlanoY,
     nuevo_ancho: usize,
     nuevo_alto: usize,

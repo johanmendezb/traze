@@ -5,26 +5,23 @@
 use crate::mate;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct Complejo {
-    pub re: f32,
-    pub im: f32,
+pub(crate) struct Complejo {
+    pub(crate) re: f32,
+    pub(crate) im: f32,
 }
 
 impl Complejo {
-    pub fn nuevo(re: f32, im: f32) -> Self {
+    pub(crate) fn nuevo(re: f32, im: f32) -> Self {
         Self { re, im }
     }
-    pub fn por(self, o: Self) -> Self {
+    pub(crate) fn por(self, o: Self) -> Self {
         Self::nuevo(
             self.re * o.re - self.im * o.im,
             self.re * o.im + self.im * o.re,
         )
     }
-    pub fn conj(self) -> Self {
+    pub(crate) fn conj(self) -> Self {
         Self::nuevo(self.re, -self.im)
-    }
-    pub fn norma(self) -> f32 {
-        (self.re * self.re + self.im * self.im).sqrt()
     }
 }
 
@@ -94,7 +91,8 @@ impl Plan {
 }
 
 /// FFT 1D en el lugar. La inversa divide por `n`.
-pub fn fft1d(d: &mut [Complejo], inversa: bool) {
+#[cfg(test)]
+pub(crate) fn fft1d(d: &mut [Complejo], inversa: bool) {
     Plan::nuevo(d.len(), inversa).aplicar(d);
 }
 
@@ -115,14 +113,14 @@ fn transponer(d: &[Complejo], ancho: usize, alto: usize) -> Vec<Complejo> {
 }
 
 /// FFT 2D directa e inversa de un tamaño fijo, con los giros ya calculados.
-pub struct Fft2d {
+pub(crate) struct Fft2d {
     ancho: usize,
     alto: usize,
     planes: [[Plan; 2]; 2],
 }
 
 impl Fft2d {
-    pub fn nueva(ancho: usize, alto: usize) -> Self {
+    pub(crate) fn nueva(ancho: usize, alto: usize) -> Self {
         let par = |inv| [Plan::nuevo(ancho, inv), Plan::nuevo(alto, inv)];
         Self {
             ancho,
@@ -131,7 +129,7 @@ impl Fft2d {
         }
     }
 
-    pub fn aplicar(&self, datos: &mut [Complejo], inversa: bool) {
+    pub(crate) fn aplicar(&self, datos: &mut [Complejo], inversa: bool) {
         assert_eq!(datos.len(), self.ancho * self.alto);
         let [filas, columnas] = &self.planes[inversa as usize];
         for fila in datos.chunks_exact_mut(self.ancho) {
@@ -146,19 +144,21 @@ impl Fft2d {
 }
 
 /// FFT 2D por filas y columnas sobre datos en orden de fila.
-pub fn fft2d(datos: &mut [Complejo], ancho: usize, alto: usize, inversa: bool) {
+pub(crate) fn fft2d(datos: &mut [Complejo], ancho: usize, alto: usize, inversa: bool) {
     Fft2d::nueva(ancho, alto).aplicar(datos, inversa);
 }
 
 /// Complejo en doble precisión, para quien necesite exactitud y no velocidad.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct Complejo64 {
-    pub re: f64,
-    pub im: f64,
+#[cfg(test)]
+pub(crate) struct Complejo64 {
+    pub(crate) re: f64,
+    pub(crate) im: f64,
 }
 
+#[cfg(test)]
 impl Complejo64 {
-    pub fn nuevo(re: f64, im: f64) -> Self {
+    pub(crate) fn nuevo(re: f64, im: f64) -> Self {
         Self { re, im }
     }
     fn giro(angulo: f64) -> Self {
@@ -178,7 +178,8 @@ impl Complejo64 {
 
 /// FFT 1D en f64 de cualquier longitud: radix 2 si es potencia de 2 y Bluestein si no. La inversa
 /// divide por la longitud.
-pub fn fft1d_f64(d: &mut [Complejo64], inversa: bool) {
+#[cfg(test)]
+pub(crate) fn fft1d_f64(d: &mut [Complejo64], inversa: bool) {
     let n = d.len();
     if n < 2 {
         return;
@@ -222,6 +223,7 @@ pub fn fft1d_f64(d: &mut [Complejo64], inversa: bool) {
     }
 }
 
+#[cfg(test)]
 fn radix2(d: &mut [Complejo64]) {
     let n = d.len();
     let bits = n.trailing_zeros();
@@ -249,7 +251,8 @@ fn radix2(d: &mut [Complejo64]) {
 }
 
 /// FFT 2D en f64 de cualquier tamaño.
-pub fn fft2d_f64(datos: &mut [Complejo64], ancho: usize, alto: usize, inversa: bool) {
+#[cfg(test)]
+pub(crate) fn fft2d_f64(datos: &mut [Complejo64], ancho: usize, alto: usize, inversa: bool) {
     assert_eq!(datos.len(), ancho * alto);
     for fila in datos.chunks_exact_mut(ancho.max(1)) {
         fft1d_f64(fila, inversa);

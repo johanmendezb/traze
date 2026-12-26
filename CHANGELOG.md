@@ -34,6 +34,48 @@
 - El detector a ciegas ya no se detiene cuando un giro de 90 grados deja un punto un ulp fuera de la copia. No cambia
   ningún puntaje. Lo encontró la prueba de imágenes extremas.
 
+### Superficie pública de `traze-core`
+- Lo que no usan otros crates ni las pruebas de integración pasó a ser interno. Se quitaron además tres funciones que no
+  usaba nadie (`VersionAlgoritmo::es_ciega`, `Complejo::norma` y `Geometria::escala`), y lo que solo usaban las pruebas
+  unitarias (la decodificación de máxima verosimilitud y la FFT en doble precisión) se compila solo con ellas.
+- `Error`, `Modo`, `VersionAlgoritmo`, `respuesta::Detalle`, `visible::Posicion`, `video::y4m::Rango`, `archivo::Formato`,
+  `archivo::Referencia`, `json::Valor`, `archivo::PedidoArchivo`, `capas::PedidoMarca`, `entrada::Limites` y
+  `ciego::Parametros` son `#[non_exhaustive]`. Los pedidos se crean con `nuevo`, y los límites y parámetros con
+  `default`, y después se ajustan sus campos.
+- Elementos públicos (sin contar campos ni métodos; `prueba` solo existe con la feature `arnes`):
+  - raíz: `PlanoY`, `Modo`, `Deteccion`, `Acusado`, `VersionAlgoritmo`, `IdLlave`, `IdContenido`, `Error`, `Resultado`, `LlaveCliente`, `TokenComprador`
+  - `acusar::calibracion`: `UMBRAL_INICIAL_SIGMA`, `umbral_empirico`
+  - `acusar`: `LONGITUD`, `PALABRAS`, `palabra`, `Codigo`, `palabra_de`
+  - `afin`: `Afin`, `bicubica`
+  - `archivo`: `Formato`, `codificar`, `PedidoArchivo`, `ArchivoMarcado`, `marcar`, `Referencia`, `detectar`, `comprador_de`
+  - `capas`: `PedidoMarca`, `indice_de_token`, `marcar_imagen`, `marcar_rgb`, `marcar_con_version`, `solo_plantilla`
+  - `ciego`: `Parametros`, `media_en_caja`, `Blanqueada`, `blanquear`, `Candidata`, `Estimador`, `reducir`, `Suma`, `acumular`, `acumular_pila`
+  - `color`: `separar`, `luminancia`, `unir`, `sumar_a_luminancia`
+  - `dct`: `Bloque`, `directa`, `inversa`
+  - `ecc`: `codificar_valor`, `umbral`, `puntajes`
+  - `entrada`: `Limites`, `comprobar_cabecera`
+  - `espectro`: `Ensanchado`, `pesos_bloque`, `senal_con_celda`, `senal`, `Correlador`
+  - `imagen`: `detectar`, `umbral`, `detectar_informado_rgb`, `detectar_informado_forzado`, `suaves_sin_busqueda`, `GEOMETRIAS_CIEGAS`, `CONTENIDOS_MAXIMOS`, `umbral_ciego`, `detectar_ciego_rgb`, `geometria_completa`, `detectar_ciego_forzado`, `suaves_ciegos_sin_busqueda`
+  - `json`: `cadena`, `Valor`, `leer`, `validar`
+  - `llaves`: `iguales`, `entropia`, `LlaveCliente`, `TokenComprador`
+  - `mascara`: `Perfil`, `PERFIL_V2`, `Reparto`, `activos`
+  - `mate`: `seno_coseno`, `gauss`
+  - `metadatos`: `Metadato`, `leer`
+  - `metricas`: `psnr`, `ssim`
+  - `plantilla`: `Plantilla`, `Pico`
+  - `proyectiva`: `Proyectiva`
+  - `registro`: `Geometria`
+  - `respuesta`: `Detalle`, `json`
+  - `rng`: `Rng`
+  - `sha256`: `Sha256`, `sha256`, `Hmac`, `hex`
+  - `video::ciego`: `umbral`, `detectar`, `sumas_por_cuadro`
+  - `video::informado`: `umbral`, `Informe`, `detectar`
+  - `video::marcar`: `Marcador`, `pesos_y`, `en_orden`, `marcar_y4m`
+  - `video`: `Clip`
+  - `video::png`: `Secuencia`
+  - `video::y4m`: `Rango`, `Cabecera`, `Cuadro`, `a_luma`, `Lector`, `Escritor`, `Indexado`
+  - `visible`: `Posicion`, `Caja`, `escribir`
+
 ## H5, en curso
 
 ### Agregado

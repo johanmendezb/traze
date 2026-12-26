@@ -61,10 +61,9 @@ pub fn semillas() -> Vec<Vec<u8>> {
 
 /// Límites pequeños de cuadros para que el tope también se ejercite.
 fn limites() -> Limites {
-    Limites {
-        cuadros: 64,
-        ..Limites::default()
-    }
+    let mut l = Limites::default();
+    l.cuadros = 64;
+    l
 }
 
 /// Memoria que puede retener un cuadro para una entrada de `n` bytes: `Vec` crece al doble.

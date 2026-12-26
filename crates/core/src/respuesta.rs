@@ -7,10 +7,11 @@ use crate::{
 };
 
 /// Cambia si un campo se quita o cambia de sentido.
-pub const ESQUEMA: u32 = 1;
+pub(crate) const ESQUEMA: u32 = 1;
 
 /// Cuánto se cuenta de una detección.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Detalle {
     /// Solo a quién se acusa. Con esto, repetir consultas no enseña cuánto falta para borrar la huella ni
     /// para fabricar la de otro (DEC-030).

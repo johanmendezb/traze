@@ -33,7 +33,7 @@ use crate::{
 };
 
 /// Cuadros que se miran como mucho.
-pub const CUADROS: usize = 60;
+pub(crate) const CUADROS: usize = 60;
 /// Intentos en orden: ventana (0 es la central, de 1 a 4 las de los cuadrantes) y cuadros que se suman. Son
 /// fijos: cada uno cuenta en el umbral aunque no llegue a hacerse.
 const INTENTOS: [(usize, usize); 7] = [
@@ -54,7 +54,7 @@ const SITIOS: usize = 2 * INTENTOS.len() + 3;
 /// Versiones que se prueban en video, cada una con su plantilla. La 2 nunca se escribió en un clip.
 pub(super) const VERSIONES: [VersionAlgoritmo; 2] = [VersionAlgoritmo::V4, VersionAlgoritmo::V3];
 /// Hipótesis que prueba como mucho una detección con cada llave y contenido.
-pub const HIPOTESIS: usize = SITIOS * ciego::FINALISTAS * FASES * VERSIONES.len();
+pub(crate) const HIPOTESIS: usize = SITIOS * ciego::FINALISTAS * FASES * VERSIONES.len();
 
 /// Umbral del modo ciego en video.
 pub fn umbral(llaves: usize, contenidos: usize) -> f64 {

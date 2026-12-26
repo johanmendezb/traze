@@ -81,13 +81,12 @@ fn main() {
                     let (c, verdad) = aplicar_con_verdad(&m, ataque, &mut r);
                     let verdad = verdad.afin_en(0.0, 0.0);
                     let y = color::luminancia(&c);
+                    let mut parametros = Parametros::default();
+                    parametros.angulos = angulos;
+                    parametros.paso_ln = paso_ln;
                     let est = Estimador::nuevo(
                         &Plantilla::de_llave(&llave, traze_core::VersionAlgoritmo::ACTUAL),
-                        Parametros {
-                            angulos,
-                            paso_ln,
-                            ..Parametros::default()
-                        },
+                        parametros,
                     );
                     let t = std::time::Instant::now();
                     let v = {

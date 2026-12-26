@@ -26,17 +26,17 @@ use crate::{
     PlanoY,
 };
 
-pub const MOSAICO_BLOQUES: usize = 32;
+pub(crate) const MOSAICO_BLOQUES: usize = 32;
 
 /// Tabla de ensanchado de un mosaico.
 pub struct Ensanchado {
-    pub n_bits: usize,
+    pub(crate) n_bits: usize,
     /// Por ranura `bloque_mosaico * nf + f`: posición de la carga.
-    pub chip: Vec<u32>,
+    pub(crate) chip: Vec<u32>,
     /// Por ranura: signo ±1.
-    pub signo: Vec<f32>,
+    pub(crate) signo: Vec<f32>,
     con_plantilla: bool,
-    pub perfil: &'static Perfil,
+    pub(crate) perfil: &'static Perfil,
 }
 
 impl Ensanchado {
@@ -61,7 +61,7 @@ impl Ensanchado {
     }
 
     /// Versión 1. `rng` sale de `LlaveCliente::rng` con el propósito `Espectro`.
-    pub fn nuevo(rng: Rng, n_bits: usize) -> Self {
+    pub(crate) fn nuevo(rng: Rng, n_bits: usize) -> Self {
         Self::armar(rng, n_bits, &PERFIL_V1, None)
     }
 
@@ -168,7 +168,7 @@ impl Ensanchado {
 
 /// Posición dentro de la tesela de la plantilla del bloque `tb` del mosaico.
 #[inline]
-pub fn indice_tesela(tb: usize) -> usize {
+pub(crate) fn indice_tesela(tb: usize) -> usize {
     (tb / MOSAICO_BLOQUES % TESELA_BLOQUES) * TESELA_BLOQUES + tb % TESELA_BLOQUES
 }
 
@@ -225,7 +225,7 @@ pub(crate) fn limitar(g: &mut [Reparto], pixeles: f32, perfil: &Perfil) {
 }
 
 /// Media de cada cuadrado de `s x s` píxeles. Lo que sobra a la derecha y abajo se descarta.
-pub fn reducir_celda(y: &PlanoY, s: usize) -> PlanoY {
+pub(crate) fn reducir_celda(y: &PlanoY, s: usize) -> PlanoY {
     if s == 1 {
         return y.clone();
     }
@@ -244,7 +244,7 @@ pub fn reducir_celda(y: &PlanoY, s: usize) -> PlanoY {
 
 /// La huella con celdas de más de un píxel: los mismos cosenos muestreados `s` veces más fino. Repetir
 /// cada unidad `s` veces dejaría escalones.
-pub struct Agrandado {
+pub(crate) struct Agrandado {
     s: usize,
     /// `u * 8 s + x`, para frecuencias de 0 a 3.
     cosenos: Vec<f32>,
@@ -253,7 +253,7 @@ pub struct Agrandado {
 }
 
 impl Agrandado {
-    pub fn nuevo(ens: &Ensanchado, bits: &[i8], s: usize) -> Self {
+    pub(crate) fn nuevo(ens: &Ensanchado, bits: &[i8], s: usize) -> Self {
         let l = 8 * s;
         let mut cosenos = Vec::with_capacity(4 * l);
         for u in 0..4 {
@@ -271,7 +271,7 @@ impl Agrandado {
 
     /// Entrega cada fila de `8 s` píxeles de la huella del bloque `(bx, by)`.
     #[inline]
-    pub fn bloque(
+    pub(crate) fn bloque(
         &self,
         ens: &Ensanchado,
         (bx, by): (usize, usize),
@@ -431,7 +431,7 @@ impl Correlador {
     /// Puntaje máximo de cada desplazamiento de una copia sin escala, sobre una ventana central.
     /// Usa que la DCT es lineal: transforma la copia una vez por cada una de las 64 fases de la
     /// rejilla de 8x8, y cada desplazamiento solo reindexa.
-    pub fn explorar(
+    pub(crate) fn explorar(
         &self,
         copia: &PlanoY,
         original: &PlanoY,

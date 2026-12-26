@@ -36,7 +36,7 @@ impl Afin {
         )
     }
 
-    pub fn determinante(&self) -> f64 {
+    pub(crate) fn determinante(&self) -> f64 {
         self.m[0] * self.m[3] - self.m[1] * self.m[2]
     }
 
